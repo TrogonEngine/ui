@@ -172,6 +172,10 @@ type Window struct {
 	// overhead for windows with no GestureAware widgets. One arena per
 	// window is the Flutter pattern (GestureBinding.gestureArena).
 	gestureArena *gesture.Arena
+
+	// ime keeps the platform input method in step with the focused widget
+	// (ime_bridge.go).
+	ime imeBridge
 }
 
 // newWindow creates a Window with the given providers.
@@ -425,6 +429,11 @@ func (w *Window) HandleEvent(e event.Event) {
 	if w.root == nil || e == nil {
 		return
 	}
+	if ie, ok := e.(*event.IMEEvent); ok {
+		w.HandleIMEEvent(ie)
+		return
+	}
+	defer w.syncIME()
 
 	// Update context time for event processing.
 	w.ctx.SetNow(time.Now())
@@ -749,6 +758,7 @@ func (w *Window) Frame() {
 
 	// Sync cursor to platform.
 	w.syncCursor()
+	w.syncIME()
 
 	// Manage continuous rendering for animations.
 	// If a widget called Invalidate during this frame (e.g., animation tick),
@@ -1097,6 +1107,8 @@ func (w *Window) DrawTo(canvas widget.Canvas) bool {
 		)
 	}
 
+	// Drawing places the caret; report it to the input method.
+	w.syncIME()
 	return drawn
 }
 
@@ -1839,6 +1851,8 @@ func (w *Window) ClearAfterPaint() {
 	// by CollectDirtyRegions next frame → cyan overlay empty.
 	w.needsRedraw = false
 	w.needsFullRepaint = false
+	// The paint pass placed the caret; report it to the input method.
+	w.syncIME()
 }
 
 // NeedsAnimationFrame reports whether an animated boundary requested

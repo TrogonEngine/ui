@@ -133,7 +133,9 @@ func New(opts ...Option) *App {
 	// Attach event bridge if event source is provided.
 	if cfg.es != nil {
 		attachEventBridge(cfg.es, a.window)
+		attachIMEBridge(cfg.es, a.window)
 	}
+	a.window.SetIMEController(findIMEController(cfg.pp, cfg.wp, cfg.es))
 
 	return a
 }

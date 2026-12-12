@@ -16,7 +16,12 @@ func handleEvent(w *Widget, ctx widget.Context, e event.Event) bool {
 	case *event.MouseEvent:
 		return handleMouseEvent(w, ctx, ev)
 	case *event.KeyEvent:
+		if handleIMEKey(w, ctx, ev) {
+			return true
+		}
 		return handleKeyEvent(w, ctx, ev)
+	case *event.IMEEvent:
+		return handleIMEEvent(w, ctx, ev)
 	default:
 		return false
 	}
