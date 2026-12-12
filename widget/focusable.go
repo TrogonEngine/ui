@@ -56,6 +56,10 @@ type FocusLossHandler interface {
 // (raw input) have the same need. Other toolkits expose the same escape
 // hatch — Qt via focusNextPrevChild, the web via preventDefault on Tab.
 //
+// The same applies to registered shortcuts: a key the focused widget grabs
+// skips them, so a text field can keep Ctrl+Z for its own undo while the
+// application binds Ctrl+Z to document undo.
+//
 // Only the FOCUSED widget is asked, and only for keys the manager was about to
 // consume, so implementing this cannot break traversal elsewhere.
 //

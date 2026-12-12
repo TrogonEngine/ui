@@ -3153,6 +3153,7 @@ method (*Widget) ErrorMessage() string
 method (*Widget) Event(ctx github.com/gogpu/ui/widget.Context, e github.com/gogpu/ui/event.Event) bool
 method (*Widget) FocusLost()
 method (*Widget) GestureHitTest(_ github.com/gogpu/ui/geometry.Point) []github.com/gogpu/ui/gesture.Recognizer
+method (*Widget) GrabsKey(k github.com/gogpu/ui/event.Key) bool
 method (*Widget) HasError() bool
 method (*Widget) IsFocusable() bool
 method (*Widget) Layout(_ github.com/gogpu/ui/widget.Context, constraints github.com/gogpu/ui/geometry.Constraints) github.com/gogpu/ui/geometry.Size
