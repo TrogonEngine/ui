@@ -59,6 +59,9 @@ type Widget struct {
 	cachedDisplayText string
 	cachedFontSize    float32
 	gestureHandledTap bool
+
+	// undo is the field's own edit history (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z).
+	undo undoHistory
 }
 
 // New creates a new text field Widget with the given options.
@@ -406,6 +409,7 @@ func (w *Widget) deleteSelection() {
 
 // notifyChange fires the onChange callback and runs validation.
 func (w *Widget) notifyChange(ctx widget.Context) {
+	w.recordUndo()
 	w.validate()
 	if w.cfg.onChange != nil {
 		w.cfg.onChange(w.resolvedText())

@@ -102,8 +102,13 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 
 	shift := e.Modifiers().IsShift()
 	ctrl := e.Modifiers().IsCtrl()
+	w.syncUndo()
 
 	switch {
+	case ctrl && e.Key == event.KeyZ && !shift:
+		return handleUndo(w, ctx, -1)
+	case ctrl && (e.Key == event.KeyY || e.Key == event.KeyZ && shift):
+		return handleUndo(w, ctx, +1)
 	case ctrl && e.Key == event.KeyA:
 		return handleSelectAll(w, ctx)
 	case ctrl && e.Key == event.KeyC:
