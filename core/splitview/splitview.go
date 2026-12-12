@@ -459,7 +459,7 @@ func (w *Widget) handleDividerEvent(ctx widget.Context, me *event.MouseEvent) bo
 	case event.MouseEnter, event.MouseLeave:
 		// Update hover on enter/leave only if over divider.
 		wasHovered := w.hovered
-		w.hovered = w.dividerRect().Contains(me.Position)
+		w.hovered = w.onDivider(me.Position)
 		if w.hovered != wasHovered {
 			w.updateCursor(ctx)
 			// ADR-028: visual only — divider hover state change.
@@ -493,7 +493,7 @@ func (w *Widget) handleMouseMove(ctx widget.Context, me *event.MouseEvent) bool 
 
 	// Update hover state for cursor.
 	wasHovered := w.hovered
-	w.hovered = w.dividerRect().Contains(me.Position)
+	w.hovered = w.onDivider(me.Position)
 	if w.hovered != wasHovered {
 		w.updateCursor(ctx)
 		// ADR-028: visual only — divider hover state change.
@@ -510,8 +510,7 @@ func (w *Widget) handleMousePress(ctx widget.Context, me *event.MouseEvent) bool
 		return false
 	}
 
-	divRect := w.dividerRect()
-	if !divRect.Contains(me.Position) {
+	if !w.onDivider(me.Position) {
 		return false
 	}
 
@@ -547,7 +546,7 @@ func (w *Widget) handleMouseRelease(ctx widget.Context, me *event.MouseEvent) bo
 	wasDragging := w.dragging
 	w.dragging = false
 	if wasDragging {
-		w.hovered = w.dividerRect().Contains(me.Position)
+		w.hovered = w.onDivider(me.Position)
 		w.updateCursor(ctx)
 		// ADR-028: visual only — drag ended, divider visual state.
 		w.SetNeedsRedraw(true)
@@ -722,6 +721,27 @@ func (w *Widget) dividerRect() geometry.Rect {
 	)
 }
 
+// dividerSlop is how far, in logical pixels, a press or hover may fall
+// outside each side of the divider and still grab it. A thin divider is
+// otherwise hard to hit.
+const dividerSlop float32 = 4
+
+// onDivider reports whether p, in local coordinates, is on the divider
+// widened by dividerSlop across its thickness. It is false while the widget
+// has no bounds.
+func (w *Widget) onDivider(p geometry.Point) bool {
+	r := w.dividerRect()
+	if r.IsEmpty() {
+		return false
+	}
+	if w.cfg.orientation == Horizontal {
+		r = geometry.NewRect(r.Min.X-dividerSlop, r.Min.Y, r.Width()+2*dividerSlop, r.Height())
+	} else {
+		r = geometry.NewRect(r.Min.X, r.Min.Y-dividerSlop, r.Width(), r.Height()+2*dividerSlop)
+	}
+	return r.Contains(p)
+}
+
 // updateCursor sets the appropriate resize cursor based on orientation and hover state.
 func (w *Widget) updateCursor(ctx widget.Context) {
 	if w.dragging || w.hovered {
@@ -772,12 +792,15 @@ func (w *Widget) Unmount() {
 	// Bindings are cleaned up automatically by WidgetBase.CleanupBindings().
 }
 
-// GestureHitTest returns the gesture recognizers for a pointer event at pos.
+// GestureHitTest returns the gesture recognizers for a pointer event at pos
+// (widget-local coordinates).
 // Implements [gesture.GestureAware] for the unified pointer pipeline (ADR-049).
-// SplitView is a leaf widget — always returns recognizers (hit-test already
-// confirmed bounds containment).
-func (w *Widget) GestureHitTest(_ geometry.Point) []gesture.Recognizer {
-	if w.dragRec == nil {
+//
+// SplitView is a container widget — it returns the divider drag recognizer
+// ONLY when pos is on the divider (widened by dividerSlop). Presses in either
+// panel return nil so the panels' own recognizers handle them.
+func (w *Widget) GestureHitTest(pos geometry.Point) []gesture.Recognizer {
+	if w.dragRec == nil || !w.onDivider(pos) {
 		return nil
 	}
 	return []gesture.Recognizer{w.dragRec}
