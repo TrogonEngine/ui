@@ -6,7 +6,8 @@
 // pipelines.
 //
 // The renderer uses CPU-only rasterization via [github.com/gogpu/gg].
-// A Material 3 light theme is applied by default; override with [WithTheme].
+// The default theme provides dark text for light surfaces. Pass [WithTheme]
+// to select a design system explicitly.
 //
 // # Basic usage
 //
@@ -23,6 +24,6 @@
 //	dark := material3.NewDark(widget.Hex(0x00BFA5))
 //	r := offscreen.NewRenderer(400, 120,
 //	    offscreen.WithTheme(dark),
-//	    offscreen.WithBackground(widget.ColorWhite),
+//	    offscreen.WithBackground(widget.Hex(0x121212)),
 //	)
 package offscreen

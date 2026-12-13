@@ -199,6 +199,7 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 
 // valueFromPosition converts a mouse position to a slider value.
 func valueFromPosition(w *Widget, pos geometry.Point) float32 {
+	radius := resolveSliderLayoutMetrics(w.painter).SliderThumbRadius()
 	bounds := w.Bounds()
 	rangeVal := w.cfg.maxVal - w.cfg.minVal
 	if rangeVal <= 0 {
@@ -207,8 +208,8 @@ func valueFromPosition(w *Widget, pos geometry.Point) float32 {
 
 	var progress float32
 	if w.cfg.orientation == Vertical {
-		trackTop := bounds.Min.Y + thumbRadius
-		trackBottom := bounds.Max.Y - thumbRadius
+		trackTop := bounds.Min.Y + radius
+		trackBottom := bounds.Max.Y - radius
 		trackLen := trackBottom - trackTop
 		if trackLen <= 0 {
 			return w.cfg.minVal
@@ -216,8 +217,8 @@ func valueFromPosition(w *Widget, pos geometry.Point) float32 {
 		// Vertical: bottom = 0, top = 1.
 		progress = (trackBottom - pos.Y) / trackLen
 	} else {
-		trackLeft := bounds.Min.X + thumbRadius
-		trackRight := bounds.Max.X - thumbRadius
+		trackLeft := bounds.Min.X + radius
+		trackRight := bounds.Max.X - radius
 		trackWidth := trackRight - trackLeft
 		if trackWidth <= 0 {
 			return w.cfg.minVal

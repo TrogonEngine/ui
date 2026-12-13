@@ -7,12 +7,14 @@ import (
 	"github.com/gogpu/ui/geometry"
 	internalRender "github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/theme/material3"
 	"github.com/gogpu/ui/widget"
 )
 
-// m3DefaultSeed is the Material 3 baseline purple used when no theme is provided.
-var m3DefaultSeed = widget.Hex(0x6750A4)
+// A default text color should not pull every widget painter into a host.
+type neutralTheme struct{}
+
+func (neutralTheme) IsDark() bool            { return false }
+func (neutralTheme) OnSurface() widget.Color { return widget.Hex(0x19191A) }
 
 // maxFitDimension caps fit-to-content for widgets that expand infinitely.
 const maxFitDimension = 4096
@@ -37,7 +39,7 @@ type Renderer struct {
 // Option configures a [Renderer].
 type Option func(*Renderer)
 
-// WithTheme overrides the default Material 3 light theme.
+// WithTheme overrides the neutral light theme for this renderer.
 func WithTheme(tp widget.ThemeProvider) Option {
 	return func(r *Renderer) {
 		r.theme = tp
@@ -89,8 +91,8 @@ func WithMaxSize(width, height int) Option {
 // NewRenderer creates an offscreen renderer with the given pixel dimensions.
 //
 // Width and height must be positive; they are clamped to a minimum of 1.
-// By default, a Material 3 light theme is applied and the background is
-// transparent. Override with [WithTheme], [WithBackground], and [WithScale].
+// The defaults are a neutral light theme and a transparent background.
+// Override them with [WithTheme] and [WithBackground].
 func NewRenderer(width, height int, opts ...Option) *Renderer {
 	if width < 1 {
 		width = 1
@@ -102,7 +104,7 @@ func NewRenderer(width, height int, opts ...Option) *Renderer {
 		width:      width,
 		height:     height,
 		scale:      1.0,
-		theme:      material3.New(m3DefaultSeed),
+		theme:      neutralTheme{},
 		background: widget.ColorTransparent,
 	}
 	for _, opt := range opts {

@@ -1,7 +1,10 @@
 package offscreen_test
 
 import (
+	"bytes"
 	"image"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/gogpu/ui/offscreen"
@@ -76,17 +79,43 @@ func TestRenderBox(t *testing.T) {
 	}
 }
 
+func TestRendererDependencies(t *testing.T) {
+	// Check the production import graph only. A caller (including the theme
+	// override test below) can still opt in to a complete design system.
+	out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list failed: %v\n%s", err, out)
+	}
+	for _, path := range strings.Fields(string(out)) {
+		pkg, ok := strings.CutPrefix(path, "github.com/gogpu/ui/")
+		if !ok || pkg == "theme/font" {
+			continue
+		}
+		if strings.HasPrefix(pkg, "core/") || strings.HasPrefix(pkg, "theme/") {
+			t.Errorf("offscreen pulls in %s without an explicit theme", path)
+		}
+	}
+}
+
 func TestWithTheme(t *testing.T) {
 	dark := material3.NewDark(widget.Hex(0x00FF00))
-	r := offscreen.NewRenderer(200, 60, offscreen.WithTheme(dark))
-	r.Render(primitives.Text("Dark theme").FontSize(16))
-
-	img := r.Image()
-	if img == nil {
-		t.Fatal("Image() returned nil")
-	}
-	if isBlank(img) {
-		t.Error("rendered image is blank with custom theme")
+	for _, tc := range []struct {
+		name string
+		opts []offscreen.Option
+		ink  widget.Color
+	}{
+		{"default", nil, widget.Hex(0x19191A)},
+		{"custom", []offscreen.Option{offscreen.WithTheme(dark)}, dark.OnSurface()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := offscreen.NewRenderer(200, 60, tc.opts...)
+			r.Render(primitives.Text("Sample").FontSize(16))
+			want := offscreen.NewRenderer(200, 60)
+			want.Render(primitives.Text("Sample").FontSize(16).Color(tc.ink))
+			if isBlank(r.Image()) || !bytes.Equal(r.Image().Pix, want.Image().Pix) {
+				t.Error("text did not use the theme's foreground color")
+			}
+		})
 	}
 }
 
