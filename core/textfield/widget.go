@@ -60,6 +60,12 @@ type Widget struct {
 	cachedDisplayText string
 	cachedFontSize    float32
 	gestureHandledTap bool
+
+	// undo is the field's own edit history (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z).
+	undo undoHistory
+
+	// ime is the input method composition state (ime.go).
+	ime composition
 }
 
 // New creates a new text field Widget with the given options.
@@ -155,9 +161,16 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 	disabled := w.cfg.ResolvedDisabled()
 	hasSelection := w.sel.anchor != w.sel.cursor
 
+	// While an input method composes, show the preedit in place of the
+	// selection, with the caret inside it.
 	displayText := text
+	caret := w.sel.cursor
+	comp := w.compositionView(text)
+	if comp.active {
+		displayText, caret, hasSelection = comp.text, comp.caret, false
+	}
 	if w.cfg.inputType == TypePassword {
-		displayText = maskText(len([]rune(text)))
+		displayText = maskText(len([]rune(displayText)))
 	}
 
 	hPad, vPad := lm.ContentPadding()
@@ -173,7 +186,7 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 	tm := &textmetrics.Metrics{Canvas: canvas, FontSize: fontSize}
 
 	// Ensure cursor is visible within the content rect (adjusts scrollOffsetX).
-	w.ensureCursorVisible(tm, contentRect, displayText)
+	w.ensureCursorVisible(tm, contentRect, displayText, caret)
 
 	// TextRect: text rendering area shifted by scroll offset.
 	// ContentRect stays unshifted for clipping (PushClip).
@@ -190,12 +203,13 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 	// Flutter/Qt pattern: compute cursor/selection in UNSHIFTED content rect
 	// (text-local coordinates), then apply scrollOffsetX uniformly.
 	// This ensures cursor and text share the same offset — they never drift apart.
-	showCursor := focused && !disabled && !hasSelection
+	showCursor := focused && !disabled && !hasSelection && (!comp.active || comp.showCaret)
+	caretRect := tm.CursorRect(contentRect, displayText, caret, cw)
+	caretRect.Min.X += w.scrollOffsetX
+	caretRect.Max.X += w.scrollOffsetX
 	var cursorRect geometry.Rect
 	if showCursor {
-		cursorRect = tm.CursorRect(contentRect, displayText, w.sel.cursor, cw)
-		cursorRect.Min.X += w.scrollOffsetX
-		cursorRect.Max.X += w.scrollOffsetX
+		cursorRect = caretRect
 	}
 
 	showSelection := hasSelection
@@ -231,6 +245,7 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 		ShowSelection: showSelection,
 		FontSize:      fontSize,
 	})
+	w.paintIME(canvas, tm, contentRect, displayText, caretRect, comp)
 }
 
 // scrollMargin is the horizontal margin in pixels to keep between the cursor
@@ -238,12 +253,14 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 // exactly at the boundary, matching Flutter's _kCaretGap behavior.
 const scrollMargin float32 = 2
 
-// ensureCursorVisible adjusts scrollOffsetX so the cursor stays within the
-// visible content rect. Called during Draw() after layout metrics are resolved.
+// ensureCursorVisible adjusts scrollOffsetX so the caret, at rune index caret
+// of displayText, stays within the visible content rect. The caret is the
+// cursor, or the caret inside the preedit while an IME composes. Called
+// during Draw() after layout metrics are resolved.
 //
 // scrollOffsetX is always <= 0 (text shifts left when overflowing right).
 // When text fits entirely within contentRect, scrollOffsetX is clamped to 0.
-func (w *Widget) ensureCursorVisible(tm *textmetrics.Metrics, contentRect geometry.Rect, displayText string) {
+func (w *Widget) ensureCursorVisible(tm *textmetrics.Metrics, contentRect geometry.Rect, displayText string, caret int) {
 	// Measure the full text width.
 	fullTextWidth := tm.TextWidth(displayText)
 	contentWidth := contentRect.Width()
@@ -258,7 +275,7 @@ func (w *Widget) ensureCursorVisible(tm *textmetrics.Metrics, contentRect geomet
 	// offsets CursorRect uses so the scroll and the caret cannot disagree.
 	// CursorX itself is not usable here: it adds the rounded content origin,
 	// and the caller needs a text-local offset to scroll by.
-	cursorRelative := tm.CaretOffset(displayText, w.sel.cursor)
+	cursorRelative := tm.CaretOffset(displayText, caret)
 
 	// Apply current scroll offset to get the visual cursor position.
 	visualCursorX := cursorRelative + w.scrollOffsetX
@@ -443,6 +460,7 @@ func (w *Widget) deleteSelection() {
 
 // notifyChange fires the onChange callback and runs validation.
 func (w *Widget) notifyChange(ctx widget.Context) {
+	w.recordUndo()
 	w.validate()
 	if w.cfg.onChange != nil {
 		w.cfg.onChange(w.resolvedText())

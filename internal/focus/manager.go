@@ -175,8 +175,10 @@ func (m *Manager) HandleKeyEvent(e *event.KeyEvent) bool {
 		return false
 	}
 
-	// Check shortcuts on key press only.
-	if e.KeyType == event.KeyPress && m.matchShortcut(e) {
+	// Check shortcuts on key press only, unless the focused widget claims
+	// the key: a focused text field keeps Ctrl+Z for its own undo even when
+	// the application registered Ctrl+Z.
+	if e.KeyType == event.KeyPress && !m.grabbed(e.Key) && m.matchShortcut(e) {
 		return true
 	}
 
@@ -185,13 +187,20 @@ func (m *Manager) HandleKeyEvent(e *event.KeyEvent) bool {
 	// escape hatch the manager consumes every Tab before the widget tree is
 	// reached, whether or not there is anywhere to traverse to.
 	if e.Key == event.KeyTab {
-		if g, ok := m.focused.(widget.KeyGrabber); ok && g.GrabsKey(e.Key) {
+		if m.grabbed(e.Key) {
 			return false
 		}
 		return m.handleTab(e)
 	}
 
 	return false
+}
+
+// grabbed reports whether the focused widget claims key k (see
+// [widget.KeyGrabber]).
+func (m *Manager) grabbed(k event.Key) bool {
+	g, ok := m.focused.(widget.KeyGrabber)
+	return ok && g.GrabsKey(k)
 }
 
 // matchShortcut checks registered shortcuts and runs the first matching handler.

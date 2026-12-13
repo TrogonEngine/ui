@@ -16,7 +16,12 @@ func handleEvent(w *Widget, ctx widget.Context, e event.Event) bool {
 	case *event.MouseEvent:
 		return handleMouseEvent(w, ctx, ev)
 	case *event.KeyEvent:
+		if handleIMEKey(w, ctx, ev) {
+			return true
+		}
 		return handleKeyEvent(w, ctx, ev)
+	case *event.IMEEvent:
+		return handleIMEEvent(w, ctx, ev)
 	default:
 		return false
 	}
@@ -102,31 +107,43 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 
 	shift := e.Modifiers().IsShift()
 	ctrl := e.Modifiers().IsCtrl()
+	w.syncUndo()
 
-	switch {
-	case ctrl && e.Key == event.KeyA:
-		return handleSelectAll(w, ctx)
-	case ctrl && e.Key == event.KeyC:
-		return handleCopy(w)
-	case ctrl && e.Key == event.KeyX:
-		return handleCut(w, ctx)
-	case ctrl && e.Key == event.KeyV:
-		return handlePaste(w, ctx)
-	case e.Key == event.KeyLeft:
+	if ctrl {
+		switch e.Key {
+		case event.KeyZ:
+			if shift {
+				return handleUndo(w, ctx, +1)
+			}
+			return handleUndo(w, ctx, -1)
+		case event.KeyY:
+			return handleUndo(w, ctx, +1)
+		case event.KeyA:
+			return handleSelectAll(w, ctx)
+		case event.KeyC:
+			return handleCopy(w)
+		case event.KeyX:
+			return handleCut(w, ctx)
+		case event.KeyV:
+			return handlePaste(w, ctx)
+		}
+	}
+	switch e.Key {
+	case event.KeyLeft:
 		return handleArrowLeft(w, ctx, shift, ctrl)
-	case e.Key == event.KeyRight:
+	case event.KeyRight:
 		return handleArrowRight(w, ctx, shift, ctrl)
-	case e.Key == event.KeyHome:
+	case event.KeyHome:
 		return handleHome(w, ctx, shift)
-	case e.Key == event.KeyEnd:
+	case event.KeyEnd:
 		return handleEnd(w, ctx, shift)
-	case e.Key == event.KeyBackspace:
+	case event.KeyBackspace:
 		return handleBackspace(w, ctx)
-	case e.Key == event.KeyDelete:
+	case event.KeyDelete:
 		return handleDelete(w, ctx)
-	case e.Key == event.KeyEnter, e.Key == event.KeyNumpadEnter:
+	case event.KeyEnter, event.KeyNumpadEnter:
 		return handleEnter(w)
-	case e.Key == event.KeyTab:
+	case event.KeyTab:
 		return false // Let tab propagate for focus navigation
 	default:
 		return handleCharInput(w, ctx, e)
