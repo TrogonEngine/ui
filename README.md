@@ -1,3 +1,9 @@
+# Trogon UI fork
+
+For Studio and game controls, see the [independent style module](style). It includes the Studio theme, state rules, gradients, borders, shadows, textures and CPU shaders. The desktop toolkit below is inherited from GoGPU. Its design systems are opt-in for offscreen rendering on this branch.
+
+---
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/gogpu/.github/main/assets/logo.png" alt="GoGPU Logo" width="120" />
 </p>
