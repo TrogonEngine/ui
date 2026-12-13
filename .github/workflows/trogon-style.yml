@@ -1,0 +1,35 @@
+name: Trogon UI
+on:
+  push:
+    branches: [codex/trogon-style, main]
+    paths: ['style/**', 'offscreen/**', 'core/slider/**', '.github/workflows/trogon-style.yml']
+  pull_request:
+    paths: ['style/**', 'offscreen/**', 'core/slider/**', '.github/workflows/trogon-style.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  styles:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOWORK: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - name: Check independent styles
+        working-directory: style
+        run: |
+          go vet ./...
+          go test -count=1 -race ./...
+          GOOS=js GOARCH=wasm go build ./...
+      - name: Check desktop integration
+        run: |
+          go test -count=1 ./offscreen ./core/slider ./theme/...
