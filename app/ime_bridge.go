@@ -97,10 +97,7 @@ func (w *Window) syncIME() {
 
 	// A client that dropped its composition (Escape, a programmatic cancel,
 	// losing focus) has the platform drop it too.
-	cancel := false
-	if b.client != nil && b.client != next && b.client.TakeIMECancel() {
-		cancel = true
-	}
+	cancel := b.client != nil && b.client != next && b.client.TakeIMECancel()
 	if next != nil && next.TakeIMECancel() {
 		cancel = true
 	}
@@ -120,6 +117,11 @@ func (w *Window) syncIME() {
 		return
 	}
 
+	b.sendInput(in)
+}
+
+// sendInput updates only the properties that changed for this client.
+func (b *imeBridge) sendInput(in widget.IMEInput) {
 	if !b.hasContentType || in.Purpose != b.sent.Purpose || in.Hints != b.sent.Hints {
 		b.ctrl.SetIMEContentType(in.Purpose, in.Hints)
 		b.sent.Purpose, b.sent.Hints, b.hasContentType = in.Purpose, in.Hints, true
