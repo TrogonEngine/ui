@@ -1,0 +1,280 @@
+// Package textfx paints text with effects: outlines, shadows, glows, bevels,
+// gradients, patterns, letters that move, and any of them in any number and
+// order.
+//
+// An effect does not see rectangles or blurred copies, as in CSS. It sees how
+// far every pixel is from the edge of the letters, which way that edge lies,
+// and which letter it belongs to. So an outline can stand away from the text,
+// a gradient can follow the shape of a letter, and light can fall on it.
+//
+// Effects are plain values. A [Renderer] paints them on a [Text], on the CPU,
+// into an image that every canvas can draw.
+package textfx
+
+import (
+	"image"
+	"time"
+
+	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/widget"
+)
+
+// Text is what effects are painted on: the coverage of its letters, in pixels
+// of the display.
+type Text struct {
+	Letters []Letter
+	// Size is the size of the text in points, from its top left corner. A
+	// point has Scale pixels.
+	Size  geometry.Size
+	Scale float32
+	// Color fills the letters where no [Fill] does.
+	Color widget.Color
+}
+
+// Letter is one grapheme cluster, or the glyphs that can only be drawn
+// together, such as a ligature or a word of a joined script.
+type Letter struct {
+	// Mask is the coverage. Its Rect is where it stands, in pixels from the
+	// top left corner of the text.
+	Mask *image.Alpha
+	// Baseline is where the letter stands on its line, in pixels: the middle
+	// of its advance, and the baseline.
+	Baseline geometry.Point
+	Line     int
+}
+
+// Effect is one of the effects of this package. They paint in order, the
+// first at the bottom. Sizes are in points and angles in degrees, clockwise
+// from the direction to the right.
+//
+// Text without a [Fill] is filled with its own color, above the effects that
+// go behind a text and below those that go on it.
+type Effect interface{ effect() }
+
+// Kind is how a [Paint] lays out its colors.
+type Kind uint8
+
+// Kinds of paint.
+const (
+	Linear  Kind = iota // along Angle, across the text
+	Radial              // from the middle outwards
+	Sweep               // around the middle, from Angle
+	Contour             // from the edge of the letters to their core, or outwards for what is outside
+)
+
+// Paint is a color, or colors that run into each other.
+type Paint struct {
+	// Colors are spaced evenly unless Stops, from 0 to 1, says where each one
+	// is. One color is a solid paint, and none is the color of the text.
+	Colors []widget.Color
+	Stops  []float32
+	Kind   Kind
+	Angle  float32
+	// PerLetter lays the colors out for each letter instead of the text.
+	PerLetter bool
+	// Speed moves the colors, in runs per second. They then repeat.
+	Speed float32
+}
+
+// Solid returns a paint of one color.
+func Solid(c widget.Color) Paint { return Paint{Colors: []widget.Color{c}} }
+
+// Fill paints the inside of the letters.
+type Fill struct{ Paint Paint }
+
+// Outline paints a band around the letters, or inside them. Several with
+// different offsets make several lines.
+type Outline struct {
+	Width float32
+	// Offset is the distance from the edge of the letters to the band. Less
+	// than zero is inside.
+	Offset float32
+	Soft   float32 // blur of both sides of the band
+	Paint  Paint
+}
+
+// Shadow paints the shape of the letters behind them, or with Inner, the
+// shadow that their edge casts on them.
+type Shadow struct {
+	X, Y   float32
+	Blur   float32
+	Spread float32 // makes the shape larger, with round corners
+	Inner  bool
+	Paint  Paint
+}
+
+// Glow paints light around the letters, or with Inner, in them. Light adds
+// up: where it is strong the color turns to white, as in a photo of a lamp.
+type Glow struct {
+	Size     float32 // how far it reaches
+	Strength float32 // how bright it is. 0 is 1
+	Heat     float32 // how much the light next to the letters turns white, from 0 to 1
+	Inner    bool
+	// Flicker and Pulse change the strength, from 0 for not at all to 1.
+	// Pulse does it evenly, Speed times per second. 0 is once.
+	Flicker, Pulse, Speed float32
+	Paint                 Paint
+}
+
+// Bevel gives the letters a raised edge and lets light fall on it.
+type Bevel struct {
+	Depth     float32 // how far the edge reaches into the letters
+	Round     float32 // from 0 for a straight chamfer to 1 for a round one
+	Light     float32 // the direction that the light comes from
+	Elevation float32 // of the light above the text. 0 is 45
+	Shine     float32 // how strong and small the bright spots are, from 0 to 1
+	Sunken    bool
+	// Highlight and Shade are the colors of light and shadow. The default is
+	// white and black.
+	Highlight, Shade widget.Color
+}
+
+// Extrude gives the letters solid sides, as if they were cut out of a board.
+type Extrude struct {
+	Depth float32
+	Angle float32 // the direction in which the sides go back
+	// Paint is the color of the sides, from front to back.
+	Paint Paint
+	// Shade darkens the sides that face away from the light, from 0 to 1.
+	Shade float32
+}
+
+// Figure is the shape of a [Pattern].
+type Figure uint8
+
+// Figures of a pattern.
+const (
+	Stripes Figure = iota
+	Dots
+	Checks
+	Noise // clouds
+)
+
+// Pattern paints a figure inside the letters.
+type Pattern struct {
+	Figure Figure
+	Size   float32 // of one repetition. 0 is 8
+	Amount float32 // how much of it is painted, from 0 to 1. 0 is a half
+	Angle  float32
+	Soft   float32 // blur of its edges
+	Speed  float32 // how many repetitions it moves along Angle per second
+	Paint  Paint
+}
+
+// Shine moves a band of light across the letters.
+type Shine struct {
+	Width float32 // 0 is the height of the text
+	Angle float32 // of the band. 0 is upright
+	// Every is the time from one pass to the next. Without it the band stands
+	// still at At, from 0 at the left of the text to 1 at the right.
+	Every time.Duration
+	At    float32
+	Paint Paint
+}
+
+// Motion is how letters move.
+type Motion uint8
+
+// Motions of letters.
+const (
+	Wave    Motion = iota // up and down, one after the other
+	Shake                 // a little in every direction, each on its own
+	Swing                 // around the baseline
+	Bounce                // up from the baseline, as a ball
+	Breathe               // larger and smaller
+)
+
+// Move moves every letter on its own, with all effects on it. It may stand
+// anywhere in the list.
+type Move struct {
+	Motion Motion
+	Size   float32 // how far, in points, or degrees for Swing, or percent for Breathe
+	Speed  float32 // times per second. 0 is once
+	Delay  float32 // from one letter to the next, in parts of a turn. 0 is a tenth
+}
+
+// Entrance is how letters appear.
+type Entrance uint8
+
+// Entrances of letters.
+const (
+	Fade  Entrance = iota
+	Rise           // from below
+	Drop           // from above
+	Zoom           // from a point
+	Type           // at once, as from a typewriter
+	Focus          // from a blur
+)
+
+// Reveal shows the letters one after the other. It may stand anywhere in the
+// list.
+type Reveal struct {
+	Entrance Entrance
+	Amount   float32 // how much of the text shows, from 0 to 1
+	Overlap  float32 // how many letters appear at once, from 0. Type ignores it
+}
+
+// Dissolve eats holes into everything that is below it in the list.
+type Dissolve struct {
+	Amount float32 // how much is gone, from 0 to 1
+	Size   float32 // of the holes. 0 is 12
+	Edge   float32 // width of the burning edge
+	Paint  Paint   // of the burning edge
+	Seed   uint32
+}
+
+// Glitch tears everything that is below it in the list into strips, and
+// its red, green and blue apart.
+type Glitch struct {
+	Size  float32 // how far
+	Speed float32 // how often it changes per second. 0 stands still
+	Seed  uint32
+}
+
+// Reflection mirrors everything that is below it in the list under the text.
+type Reflection struct {
+	Height  float32 // how much of the text shows, from 0 to 1. 0 is a half
+	Gap     float32
+	Opacity float32 // next to the text. 0 is a half
+}
+
+// Pixel is what a [Func] knows of a pixel.
+type Pixel struct {
+	// X and Y are in points from the top left corner of the text.
+	X, Y float32
+	// U and V are the place in the text, from 0 to 1.
+	U, V float32
+	// Distance to the edge of the letters in points, above zero inside.
+	Distance float32
+	// EdgeX and EdgeY point to where Distance grows, with the length 1.
+	EdgeX, EdgeY float32
+	// Letter is the index of the nearest letter.
+	Letter int
+	Time   float32 // in seconds
+	// Below is what has been painted so far.
+	Below widget.Color
+}
+
+// Func is an effect of your own: it returns the color to paint over a pixel.
+// It is called from several goroutines.
+type Func struct {
+	// Reach is how far outside the letters it paints.
+	Reach    float32
+	Animated bool
+	Color    func(p Pixel) widget.Color
+}
+
+func (Fill) effect()       {}
+func (Outline) effect()    {}
+func (Shadow) effect()     {}
+func (Glow) effect()       {}
+func (Bevel) effect()      {}
+func (Extrude) effect()    {}
+func (Pattern) effect()    {}
+func (Shine) effect()      {}
+func (Move) effect()       {}
+func (Reveal) effect()     {}
+func (Dissolve) effect()   {}
+func (Glitch) effect()     {}
+func (Reflection) effect() {}
+func (Func) effect()       {}
