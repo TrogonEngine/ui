@@ -5,6 +5,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -171,11 +172,8 @@ func (w *Widget) resolvedGap() float32 {
 	return itemGap
 }
 
-// Text-with-icon button width constants.
-const (
-	textButtonMinWidth float32 = 64
-	charWidthRatio     float32 = 0.55
-)
+// textButtonMinWidth is the minimum width of a button with icon and text.
+const textButtonMinWidth float32 = 64
 
 // ItemCount returns the number of items in the toolbar.
 func (w *Widget) ItemCount() int {
@@ -287,7 +285,7 @@ func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 // buttonItemWidth calculates the width for a button item.
 func (w *Widget) buttonItemWidth(item Item) float32 {
 	if item.ShowLabel && item.Label != "" {
-		textW := float32(len(item.Label)) * defaultFontSize * charWidthRatio
+		textW := render.TextWidth(item.Label, defaultFontSize, false)
 		width := iconPadding + maxIconSize + textIconGap + textW + iconPadding
 		if width < textButtonMinWidth {
 			width = textButtonMinWidth

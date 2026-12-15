@@ -5,6 +5,7 @@ import (
 
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -235,11 +236,9 @@ func (t *Tooltip) hide(ctx widget.Context) {
 	t.SetNeedsRedraw(true)
 }
 
-// calculateTooltipSize estimates the tooltip size based on text content.
+// calculateTooltipSize returns the tooltip size for its text.
 func (t *Tooltip) calculateTooltipSize() geometry.Size {
-	// Estimate width: ~7px per character (approximate for default font size).
-	charWidth := t.cfg.tooltipFontSize * tooltipCharWidthRatio
-	textWidth := float32(len(t.cfg.tooltipText)) * charWidth
+	textWidth := render.TextWidth(t.cfg.tooltipText, t.cfg.tooltipFontSize, false)
 	if textWidth > t.cfg.maxWidth {
 		textWidth = t.cfg.maxWidth
 	}

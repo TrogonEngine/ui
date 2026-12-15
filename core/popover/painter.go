@@ -127,11 +127,10 @@ const (
 
 // Tooltip sizing constants.
 const (
-	tooltipPadH           float32 = 8
-	tooltipPadV           float32 = 6
-	tooltipFontSz         float32 = 12
-	tooltipMaxWidth       float32 = 300
-	tooltipCharWidthRatio float32 = 0.5
+	tooltipPadH     float32 = 8
+	tooltipPadV     float32 = 6
+	tooltipFontSz   float32 = 12
+	tooltipMaxWidth float32 = 300
 )
 
 // Compile-time check.

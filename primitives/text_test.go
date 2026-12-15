@@ -251,17 +251,17 @@ func TestTextLayoutSingleLine(t *testing.T) {
 	ctx := widget.NewContext()
 	size := tw.Layout(ctx, geometry.Loose(geometry.Sz(500, 500)))
 
-	// 5 chars * 0.6 * 14 = 42, height = 14 * 1.2 = 16.8
-	if size.Width < 40 || size.Width > 50 {
+	// "Hello" is 33.74 px wide in Inter at 14 px, and its line box 17 px tall.
+	if size.Width < 33 || size.Width > 35 {
 		t.Errorf("unexpected single-line width: %f", size.Width)
 	}
-	if size.Height < 15 || size.Height > 20 {
+	if size.Height != 17 {
 		t.Errorf("unexpected single-line height: %f", size.Height)
 	}
 }
 
 func TestTextLayoutWraps(t *testing.T) {
-	// 20 chars * 0.6 * 14 = 168 natural width, constrain to 100
+	// About 140 px wide, constrained to 100
 	tw := primitives.Text("Hello World 12345678").FontSize(14)
 	ctx := widget.NewContext()
 	size := tw.Layout(ctx, geometry.Loose(geometry.Sz(100, 500)))
@@ -280,7 +280,7 @@ func TestTextLayoutMaxLinesTruncates(t *testing.T) {
 	ctx := widget.NewContext()
 	size := tw.Layout(ctx, geometry.Loose(geometry.Sz(100, 500)))
 
-	maxHeight := float32(2) * 14 * 1.2
+	maxHeight := float32(2 * 17)
 	if size.Height > maxHeight+0.1 {
 		t.Errorf("max lines should limit height: got %f, want <= %f", size.Height, maxHeight)
 	}
@@ -292,12 +292,57 @@ func TestTextLayoutUnbounded(t *testing.T) {
 	size := tw.Layout(ctx, geometry.Expand())
 
 	// Should be a single line with computed width
-	if size.Width < 40 {
+	if size.Width < 33 {
 		t.Errorf("unbounded width too small: %f", size.Width)
 	}
 	lineH := float32(14 * 1.2)
 	if size.Height < lineH-1 || size.Height > lineH+1 {
 		t.Errorf("unbounded should be single line: height=%f", size.Height)
+	}
+}
+
+// Equal rune counts used to get equal widths.
+func TestTextLayoutUsesGlyphAdvances(t *testing.T) {
+	ctx := widget.NewContext()
+	layout := func(tw *primitives.TextWidget) geometry.Size {
+		return tw.Layout(ctx, geometry.Expand())
+	}
+	narrow, wide := layout(primitives.Text("iiii")), layout(primitives.Text("WWWW"))
+	if wide.Width < 3*narrow.Width {
+		t.Errorf("WWWW = %v, iiii = %v: want glyph advances, not a per-rune estimate", wide.Width, narrow.Width)
+	}
+	if bold := layout(primitives.Text("Wave").Bold()); bold.Width <= layout(primitives.Text("Wave")).Width {
+		t.Error("bold text should be wider than regular")
+	}
+}
+
+func TestTextLayoutLineHeight(t *testing.T) {
+	ctx := widget.NewContext()
+	for _, tt := range []struct {
+		name string
+		tw   *primitives.TextWidget
+		want float32
+	}{
+		{"font metrics", primitives.Text("Hello").FontSize(14), 17},
+		{"larger font", primitives.Text("Hello").FontSize(24), 29},
+		{"explicit", primitives.Text("Hello").FontSize(14).LineHeight(1.5), 21},
+		{"unset size", primitives.Text("Hello").FontSize(0), 17},
+	} {
+		if got := tt.tw.Layout(ctx, geometry.Expand()).Height; got != tt.want {
+			t.Errorf("%s: height = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// A parent that rounds its size down hands the text up to half a pixel less
+// than it asked for. That must not push it onto a second line.
+func TestTextLayoutToleratesParentRounding(t *testing.T) {
+	ctx := widget.NewContext()
+	tw := primitives.Text("Hello")
+	natural := tw.Layout(ctx, geometry.Expand())
+	got := tw.Layout(ctx, geometry.Loose(geometry.Sz(natural.Width-0.49, 100)))
+	if got.Height != natural.Height {
+		t.Errorf("height = %v, want one line of %v", got.Height, natural.Height)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -67,9 +68,6 @@ const (
 	// labelPaddingX is the inner horizontal padding on each side of the
 	// count label within the pill.
 	labelPaddingX float32 = 5
-	// charWidthRatio approximates digit width as a fraction of the font size
-	// for layout estimation (digits are slightly wider than this average).
-	charWidthRatio float32 = 0.6
 )
 
 // SetCount updates the badge's static count. Negative values are treated as
@@ -129,10 +127,9 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	} else {
 		contentH = defaultBadgeHeight
 		text := w.label()
-		textWidth := float32(len(text)) * defaultFontSize * charWidthRatio
-		contentW = textWidth + labelPaddingX*2
-		// Keep a single digit circular by enforcing a minimum width.
-		if contentW < contentH {
+		contentW = render.TextWidth(text, defaultFontSize, true) + labelPaddingX*2
+		// Keep a single digit circular.
+		if contentW < contentH || len(text) == 1 {
 			contentW = contentH
 		}
 	}

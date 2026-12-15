@@ -2083,3 +2083,38 @@ func (c *mockCanvas) TransformOffset() geometry.Point              { return geom
 func (c *mockCanvas) ScreenOriginBase() geometry.Point             { return geometry.Point{} }
 func (c *mockCanvas) ClipBounds() geometry.Rect                    { return geometry.NewRect(0, 0, 10000, 10000) }
 func (c *mockCanvas) ReplayScene(_ widget.SceneCache)              {}
+
+// showTooltip shows a tooltip and returns its overlay widget.
+func showTooltip(t *testing.T, opts ...popover.Option) widget.Widget {
+	t.Helper()
+	bounds := geometry.NewRect(10, 10, 100, 40)
+	tip := popover.NewTooltip(append([]popover.Option{
+		popover.TriggerWidget(newMockWidget(bounds)),
+		popover.Delay(0),
+	}, opts...)...)
+	tip.SetBounds(bounds)
+
+	ctx := widget.NewContext()
+	om := &capturingOverlayManager{}
+	ctx.SetOverlayManager(om)
+	ctx.SetWindowSize(geometry.Sz(800, 600))
+	ctx.SetNow(time.Now())
+	at := geometry.Pt(50, 30)
+	tip.Event(ctx, event.NewMouseEvent(event.MouseEnter, event.ButtonNone, 0, at, at, event.ModNone))
+	ctx.SetNow(ctx.Now().Add(time.Millisecond))
+	tip.Layout(ctx, geometry.Loose(geometry.Sz(800, 600)))
+	if om.captured == nil {
+		t.Fatal("tooltip was not shown")
+	}
+	return om.captured
+}
+
+func TestTooltip_MeasuresText(t *testing.T) {
+	size := func(text string) geometry.Size {
+		return showTooltip(t, popover.TooltipText(text)).Layout(widget.NewContext(), geometry.Expand())
+	}
+	narrow, wide := size("iiiiiiii"), size("WWWWWWWW")
+	if wide.Width < narrow.Width+40 {
+		t.Errorf("wide text = %v, narrow text = %v: want glyph advances, not a per-rune estimate", wide, narrow)
+	}
+}

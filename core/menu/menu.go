@@ -3,6 +3,7 @@ package menu
 import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/overlay"
 	"github.com/trogonengine/ui/widget"
 )
@@ -61,9 +62,8 @@ func menuSize(items []MenuItem) geometry.Size {
 			height += separatorHeight
 		} else {
 			height += itemHeight
-			// Estimate width from label + shortcut text.
-			labelWidth := estimateTextWidth(item.Label, dfltFontSize)
-			shortcutWidth := estimateTextWidth(item.Shortcut, dfltShortcutFontSize)
+			labelWidth := render.TextWidth(item.Label, dfltFontSize, false)
+			shortcutWidth := render.TextWidth(item.Shortcut, dfltShortcutFontSize, false)
 			totalWidth := dfltMenuItemPaddingH*2 + labelWidth + shortcutWidth + dfltShortcutAreaWidth
 			if totalWidth > maxLabelWidth {
 				maxLabelWidth = totalWidth
@@ -71,13 +71,6 @@ func menuSize(items []MenuItem) geometry.Size {
 		}
 	}
 	return geometry.Sz(maxLabelWidth, height)
-}
-
-// estimateTextWidth provides a rough character-width estimate for sizing.
-// This is a heuristic; the real painter may produce different widths.
-func estimateTextWidth(text string, fontSize float32) float32 {
-	const charWidthFactor = 0.55 // approximate ratio of char width to font size
-	return float32(len(text)) * fontSize * charWidthFactor
 }
 
 // Layout returns the panel's preferred size.
