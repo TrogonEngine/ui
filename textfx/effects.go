@@ -2,6 +2,7 @@ package textfx
 
 import (
 	"math"
+	"slices"
 
 	"github.com/gogpu/ui/widget"
 )
@@ -301,6 +302,37 @@ func (f *field) bandRow(out []float32, y int, start, end, soft float32, atEdge b
 }
 
 func whole(v float32) float32 { return float32(floor(v + 0.5)) }
+
+// wholeLengths returns effects for hard pixels: lines and sides that are one
+// pixel thick or several, and still touch where they did.
+func wholeLengths(effects []Effect, scale float32) []Effect {
+	out := slices.Clone(effects)
+	for i, e := range out {
+		switch e := e.(type) {
+		case Outline:
+			if e.Soft > 0 || e.Width <= 0 {
+				continue
+			}
+			lo, hi := whole(e.Offset*scale), whole((e.Offset+e.Width)*scale)
+			if e.Offset < 0 && e.Offset+e.Width <= 0 {
+				lo = min(lo, hi-1)
+			} else {
+				hi = max(hi, lo+1)
+			}
+			e.Offset, e.Width = lo/scale, (hi-lo)/scale
+			out[i] = e
+		case Extrude:
+			if e.Spread > 0 {
+				e.Spread = max(whole(e.Spread*scale), 1) / scale
+			}
+			if e.Depth > 0 {
+				e.Depth = max(whole(e.Depth*scale), 1) / scale
+			}
+			out[i] = e
+		}
+	}
+	return out
+}
 
 func opaque(p Paint, text widget.Color) bool {
 	if len(p.Colors) == 0 {
@@ -1065,8 +1097,9 @@ func (p *plan) glitch(e Glitch) step {
 	// Strips from the top of the field, by the height of the text.
 	ink := p.letters.ink
 	shifts := make([]float32, f.h)
-	for y, i := ink.Min.Y-f.rect.Min.Y, uint32(10); y < f.h; i += 3 {
-		high := 1 + int(hashUnit(seed, i)*hashUnit(seed, i)*0.35*float32(ink.Dy()))
+	end := float32(ink.Min.Y - f.rect.Min.Y)
+	for y, i := floor(end), uint32(10); y < f.h; i += 3 {
+		end += max(hashUnit(seed, i)*hashUnit(seed, i)*0.35*float32(ink.Dy()), 0.02*float32(ink.Dy()), 1)
 		var by float32
 		if hashUnit(seed, i+1) < 0.45 {
 			by = hashSigned(seed, i+2) * 0.7 * size * force
@@ -1074,7 +1107,7 @@ func (p *plan) glitch(e Glitch) step {
 				by = whole(by)
 			}
 		}
-		for end := y + high; y < end; y++ {
+		for ; float32(y) < end-0.5; y++ {
 			if y >= 0 && y < f.h {
 				shifts[y] = by
 			}

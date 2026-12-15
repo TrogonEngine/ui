@@ -75,6 +75,7 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 	}
 	poses := l.poses(effects, seconds(now), size.Height/float32(l.lines), scale)
 	if t.Antialias == Off {
+		effects = wholeLengths(effects, scale)
 		wholePixels(poses)
 	}
 

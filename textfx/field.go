@@ -82,7 +82,7 @@ func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle, hard
 		f.measure(r, edges)
 	}
 	if hard {
-		f.harden()
+		f.harden(r)
 	}
 	f.findCores(len(l.glyphs))
 	return f
@@ -135,14 +135,42 @@ func (f *field) band(d, soft float32) float32 {
 func (f *field) soft(i int) bool { return f.blur != nil && f.blur[f.near[i]] > 0.1 }
 
 // harden leaves only pixels that are in the letters or not.
-func (f *field) harden() {
-	parallel(f.h, rowGrain(f.w), func(from, to int) {
-		for i := from * f.w; i < to*f.w; i++ {
-			if c := f.cover[i]; c > 0 && !f.soft(i) {
-				f.cover[i] = f.band(c-0.5, 0)
+func (f *field) harden(r *Renderer) {
+	from := r.floats(len(f.cover))
+	defer r.free(from)
+	copy(from, f.cover)
+	parallel(f.h, rowGrain(f.w), func(a, b int) {
+		for y := a; y < b; y++ {
+			for _, s := range f.spans[y] {
+				for x := s.from; x < s.to; x++ {
+					if i := y*f.w + x; from[i] > 0 && !f.soft(i) {
+						f.cover[i] = f.band(from[i]-0.5, 0)
+						if from[i] < 0.85 && f.stray(from, i) {
+							f.cover[i] = 1 - f.cover[i]
+						}
+					}
+				}
 			}
 		}
 	})
+}
+
+// stray reports whether pixel i is the only one that sticks out of a side, or
+// that is missing in it, as at the end of a wide curve.
+func (f *field) stray(cover []float32, i int) bool {
+	if i < f.w+1 || i >= len(cover)-f.w-1 {
+		return false
+	}
+	in := func(j int) bool { return cover[j] >= 0.5 }
+	here := in(i)
+	for _, d := range [4][2]int{{1, f.w}, {-1, f.w}, {f.w, 1}, {-f.w, 1}} {
+		out, side := d[0], d[1] // out of the letter, and along its side
+		if in(i-out) && in(i-out-side) && in(i-out+side) && !in(i+out) && !in(i+out-side) && !in(i+out+side) &&
+			in(i-side) != here && in(i+side) != here {
+			return true
+		}
+	}
+	return false
 }
 
 // thicken gives a whole pixel to strokes that are so thin that they cover no
