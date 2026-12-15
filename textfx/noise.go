@@ -1,0 +1,65 @@
+package textfx
+
+import "math"
+
+// hash mixes three numbers into one that looks random.
+func hash(a, b, c uint32) uint32 {
+	h := a*0x9e3779b1 ^ b*0x85ebca77 ^ c*0xc2b2ae3d
+	h ^= h >> 15
+	h *= 0x2c1b3c6d
+	h ^= h >> 12
+	h *= 0x297a2d39
+	return h ^ h>>15
+}
+
+// hashUnit returns a number from 0 up to 1, and hashSigned from -1 up to 1.
+func hashUnit(a, b uint32) float32   { return float32(hash(a, b, 0)>>8) / (1 << 24) }
+func hashSigned(a, b uint32) float32 { return hashUnit(a, b)*2 - 1 }
+
+// slopes are the gradients of the noise, evenly around a circle.
+var slopes = func() (s [64][2]float32) {
+	for i := range s {
+		sin, cos := math.Sincos(2 * math.Pi * float64(i) / float64(len(s)))
+		s[i] = [2]float32{float32(cos), float32(sin)}
+	}
+	return s
+}()
+
+// noise is gradient noise, about from -0.7 to 0.7, with one hill or hollow
+// for a unit.
+func noise(x, y float32, seed uint32) float32 {
+	ix, iy := floor(x), floor(y)
+	fx, fy := x-float32(ix), y-float32(iy)
+	at := func(cx, cy int, dx, dy float32) float32 {
+		s := &slopes[hash(uint32(cx), uint32(cy), seed)%64]
+		return s[0]*dx + s[1]*dy
+	}
+	u := fx * fx * fx * (fx*(fx*6-15) + 10)
+	v := fy * fy * fy * (fy*(fy*6-15) + 10)
+	top := lerp(at(ix, iy, fx, fy), at(ix+1, iy, fx-1, fy), u)
+	bottom := lerp(at(ix, iy+1, fx, fy-1), at(ix+1, iy+1, fx-1, fy-1), u)
+	return lerp(top, bottom, v)
+}
+
+// clouds adds up noise of several sizes, and spreads it evenly from 0 to 1.
+// Smaller clouds move faster by drift, so that they change their shape.
+func clouds(x, y, driftX, driftY float32, seed uint32) float32 {
+	n := noise(x-driftX, y-driftY, seed) +
+		noise(x*2.03-driftX*2.9+17.3, y*2.03-driftY*2.9+5.1, seed+1)*0.5 +
+		noise(x*4.11-driftX*7+3.7, y*4.11-driftY*7+11.9, seed+2)*0.25
+	return spread(n)
+}
+
+// spread turns clouds, which are mostly in the middle, into numbers that are
+// about as often near 0 as near 1.
+func spread(n float32) float32 {
+	const deviation = 0.247
+	// Close to the error function, but it reaches the ends.
+	const last = 3.3 * deviation
+	left := 1 - min(abs(n)/last, 1)
+	s := 0.5 - 0.5*left*left*left
+	if n < 0 {
+		return 0.5 - s
+	}
+	return 0.5 + s
+}

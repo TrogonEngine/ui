@@ -20,7 +20,8 @@ import (
 )
 
 // Text is what effects are painted on: the coverage of its letters, in pixels
-// of the display.
+// of the display. Letters that stick out of the size by more than an eighth of
+// its height may be cut. See [Reach].
 type Text struct {
 	Letters []Letter
 	// Size is the size of the text in points, from its top left corner. A
@@ -47,18 +48,28 @@ type Letter struct {
 // first at the bottom. Sizes are in points and angles in degrees, clockwise
 // from the direction to the right.
 //
-// Text without a [Fill] is filled with its own color, above the effects that
-// go behind a text and below those that go on it.
+// Text without a [Fill] is filled with its own color. That fill stands before
+// the first effect in the list that goes on a text, or at the end. These go
+// behind a text: [Shadow] and [Glow] without Inner, [Outline] with an Offset
+// of zero or more, and [Extrude]. [Move] and [Reveal] do not count, and all
+// others go on it.
+//
+// An effect that goes behind a text but comes after a fill is only painted
+// around the letters, and never covers them.
+//
+// Numbers that make no sense, such as a width that is not a number, count as
+// zero, and no length is more than 400 points.
 type Effect interface{ effect() }
 
 // Kind is how a [Paint] lays out its colors.
 type Kind uint8
 
-// Kinds of paint.
+// Kinds of paint. They reach over the ink of the text, or of a letter: from
+// the first to the last pixel that its glyphs paint.
 const (
 	Linear  Kind = iota // along Angle, across the text
-	Radial              // from the middle outwards
-	Sweep               // around the middle, from Angle
+	Radial              // from the middle outwards to the corners, as wide and high as the text
+	Sweep               // around the middle, from Angle, as wide and high as the text
 	Contour             // from the edge of the letters to their core, or outwards for what is outside
 )
 
@@ -72,7 +83,8 @@ type Paint struct {
 	Angle  float32
 	// PerLetter lays the colors out for each letter instead of the text.
 	PerLetter bool
-	// Speed moves the colors, in runs per second. They then repeat.
+	// Speed moves the colors, in runs per second. They then repeat, and the
+	// last color runs into the first.
 	Speed float32
 }
 
@@ -86,10 +98,11 @@ type Fill struct{ Paint Paint }
 // different offsets make several lines.
 type Outline struct {
 	Width float32
-	// Offset is the distance from the edge of the letters to the band. Less
-	// than zero is inside.
+	// Offset is the distance from the edge of the letters to the inner side of
+	// the band. Less than zero is inside: a band that touches the edge from
+	// there has an Offset of -Width.
 	Offset float32
-	Soft   float32 // blur of both sides of the band
+	Soft   float32 // blur of both sides of the band, which makes it wider by as much
 	Paint  Paint
 }
 
@@ -97,21 +110,23 @@ type Outline struct {
 // shadow that their edge casts on them.
 type Shadow struct {
 	X, Y   float32
-	Blur   float32
+	Blur   float32 // as in CSS: twice the standard deviation
 	Spread float32 // makes the shape larger, with round corners
 	Inner  bool
 	Paint  Paint
 }
 
 // Glow paints light around the letters, or with Inner, in them. Light adds
-// up: where it is strong the color turns to white, as in a photo of a lamp.
+// up: where it is strong the color turns to white, as in a photo of a lamp. A
+// dark color gives little light. For a dark haze use a [Shadow].
 type Glow struct {
 	Size     float32 // how far it reaches
 	Strength float32 // how bright it is. 0 is 1
 	Heat     float32 // how much the light next to the letters turns white, from 0 to 1
 	Inner    bool
 	// Flicker and Pulse change the strength, from 0 for not at all to 1.
-	// Pulse does it evenly, Speed times per second. 0 is once.
+	// Pulse does it evenly, Speed times per second. 0 is once. Flicker goes
+	// out now and then like a bad lamp, and faster with Speed too.
 	Flicker, Pulse, Speed float32
 	Paint                 Paint
 }
@@ -133,9 +148,11 @@ type Bevel struct {
 type Extrude struct {
 	Depth float32
 	Angle float32 // the direction in which the sides go back
-	// Paint is the color of the sides, from front to back.
+	// Paint is the color of the sides. Several colors run from front to back,
+	// whatever their Kind.
 	Paint Paint
-	// Shade darkens the sides that face away from the light, from 0 to 1.
+	// Shade darkens the sides that face away from the light, from 0 to 1. The
+	// light is that of the first [Bevel], or else it comes from above.
 	Shade float32
 }
 
@@ -165,7 +182,8 @@ type Pattern struct {
 type Shine struct {
 	Width float32 // 0 is the height of the text
 	Angle float32 // of the band. 0 is upright
-	// Every is the time from one pass to the next. Without it the band stands
+	// Every is the time from the start of one pass to the next. A pass takes a
+	// second, or Every if that is less. Without it the band stands
 	// still at At, from 0 at the left of the text to 1 at the right.
 	Every time.Duration
 	At    float32
@@ -211,7 +229,7 @@ const (
 type Reveal struct {
 	Entrance Entrance
 	Amount   float32 // how much of the text shows, from 0 to 1
-	Overlap  float32 // how many letters appear at once, from 0. Type ignores it
+	Overlap  float32 // how many letters appear together with one, from 0. Type ignores it
 }
 
 // Dissolve eats holes into everything that is below it in the list.
@@ -219,7 +237,7 @@ type Dissolve struct {
 	Amount float32 // how much is gone, from 0 to 1
 	Size   float32 // of the holes. 0 is 12
 	Edge   float32 // width of the burning edge
-	Paint  Paint   // of the burning edge
+	Paint  Paint   // of the burning edge. A Contour runs across it, from the hole
 	Seed   uint32
 }
 
@@ -231,9 +249,10 @@ type Glitch struct {
 	Seed  uint32
 }
 
-// Reflection mirrors everything that is below it in the list under the text.
+// Reflection mirrors everything that is below it in the list under the text,
+// at the lowest pixel of its letters where they stand without [Move].
 type Reflection struct {
-	Height  float32 // how much of the text shows, from 0 to 1. 0 is a half
+	Height  float32 // how much of the text shows, from 0 to 1, until it has faded. 0 is a half
 	Gap     float32
 	Opacity float32 // next to the text. 0 is a half
 }
