@@ -2103,3 +2103,41 @@ func TestWindow_PointerCapture_OverlaysPriority(t *testing.T) {
 		t.Errorf("expected 1 event delivered via capture, got %d", len(cw.events))
 	}
 }
+
+// A signal may change on any goroutine while the window draws, and the change
+// is never lost.
+func TestSignalFromAnotherGoroutine(t *testing.T) {
+	value := state.NewSignal(0)
+	a := New(WithWindowProvider(&mockWindowProvider{width: 200, height: 100, scale: 1}))
+	root := newMockWidget()
+	a.SetRoot(root)
+	w := a.Window()
+	stop := state.BindToScheduler(value, root, w.Context().Scheduler())
+	defer stop.Unbind()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 200 {
+			value.Set(i + 1)
+		}
+	}()
+	canvas := &mockCanvas{}
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+		}
+		a.Frame()
+		w.DrawTo(canvas)
+	}
+	value.Set(-1)
+	if !w.NeedsRedraw() {
+		t.Error("the window does not know that a signal has changed")
+	}
+	a.Frame()
+	if !w.NeedsRedraw() {
+		t.Error("the frame does not ask for a drawing")
+	}
+}

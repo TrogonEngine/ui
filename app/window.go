@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gogpu/gpucontext"
@@ -87,6 +88,10 @@ type Window struct {
 	// skip rendering entirely because the previous frame's output
 	// is still valid in the GPU framebuffer.
 	needsRedraw bool
+
+	// signaled is set by the scheduler, from any goroutine, when a signal
+	// changes. The next Frame turns it into needsRedraw.
+	signaled atomic.Bool
 
 	// needsFullRepaint forces a complete redraw of the entire widget tree
 	// on the next DrawTo call. Set on first frame, resize, theme change,
@@ -318,7 +323,7 @@ func newWindow(
 	// Widgets that need relayout after signal change call ctx.Invalidate().
 	if wp != nil {
 		scheduler.SetOnDirty(func() {
-			w.needsRedraw = true
+			w.signaled.Store(true)
 			if w.wp != nil {
 				w.wp.RequestRedraw()
 			}
@@ -753,6 +758,12 @@ func (w *Window) Frame() {
 	// No ResetCursor here — Frame runs after Event and would overwrite
 	// the cursor set by the widget, causing flash on next syncCursor.
 
+	// Before the flush, so that a signal that changes after it wakes the
+	// window for another frame.
+	if w.signaled.Swap(false) {
+		w.needsRedraw = true
+	}
+
 	// Flush pending signal changes (may trigger new dirty marks).
 	// The scheduler's flushFn sets persistent needsRedraw flags on widgets.
 	const maxReflushes = 2
@@ -872,7 +883,7 @@ func (w *Window) NeedsLayout() bool {
 // ADR-028 Phase C: removed O(n) NeedsRedrawInTreeNonBoundary fallback.
 // All dirty propagation paths now set this flag or populate dirtyBoundaries.
 func (w *Window) NeedsRedraw() bool {
-	return w.needsRedraw
+	return w.needsRedraw || w.signaled.Load()
 }
 
 // LastDrawStats returns the per-widget statistics from the most recent
@@ -2108,7 +2119,7 @@ func (w *Window) DrawOverlayScrim(canvas widget.Canvas) {
 // needed: either dirty boundaries from upward propagation or full-frame
 // redraw flags (needsRedraw, needsFullRepaint).
 func (w *Window) HasDirtyBoundariesOrNeedsRedraw() bool {
-	return w.HasDirtyBoundaries() || w.needsRedraw || w.needsFullRepaint
+	return w.HasDirtyBoundaries() || w.NeedsRedraw() || w.needsFullRepaint
 }
 
 // animPumper pumps frames at a configurable rate for smooth animation.
