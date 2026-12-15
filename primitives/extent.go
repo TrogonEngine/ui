@@ -13,6 +13,7 @@ const (
 	extentHug
 	extentFixed
 	extentFill
+	extentPart
 )
 
 // Extent is how wide or how high a widget is in its container. The zero
@@ -20,7 +21,7 @@ const (
 // one without, such as a list or a text field, fills.
 type Extent struct {
 	mode     extentMode
-	size     float32 // if fixed
+	size     float32 // if fixed, or the part of the container
 	weight   float32 // if filling; 0 is 1
 	min, max float32 // 0 is no limit
 }
@@ -35,6 +36,11 @@ func Fixed(size float32) Extent { return Extent{mode: extentFixed, size: max(0, 
 // Fill is a share of the space that the other widgets leave. Where nothing
 // limits the space, as inside a scroll view, it is the size of the content.
 func Fill() Extent { return Extent{mode: extentFill} }
+
+// Part is a part of the space inside the container, such as .5 for half of it.
+// Two halves with a gap between them both give way a little. Where nothing
+// limits the space, as inside a scroll view, it is the size of the content.
+func Part(part float32) Extent { return Extent{mode: extentPart, size: max(0, part)} }
 
 // Weight sets how large the share of a [Fill] is relative to others. The
 // default is 1, also for weights of zero or less.
@@ -53,6 +59,20 @@ func (e Extent) Min(v float32) Extent {
 func (e Extent) Max(v float32) Extent {
 	e.max = v
 	return e
+}
+
+// in returns the extent for a container with the given space, in which a part
+// is a fixed size. fixed is whether it was one.
+func (e Extent) in(space float32) (_ Extent, fixed bool) {
+	if e.mode != extentPart {
+		return e, false
+	}
+	if space >= geometry.Infinity {
+		e.mode, e.size = extentHug, 0
+		return e, false
+	}
+	e.mode, e.size = extentFixed, e.clamp(e.size*space)
+	return e, true
 }
 
 // share returns the weight of a filling extent.
@@ -74,6 +94,10 @@ func (e Extent) clamp(v float32) float32 {
 // within returns the range of sizes a widget may have when its container
 // allows the range from low to high.
 func (e Extent) within(low, high float32) (float32, float32) {
+	if e.mode == extentPart && low == high {
+		return low, high // the container has worked it out
+	}
+	e, _ = e.in(high)
 	switch {
 	case e.mode == extentFixed:
 		return e.size, e.size
@@ -92,7 +116,7 @@ func (e Extent) flex(w widget.Widget, horizontal bool) widget.Flex {
 	switch e.mode {
 	case extentFixed:
 		return widget.FlexRigid
-	case extentFill:
+	case extentFill, extentPart:
 		return widget.FlexFill
 	}
 	f := widget.LayoutFlexOf(w, horizontal)

@@ -102,6 +102,7 @@ func (b *BoxWidget) layoutStack(ctx widget.Context, c geometry.Constraints) geom
 		if y.flex(w, false) == widget.FlexRigid {
 			own.MaxHeight = geometry.Infinity
 		}
+		own = parts(own, x, y, inner.MaxWidth, inner.MaxHeight)
 		s, _ := widget.MeasureChild(w, ctx, own)
 		if x.flex(w, true) == widget.FlexFill && !hugs(w, true) {
 			fillX = true
@@ -131,6 +132,7 @@ func (b *BoxWidget) layoutStack(ctx widget.Context, c geometry.Constraints) geom
 		if y.flex(w, false) == widget.FlexRigid {
 			own.MaxHeight = geometry.Infinity
 		}
+		own = parts(own, x, y, size.Width, size.Height)
 		s := widget.LayoutChild(w, ctx, own)
 		var anchor Anchor
 		var off geometry.Point
@@ -150,6 +152,17 @@ func (b *BoxWidget) layoutStack(ctx widget.Context, c geometry.Constraints) geom
 		}
 	}
 	return b.finish(c, size)
+}
+
+// parts gives a child the part of the space that it asks for.
+func parts(c geometry.Constraints, x, y Extent, width, height float32) geometry.Constraints {
+	if e, ok := x.in(width); ok {
+		c.MinWidth, c.MaxWidth = e.size, e.size
+	}
+	if e, ok := y.in(height); ok {
+		c.MinHeight, c.MaxHeight = e.size, e.size
+	}
+	return c
 }
 
 // finish sets the size of the box around its content.
@@ -200,6 +213,9 @@ func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geome
 		l := geometry.Constraints{MaxWidth: column, MinHeight: low, MaxHeight: high}
 		if b.crossAlign == CrossAxisStretch || !b.crossAlignSet {
 			l.MinWidth = column
+		}
+		if e, ok := extentOf(children[i], true, false).in(column); ok {
+			l.MinWidth, l.MaxWidth = e.size, e.size
 		}
 		return l
 	}

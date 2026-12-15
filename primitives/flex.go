@@ -103,9 +103,11 @@ type flexItem struct {
 	w       widget.Widget
 	ext     Extent // along the main axis
 	flex    widget.Flex
-	stretch bool // takes the cross size of the box
-	fills   bool // follows the cross size of the box
-	hugs    bool // fills, but also has a cross size of its own
+	stretch bool   // takes the cross size of the box
+	fills   bool   // follows the cross size of the box
+	hugs    bool   // fills, but also has a cross size of its own
+	part    bool   // ext is a part of the box
+	cut     Extent // across, if that is a part of the box
 
 	c           geometry.Constraints // what it was last measured for
 	laidOut     bool                 // its layout is the one for c
@@ -153,9 +155,13 @@ func (b *BoxWidget) layoutFlex(ctx widget.Context, constraints geometry.Constrai
 	for i, w := range children {
 		f.items = f.items[:i+1]
 		it := &f.items[i]
-		it.w, it.ext = w, extentOf(w, bool(a), true)
-		it.flex = it.ext.flex(w, bool(a))
+		it.w = w
+		it.ext, it.part = extentOf(w, bool(a), true).in(f.in.maxMain)
+		if it.flex = it.ext.flex(w, bool(a)); it.part {
+			it.flex = widget.FlexShrink
+		}
 		cross := extentOf(w, !bool(a), false)
+		it.cut = cross
 		it.stretch = cross.mode == extentFill || stretch && cross.mode == extentAuto
 		it.hugs = cross.mode == extentAuto && hugs(w, !bool(a))
 		it.stretch = it.stretch || it.hugs
@@ -214,7 +220,9 @@ func (f *flex) try(ctx widget.Context, it *flexItem, l limits) {
 // across returns the cross limits for a child.
 func (f *flex) across(it *flexItem) limits {
 	l := limits{maxCross: f.in.maxCross}
-	if it.stretch {
+	if e, part := it.cut.in(f.in.maxCross); part {
+		l.minCross, l.maxCross = e.size, e.size
+	} else if it.stretch {
 		l.minCross = f.in.minCross
 	}
 	return l
@@ -227,6 +235,9 @@ func (f *flex) natural(ctx widget.Context, it *flexItem) {
 	l := f.across(it)
 	if l.maxMain = f.in.maxMain; it.flex == widget.FlexRigid || it.flex == widget.FlexFill && f.hug {
 		l.maxMain = geometry.Infinity
+	}
+	if it.part {
+		l.minMain, l.maxMain = it.ext.size, it.ext.size
 	}
 	f.try(ctx, it, l)
 }
@@ -478,6 +489,9 @@ func (f *flex) shrink(ctx widget.Context, used, over float32) float32 {
 			before := it.main
 			l := f.across(it)
 			l.maxMain = before - max(0, before-it.ext.min)*part
+			if it.part {
+				l.minMain = l.maxMain
+			}
 			f.try(ctx, it, l)
 			if it.main > l.maxMain+tolerance {
 				it.flex = widget.FlexRigid
@@ -529,7 +543,11 @@ func (b *BoxWidget) layoutLines(ctx widget.Context, f *flex, constraints geometr
 	var lines []line
 	for i := range f.items {
 		it := &f.items[i]
-		f.try(ctx, it, limits{maxMain: f.in.maxMain, maxCross: f.in.maxCross})
+		l := limits{maxMain: f.in.maxMain, maxCross: f.in.maxCross}
+		if it.part {
+			l.minMain, l.maxMain = it.ext.size, it.ext.size
+		}
+		f.try(ctx, it, l)
 		if n := len(lines); n > 0 && lines[n-1].main+f.gap+it.main <= f.in.maxMain+tolerance {
 			l := &lines[n-1]
 			l.to, l.main, l.cross = i+1, l.main+f.gap+it.main, max(l.cross, it.cross)

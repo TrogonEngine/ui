@@ -3,6 +3,7 @@ package primitives
 import (
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/gogpu/ui/a11y"
 	"github.com/gogpu/ui/event"
@@ -73,6 +74,9 @@ type TextWidget struct {
 
 	lineHeightExplicit bool // true when LineHeight() was called explicitly
 
+	minFontSize float32 // 0 keeps the size
+	fitted      float32 // the font size of laidOut, if it is smaller
+
 	laidOut textLayout // result of the last line breaking
 
 	antialias       *textfx.Antialias // nil is that of the window
@@ -92,7 +96,8 @@ type textLayout struct {
 	lines      []string
 	lineHeight float32
 	width      float32
-	cut        bool
+	short      bool // whether text is missing
+	cut        bool // the same, without dots that say so
 }
 
 // Text creates a new text widget with static content.
@@ -256,6 +261,18 @@ func (t *TextWidget) FontSize(size float32) *TextWidget {
 	relayout(t, &t.style.FontSize, size)
 	return t
 }
+
+// MinFontSize lets the font get smaller, down to size, where the text would
+// otherwise be cut off or a word split between two lines. Zero, the default,
+// keeps the size that [TextWidget.FontSize] sets.
+func (t *TextWidget) MinFontSize(size float32) *TextWidget {
+	relayout(t, &t.minFontSize, max(0, size))
+	return t
+}
+
+// FittedFontSize returns the size that the text was last laid out with. It is
+// less than that of [TextWidget.Style] if [TextWidget.MinFontSize] allows it.
+func (t *TextWidget) FittedFontSize() float32 { return t.textStyle().FontSize }
 
 // Color sets the text color explicitly.
 //
@@ -535,6 +552,9 @@ func (t *TextWidget) textStyle() widget.TextStyle {
 	if fontSize <= 0 {
 		fontSize = defaultFontSize
 	}
+	if t.fitted > 0 {
+		fontSize = min(fontSize, t.fitted)
+	}
 	return widget.TextStyle{
 		FontFamily: t.style.FontFamily,
 		FontSize:   fontSize,
@@ -547,6 +567,49 @@ func (t *TextWidget) textStyle() widget.TextStyle {
 // breakLines breaks text into the lines that fit the available size and
 // stores them in t.laidOut for Draw.
 func (t *TextWidget) breakLines(ctx widget.Context, text string, available geometry.Size) {
+	t.fitted = 0
+	full := t.textStyle().FontSize
+	t.breakAt(ctx, text, available)
+	if t.minFontSize <= 0 || t.minFontSize >= full || t.fits(ctx, available.Width) {
+		return
+	}
+	// Half points are fine enough to fill the space, and coarse enough that a
+	// text does not tremble while its container grows.
+	low, high := 0, int(math.Ceil(float64(full-t.minFontSize)*2))
+	for high-low > 1 {
+		mid := (low + high) / 2
+		t.fitted = max(t.minFontSize, full-float32(mid)/2)
+		t.breakAt(ctx, text, available)
+		if t.fits(ctx, available.Width) {
+			high = mid
+		} else {
+			low = mid
+		}
+	}
+	t.fitted = max(t.minFontSize, full-float32(high)/2)
+	t.breakAt(ctx, text, available)
+}
+
+// fits reports whether the text that was just laid out is all there, with
+// whole words.
+func (t *TextWidget) fits(ctx widget.Context, width float32) bool {
+	if t.laidOut.short {
+		return false
+	}
+	if width >= geometry.Infinity {
+		return true
+	}
+	m := render.NewTextMeasurer(ctx, t.textStyle())
+	for word := range strings.FieldsSeq(t.laidOut.text) {
+		if m.Width(word) > width+.5 {
+			return false
+		}
+	}
+	return true
+}
+
+// breakAt is breakLines with the font size as it is.
+func (t *TextWidget) breakAt(ctx widget.Context, text string, available geometry.Size) {
 	style := t.textStyle()
 	m := render.NewTextMeasurer(ctx, style)
 	lineH := m.LineHeight()
@@ -568,7 +631,7 @@ func (t *TextWidget) breakLines(ctx widget.Context, text string, available geome
 		last := len(block.Lines) - 1
 		block.Lines[last] = m.Ellipsize(block.Lines[last], available.Width)
 	}
-	t.laidOut = textLayout{text: text, style: t.style, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width, cut: block.Truncated && t.style.Overflow != TextOverflowEllipsis}
+	t.laidOut = textLayout{text: text, style: t.style, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width, short: block.Truncated, cut: block.Truncated && t.style.Overflow != TextOverflowEllipsis}
 }
 
 // Mount creates signal bindings for push-based invalidation.
