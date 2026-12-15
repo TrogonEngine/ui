@@ -21,6 +21,8 @@ on:
   pull_request:
     branches:
       - main
+  # Lets a person start the run by hand when GitHub does not.
+  workflow_dispatch:
 
 permissions:
   contents: read
