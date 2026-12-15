@@ -147,9 +147,8 @@ func (p *previews) draw(ctx widget.Context, canvas widget.Canvas, b geometry.Rec
 	}
 	animated := textfx.Animated(e.text.CurrentEffects())
 	if moves && animated {
-		if by := now.Sub(e.last); by > 0 && by < time.Second/2 {
-			e.clock = e.clock.Add(by)
-		}
+		// It goes on from where it was, also after a rest.
+		e.clock = e.clock.Add(max(0, min(now.Sub(e.last), time.Second/10)))
 		e.last, still.now = now, e.clock
 	}
 	size := e.text.Bounds().Size()

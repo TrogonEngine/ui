@@ -245,6 +245,7 @@ func (w *inspect) control(t *testing.T, name string) (control []widget.Widget, r
 // The picker finds a look by its name, group and tags, shows it on the canvas,
 // and puts it into the text in one step.
 func TestLookPicker(t *testing.T) {
+	countPictures(t)
 	text := inText("        Glow {}\n        Gold { edge: 3 }\n")
 	e := openMetal(t, text)
 	e.Select(at(e, 0))
@@ -316,16 +317,12 @@ func TestLookPicker(t *testing.T) {
 
 // Only what is in view is painted, and only the highlighted one moves.
 func TestLookPreviews(t *testing.T) {
-	old := render.NewEffectRenderer
-	defer func() { render.NewEffectRenderer = old }()
-	painted := 0
-	render.NewEffectRenderer = func() render.EffectRenderer { return counter{&painted} }
-
+	painted := countPictures(t)
 	e := openMetal(t, inText("        Burning {}\n"))
 	e.Select(at(e, 0))
 	w := inspector(t, e, 300)
-	if painted == 0 || painted > 2 {
-		t.Errorf("a closed picker paints %d", painted)
+	if *painted == 0 || *painted > 2 {
+		t.Errorf("a closed picker paints %d", *painted)
 	}
 	w.focus(w.panel.picker)
 	w.keys(event.KeyEnter, event.KeyHome) // None is highlighted
@@ -333,7 +330,7 @@ func TestLookPreviews(t *testing.T) {
 		t.Errorf("%d of %d looks have a picture", n, len(w.panel.items))
 	}
 	count := func() int {
-		painted = 0
+		*painted = 0
 		for range 5 {
 			time.Sleep(2 * time.Millisecond)
 			for _, o := range w.App.Window().OverlayContentWidgets() {
@@ -341,7 +338,7 @@ func TestLookPreviews(t *testing.T) {
 			}
 			w.Draw()
 		}
-		return painted
+		return *painted
 	}
 	if n := count(); n != 0 {
 		t.Errorf("at rest %d are painted again", n)
@@ -360,6 +357,14 @@ func TestLookPreviews(t *testing.T) {
 	}
 }
 
+// countPictures puts an engine in place that only counts, and is fast.
+func countPictures(t *testing.T) *int {
+	old, n := render.NewEffectRenderer, new(int)
+	t.Cleanup(func() { render.NewEffectRenderer = old })
+	render.NewEffectRenderer = func() render.EffectRenderer { return counter{n} }
+	return n
+}
+
 // counter counts pictures.
 type counter struct{ n *int }
 
@@ -369,6 +374,7 @@ func (c counter) Draw(*textfx.Text, []textfx.Effect, time.Duration) (*image.RGBA
 }
 
 func TestLookPresets(t *testing.T) {
+	countPictures(t)
 	e := openMetal(t, inText("        Gold { edge: 3; scale: 2 }\n"))
 	e.Select(at(e, 0))
 	w := inspector(t, e, 230)
@@ -395,6 +401,7 @@ func TestLookPresets(t *testing.T) {
 }
 
 func TestLookOptions(t *testing.T) {
+	countPictures(t)
 	e := openMetal(t, inText("        Gold { preset: rose }\n"))
 	e.Select(at(e, 0))
 	w := inspector(t, e, 230)
@@ -497,6 +504,7 @@ func TestLookOptions(t *testing.T) {
 
 // The section is that of the selected look, or of the first one.
 func TestLook_Several(t *testing.T) {
+	countPictures(t)
 	e := openMetal(t, inText("        Glow {}\n        Gold {}\n        Copper { edge: 2 }\n"))
 	w := inspector(t, e, 230)
 	for _, c := range []struct {
@@ -523,6 +531,7 @@ func TestLook_Several(t *testing.T) {
 }
 
 func TestSaveLook(t *testing.T) {
+	countPictures(t)
 	e := openMetal(t, "Column {\n    property tint: \"#f00\"\n    property deep: 3\n    Text { text: \"a\"; Gold { preset: rose; color: tint; edge: deep; shine: 0.1; scale: 2 } }\n}\n")
 	before := e.Text()
 	e.Select(at(e, 0))
@@ -604,6 +613,7 @@ func TestSaveLook(t *testing.T) {
 
 // Tab reaches every control, and the panel scrolls to it.
 func TestInspector_Keyboard(t *testing.T) {
+	countPictures(t)
 	e := openMetal(t, inText("        Gold { shine: 0.2 }\n"))
 	e.Select(at(e, 0))
 	w := inspector(t, e, 230)

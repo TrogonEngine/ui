@@ -469,7 +469,7 @@ func effectTypes() []Type {
 			Props: []Prop{
 				{Name: "motion", Kind: KindChoice, Choices: motions,
 					Doc: "wave is up and down, shake and jitter are small, swing turns around the baseline, bounce is as a ball, breathe and ripple grow and shrink, nod tips the whole text, grow and shrink swell it, explode lets letters fly apart, bloom opens them, jelly squashes them, float is slow, and flip turns them as cards. The default is wave."},
-				live("size", "How far: in pixels, in degrees for swing, and in percent for breathe. The default is 4."),
+				live("size", "How far: in pixels, in degrees for swing, nod and flip, where 360 is a whole turn, and in percent for breathe, ripple, grow, shrink, bloom and jelly. The default is 4, which is little for flip, explode and bloom."),
 				number("speed", "Times per second. The default is 1, and 0 stands still."),
 				number("delay", "From one letter to the next, as a part of a turn. The default is 0.1."),
 			},
