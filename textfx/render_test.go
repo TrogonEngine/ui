@@ -486,6 +486,7 @@ func TestAnimated(t *testing.T) {
 		{Outline{Width: 1, Paint: moving}, true}, {Shadow{Paint: moving}, true}, {Extrude{Depth: 1, Paint: moving}, true},
 		{Outline{Paint: moving}, false},
 		{Glow{Size: 3}, false}, {Glow{Size: 3, Pulse: 1}, true}, {Glow{Size: 3, Flicker: 1}, true}, {Glow{Size: 3, Speed: 1}, false},
+		{Glow{Size: 3, Pulse: 1, Speed: -1}, false}, {Glow{Size: 3, Flicker: 1, Speed: -1}, false},
 		{Pattern{}, false}, {Pattern{Speed: -1}, true}, {Shine{}, false}, {Shine{Every: 1}, true},
 		{Move{Size: 2}, true}, {Move{}, false}, {Reveal{Amount: 0.5}, false}, {Dissolve{Amount: 0.5}, false},
 		{Dissolve{Amount: 0.5, Paint: moving}, true},
@@ -872,6 +873,7 @@ func TestLessThanZeroIsNone(t *testing.T) {
 	want, _ := paint(t, text, 0, fill)
 	for _, e := range []Effect{
 		Glow{Size: 9, Strength: -1}, Pattern{Amount: -1, Paint: solid(0xff0000)}, Reflection{Height: -1}, Reflection{Opacity: -1},
+		Pattern{Size: -1, Paint: solid(0xff0000)}, Shine{Width: -1, At: 0.5}, Dissolve{Size: -1, Amount: 0.5},
 	} {
 		if got, _ := paint(t, text, 0, fill, e); !bytes.Equal(got.Pix, want.Pix) {
 			t.Errorf("%+v paints something", e)

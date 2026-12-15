@@ -59,7 +59,7 @@ type Letter struct {
 //
 // Numbers that make no sense, such as a width that is not a number, count as
 // zero, and no length is more than 400 points. Where 0 stands for a default, a
-// number below it stands for none.
+// number below it stands for none, but for the speed and the delay of a [Move].
 type Effect interface{ effect() }
 
 // Kind is how a [Paint] lays out its colors.
@@ -212,8 +212,12 @@ const (
 type Move struct {
 	Motion Motion
 	Size   float32 // how far, in points, or degrees for Swing, or percent for Breathe
-	Speed  float32 // times per second. 0 is once
-	Delay  float32 // from one letter to the next, in parts of a turn. 0 is a tenth
+	// Speed is in times per second. 0 is once, and below 0 the letters move
+	// backwards.
+	Speed float32
+	// Delay is the time from one letter to the next, in parts of a turn. 0 is a
+	// tenth. Below 0 the last letter is the first to move.
+	Delay float32
 }
 
 // Entrance is how letters appear.
