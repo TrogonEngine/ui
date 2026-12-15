@@ -90,6 +90,14 @@ func (p *Popover) Layout(ctx widget.Context, constraints geometry.Constraints) g
 	return constraints.Constrain(geometry.Sz(0, 0))
 }
 
+// LayoutFlex returns what the trigger does with the space it gets.
+func (p *Popover) LayoutFlex(horizontal bool) widget.Flex {
+	if p.cfg.trigger == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(p.cfg.trigger, horizontal)
+}
+
 // Draw renders the trigger widget. The popover content is drawn by the
 // overlay stack, not as part of this widget's draw call.
 func (p *Popover) Draw(ctx widget.Context, canvas widget.Canvas) {

@@ -364,6 +364,14 @@ func (rb *RepaintBoundary) Layout(ctx widget.Context, constraints geometry.Const
 	return size
 }
 
+// LayoutFlex returns what the child does with the space it gets.
+func (rb *RepaintBoundary) LayoutFlex(horizontal bool) widget.Flex {
+	if rb.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(rb.child, horizontal)
+}
+
 // Draw renders the child subtree, using the scene cache when possible.
 //
 // On cache hit (boundary not dirty, cached scene exists): replays the

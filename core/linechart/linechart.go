@@ -354,6 +354,14 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	return constraints.Constrain(geometry.Sz(width, height))
 }
 
+// LayoutFlex makes the widget take the width its container has.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
+}
+
 // Draw renders the chart to the canvas.
 func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 	bounds := w.Bounds()

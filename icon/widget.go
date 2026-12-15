@@ -118,6 +118,11 @@ func (w *IconWidget) Layout(_ widget.Context, constraints geometry.Constraints) 
 	return resultSize
 }
 
+// LayoutFlex keeps the icon at its own size when space runs short.
+func (*IconWidget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // Draw renders the icon to the canvas.
 func (w *IconWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 	if !w.IsVisible() {

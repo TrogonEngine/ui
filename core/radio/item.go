@@ -113,6 +113,11 @@ func (it *Item) Layout(ctx widget.Context, constraints geometry.Constraints) geo
 	return constraints.Constrain(preferred)
 }
 
+// LayoutFlex keeps the item at its own size when space runs short.
+func (*Item) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // itemPadding is the padding around the radio circle.
 const itemPadding float32 = 4
 

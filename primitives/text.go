@@ -261,6 +261,15 @@ func (t *TextWidget) Layout(ctx widget.Context, constraints geometry.Constraints
 	return resultSize
 }
 
+// LayoutFlex lets the text get narrower, where it wraps, but not lower, unless it may
+// end in "...".
+func (t *TextWidget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal || t.style.Overflow == TextOverflowEllipsis {
+		return widget.FlexShrink
+	}
+	return widget.FlexRigid
+}
+
 // Draw renders the text content.
 //
 // The text color is resolved with the following priority:

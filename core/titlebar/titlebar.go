@@ -272,6 +272,14 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return size
 }
 
+// LayoutFlex makes the widget take the width its container has.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
+}
+
 // layoutChildren calculates bounds for leading, center, and control button zones.
 func (w *Widget) layoutChildren(ctx widget.Context, available geometry.Size) {
 	// Calculate control buttons zone (right side).

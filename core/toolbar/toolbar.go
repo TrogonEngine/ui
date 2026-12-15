@@ -202,6 +202,14 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return size
 }
 
+// LayoutFlex makes the widget take the width its container has.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
+}
+
 // layoutItems calculates bounds for each item within the toolbar.
 func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 	if len(w.cfg.items) == 0 {

@@ -94,6 +94,11 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	return constraints.Constrain(preferred)
 }
 
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // Draw renders the dropdown trigger.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if canvas == nil {

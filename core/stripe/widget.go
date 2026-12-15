@@ -156,6 +156,14 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	return size
 }
 
+// LayoutFlex makes the widget take the height its container has.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexRigid
+	}
+	return widget.FlexFill
+}
+
 // layoutButtons calculates bounds for all buttons in local coordinates.
 func (w *Widget) layoutButtons(available geometry.Size) {
 	btnH := w.resolvedButtonHeight()

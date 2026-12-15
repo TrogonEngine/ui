@@ -200,6 +200,14 @@ func (s *Slide) Layout(ctx widget.Context, constraints geometry.Constraints) geo
 	return size
 }
 
+// LayoutFlex returns what the child does with the space it gets.
+func (s *Slide) LayoutFlex(horizontal bool) widget.Flex {
+	if s.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(s.child, horizontal)
+}
+
 // Draw renders the child with a translation offset based on animation progress.
 func (s *Slide) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if s.child == nil {

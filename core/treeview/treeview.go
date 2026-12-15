@@ -136,6 +136,11 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	return size
 }
 
+// LayoutFlex makes the widget take the space its container has.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexFill
+}
+
 // Draw renders the tree view to the canvas.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if !w.IsVisible() {

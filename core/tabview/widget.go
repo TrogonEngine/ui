@@ -150,6 +150,11 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return totalSize
 }
 
+// LayoutFlex makes the widget take the space its container has.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexFill
+}
+
 // Draw renders the tabview to the canvas.
 // Only the selected tab's content is drawn (lazy).
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {

@@ -194,6 +194,14 @@ func (f *Fade) Layout(ctx widget.Context, constraints geometry.Constraints) geom
 	return size
 }
 
+// LayoutFlex returns what the child does with the space it gets.
+func (f *Fade) LayoutFlex(horizontal bool) widget.Flex {
+	if f.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(f.child, horizontal)
+}
+
 // Draw renders the child with a fade effect based on current opacity.
 func (f *Fade) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if f.child == nil {

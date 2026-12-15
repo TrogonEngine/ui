@@ -109,7 +109,7 @@ func (ts *ThemeScopeWidget) Layout(ctx widget.Context, constraints geometry.Cons
 		return size
 	}
 
-	size := ts.child.Layout(scoped, constraints)
+	size := widget.LayoutChild(ts.child, scoped, constraints)
 
 	// Position the child at origin (no offset).
 	ts.child.(interface{ SetBounds(geometry.Rect) }).SetBounds(
@@ -118,6 +118,14 @@ func (ts *ThemeScopeWidget) Layout(ctx widget.Context, constraints geometry.Cons
 
 	ts.SetBounds(geometry.FromPointSize(ts.Position(), size))
 	return size
+}
+
+// LayoutFlex returns what the child does with the space it gets.
+func (ts *ThemeScopeWidget) LayoutFlex(horizontal bool) widget.Flex {
+	if ts.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(ts.child, horizontal)
 }
 
 // Draw renders the child with the scoped theme context.

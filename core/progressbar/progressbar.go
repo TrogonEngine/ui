@@ -104,6 +104,11 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	return constraints.Constrain(preferred)
 }
 
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // Draw renders the progress bar to the canvas.
 func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 	value := clampValue(w.cfg.ResolvedValue())

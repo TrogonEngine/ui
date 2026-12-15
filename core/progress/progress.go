@@ -120,6 +120,11 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	return geometry.Sz(sw, sh)
 }
 
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // Draw renders the circular progress indicator to the canvas.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	bounds := w.Bounds()

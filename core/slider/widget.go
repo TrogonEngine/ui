@@ -129,6 +129,14 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 		width, tr*2+w.padding*2))
 }
 
+// LayoutFlex makes the widget take the length its container has.
+func (w *Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal == (w.cfg.orientation == Horizontal) {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
+}
+
 // Layout dimension constants.
 const (
 	horizontalDefaultWidth float32 = 200

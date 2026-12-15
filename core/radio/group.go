@@ -222,6 +222,11 @@ func (g *Group) Layout(ctx widget.Context, constraints geometry.Constraints) geo
 	return constraints.Constrain(preferred)
 }
 
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Group) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // layoutVertical positions items from top to bottom and returns the total size.
 // Items are positioned in the group's local coordinate space starting at (0,0).
 // The parent widget sets the group's bounds; Draw applies PushTransform.

@@ -110,6 +110,11 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return w.viewportSize
 }
 
+// LayoutFlex makes the widget take the space its container has.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexFill
+}
+
 // buildContentConstraints creates constraints for measuring the content widget.
 // Axes that scroll are unconstrained; non-scrolling axes are constrained to viewport.
 func (w *Widget) buildContentConstraints() geometry.Constraints {

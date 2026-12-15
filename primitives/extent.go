@@ -1,0 +1,178 @@
+package primitives
+
+import (
+	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/widget"
+)
+
+type extentMode uint8
+
+const (
+	extentAuto extentMode = iota // as the widget and its container see fit
+	extentHug
+	extentFixed
+	extentFill
+)
+
+// Extent is how wide or how high a widget is in its container. The zero
+// Extent leaves it to the widget: one with a size of its own has that, and
+// one without, such as a list or a text field, fills.
+type Extent struct {
+	mode     extentMode
+	size     float32 // if fixed
+	weight   float32 // if filling; 0 is 1
+	min, max float32 // 0 is no limit
+}
+
+// Hug is the size of the content, even in a container that stretches.
+func Hug() Extent { return Extent{mode: extentHug} }
+
+// Fixed is a size in logical pixels. It stays so if the container is too
+// small; see [widget.LayoutProblems].
+func Fixed(size float32) Extent { return Extent{mode: extentFixed, size: max(0, size)} }
+
+// Fill is a share of the space that the other widgets leave. Where nothing
+// limits the space, as inside a scroll view, it is the size of the content.
+func Fill() Extent { return Extent{mode: extentFill} }
+
+// Weight sets how large the share of a [Fill] is relative to others. The
+// default is 1, also for weights of zero or less.
+func (e Extent) Weight(w float32) Extent {
+	e.weight = w
+	return e
+}
+
+// Min sets the least size.
+func (e Extent) Min(v float32) Extent {
+	e.min = v
+	return e
+}
+
+// Max sets the greatest size. Zero is no limit.
+func (e Extent) Max(v float32) Extent {
+	e.max = v
+	return e
+}
+
+// share returns the weight of a filling extent.
+func (e Extent) share() float32 {
+	if e.weight > 0 {
+		return e.weight
+	}
+	return 1
+}
+
+// clamp applies the limits. The minimum wins over the maximum.
+func (e Extent) clamp(v float32) float32 {
+	if e.max > 0 {
+		v = min(v, e.max)
+	}
+	return max(v, e.min)
+}
+
+// within returns the range of sizes a widget may have when its container
+// allows the range from low to high.
+func (e Extent) within(low, high float32) (float32, float32) {
+	switch {
+	case e.mode == extentFixed:
+		return e.size, e.size
+	case e.mode == extentFill && high < geometry.Infinity:
+		v := e.clamp(high)
+		return v, v
+	case e.mode == extentHug || e.mode == extentFill:
+		low = 0
+	}
+	return e.clamp(low), e.clamp(high)
+}
+
+// flex returns how the size follows the space, when the widget's own answer
+// is needed only for an extent that leaves it open.
+func (e Extent) flex(w widget.Widget, horizontal bool) widget.Flex {
+	switch e.mode {
+	case extentFixed:
+		return widget.FlexRigid
+	case extentFill:
+		return widget.FlexFill
+	}
+	f := widget.LayoutFlexOf(w, horizontal)
+	if e.mode == extentHug && f == widget.FlexFill {
+		return widget.FlexShrink
+	}
+	return f
+}
+
+// sizer is implemented by widgets that tell their container their extent.
+// The unexported method keeps widgets of other packages from doing so by
+// accident. main is whether the container lays out in that direction.
+type sizer interface {
+	extent(horizontal, main bool) Extent
+}
+
+func extentOf(w widget.Widget, horizontal, main bool) Extent {
+	if s, ok := w.(sizer); ok {
+		return s.extent(horizontal, main)
+	}
+	return Extent{}
+}
+
+// SizedWidget gives its child a width and a height, and a place in a
+// [Stack].
+type SizedWidget struct {
+	wrapper
+	width, height Extent
+	anchor        Anchor
+	offset        geometry.Point
+}
+
+// Sized sets how wide and how high a widget is in its container:
+//
+//	primitives.HBox(
+//	    primitives.Sized(sidebar, primitives.Fixed(200), primitives.Fill()),
+//	    primitives.Sized(editor, primitives.Fill().Min(300), primitives.Fill()),
+//	)
+//
+// The child must not be nil.
+func Sized(child widget.Widget, width, height Extent) *SizedWidget {
+	s := &SizedWidget{width: width, height: height}
+	s.wrap(s, child)
+	return s
+}
+
+// SetExtent changes the width and the height.
+func (s *SizedWidget) SetExtent(width, height Extent) {
+	relayout(s, &s.width, width)
+	relayout(s, &s.height, height)
+}
+
+// Anchor sets where the widget stands in a [Stack]. The default is the top
+// left corner.
+func (s *SizedWidget) Anchor(a Anchor) *SizedWidget {
+	relayout(s, &s.anchor, a)
+	return s
+}
+
+// Offset moves the widget in a [Stack] away from its anchor: inwards from an
+// edge, and right and down from the center.
+func (s *SizedWidget) Offset(x, y float32) *SizedWidget {
+	relayout(s, &s.offset, geometry.Pt(x, y))
+	return s
+}
+
+// Layout lays the child out in its width and height.
+func (s *SizedWidget) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
+	c.MinWidth, c.MaxWidth = s.width.within(c.MinWidth, c.MaxWidth)
+	c.MinHeight, c.MaxHeight = s.height.within(c.MinHeight, c.MaxHeight)
+	return s.layout(ctx, c)
+}
+
+// LayoutFlex returns how the widget follows the space it gets.
+func (s *SizedWidget) LayoutFlex(horizontal bool) widget.Flex {
+	return s.extent(horizontal, false).flex(s.child, horizontal)
+}
+
+func (s *SizedWidget) extent(horizontal, _ bool) Extent {
+	if horizontal {
+		return s.width
+	}
+	return s.height
+}

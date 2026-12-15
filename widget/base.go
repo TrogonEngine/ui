@@ -101,7 +101,9 @@ type WidgetBase struct {
 	layoutCacheValid bool
 	lastConstraints  geometry.Constraints
 	lastSize         geometry.Size
-	onLayoutDirty    func() // Fires when layout invalidation reaches this node (root → Window)
+	measured         measurement // see [MeasureChild]
+	flex             [2]Flex     // see [LayoutFlexOf]; plus one, 0 is unknown
+	onLayoutDirty    func()      // Fires when layout invalidation reaches this node (root → Window)
 }
 
 // NewWidgetBase creates a new WidgetBase with default settings.

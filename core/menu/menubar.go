@@ -90,6 +90,14 @@ func (b *Bar) Layout(ctx widget.Context, constraints geometry.Constraints) geome
 	return size
 }
 
+// LayoutFlex makes the bar take the width its container has.
+func (*Bar) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
+}
+
 // computeMenuRects calculates the bounding rectangle for each top-level menu label.
 func (b *Bar) computeMenuRects(ctx widget.Context, barSize geometry.Size) {
 	b.menuRects = make([]geometry.Rect, len(b.menus))

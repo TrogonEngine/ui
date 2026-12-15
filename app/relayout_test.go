@@ -8,6 +8,7 @@ import (
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/theme"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -45,6 +46,11 @@ func TestRelayout(t *testing.T) {
 			return gap(func(row *primitives.BoxWidget) widget.Widget {
 				return primitives.VBox(primitives.Expanded(gridview.New(gridview.ItemCount(1), gridview.Columns(1),
 					gridview.ItemSize(100, 40), gridview.BuildCell(func(int, gridview.CellContext) widget.Widget { return row }))))
+			})
+		}, 50},
+		{"setter in a theme scope", func() (widget.Widget, func(), widget.Widget) {
+			return gap(func(row *primitives.BoxWidget) widget.Widget {
+				return primitives.VBox(primitives.ThemeScope(theme.DefaultDark(), row))
 			})
 		}, 50},
 		{"direction signal", func() (widget.Widget, func(), widget.Widget) {

@@ -143,6 +143,11 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return constraints.Constrain(preferred)
 }
 
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // Draw renders the button to the canvas.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	w.painter.PaintButton(canvas, PaintState{

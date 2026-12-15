@@ -198,6 +198,14 @@ func (t *Transition) Layout(ctx widget.Context, constraints geometry.Constraints
 	return size
 }
 
+// LayoutFlex returns what the child does with the space it gets.
+func (t *Transition) LayoutFlex(horizontal bool) widget.Flex {
+	if t.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(t.child, horizontal)
+}
+
 // Draw renders the child widget with transition effects applied.
 func (t *Transition) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if !t.shown && !t.animating {

@@ -128,6 +128,11 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return constraints.Constrain(preferred)
 }
 
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // minHeight is the minimum checkbox height for comfortable touch targets.
 const minHeight float32 = 24
 

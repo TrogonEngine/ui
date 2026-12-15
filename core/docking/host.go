@@ -287,6 +287,11 @@ func (h *Host) Layout(ctx widget.Context, constraints geometry.Constraints) geom
 	return totalSize
 }
 
+// LayoutFlex makes the widget take the space its container has.
+func (*Host) LayoutFlex(bool) widget.Flex {
+	return widget.FlexFill
+}
+
 // Draw renders the dock layout to the canvas.
 func (h *Host) Draw(ctx widget.Context, canvas widget.Canvas) {
 	bounds := h.Bounds()

@@ -80,6 +80,14 @@ func (t *Tooltip) Layout(ctx widget.Context, constraints geometry.Constraints) g
 	return constraints.Constrain(geometry.Sz(0, 0))
 }
 
+// LayoutFlex returns what the trigger does with the space it gets.
+func (t *Tooltip) LayoutFlex(horizontal bool) widget.Flex {
+	if t.cfg.trigger == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(t.cfg.trigger, horizontal)
+}
+
 // Draw renders the trigger widget. The tooltip content is drawn by the
 // overlay stack.
 func (t *Tooltip) Draw(ctx widget.Context, canvas widget.Canvas) {

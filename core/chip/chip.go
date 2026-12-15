@@ -159,6 +159,11 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return constraints.Constrain(preferred)
 }
 
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
+
 // Draw renders the chip to the canvas.
 func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 	// Query LayoutMetrics from painter (type assert with default fallback).

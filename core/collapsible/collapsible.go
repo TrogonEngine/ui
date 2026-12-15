@@ -205,6 +205,18 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return constraints.Constrain(preferred)
 }
 
+// LayoutFlex makes the widget take the width its container has, and the height of
+// its content.
+func (w *Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	if w.cfg.content == nil || widget.LayoutFlexOf(w.cfg.content, false) == widget.FlexRigid {
+		return widget.FlexRigid
+	}
+	return widget.FlexShrink
+}
+
 // Draw renders the collapsible section.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	bounds := w.Bounds()
