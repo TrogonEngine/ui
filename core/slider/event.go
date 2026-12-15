@@ -81,6 +81,7 @@ func handleMousePress(w *Widget, ctx widget.Context, e *event.MouseEvent) bool {
 		w.dragStart = w.cfg.ResolvedValue()
 	}
 	w.interaction = stateDragging
+	w.toLocal = e.Position.Sub(e.GlobalPosition)
 	ctx.SetCursor(widget.CursorPointer)
 
 	// ADR-031: Capture pointer so mouse events are delivered directly
@@ -111,7 +112,7 @@ func handleMouseRelease(w *Widget, ctx widget.Context, e *event.MouseEvent) bool
 		pc.ReleasePointer(w)
 	}
 
-	if w.Bounds().Contains(e.Position) {
+	if at := e.GlobalPosition.Add(w.toLocal); wasDragging && w.Bounds().Contains(at) || !wasDragging && w.Bounds().Contains(e.Position) {
 		w.interaction = stateHover
 	} else {
 		w.interaction = stateNormal
@@ -132,7 +133,8 @@ func handleMouseMove(w *Widget, ctx widget.Context, e *event.MouseEvent) bool {
 		return false
 	}
 
-	newValue := valueFromPosition(w, e.Position)
+	// A captured pointer comes in window coordinates.
+	newValue := valueFromPosition(w, e.GlobalPosition.Add(w.toLocal))
 	setValue(w, ctx, newValue)
 	ctx.SetCursor(widget.CursorPointer) // Maintain drag cursor on every move
 

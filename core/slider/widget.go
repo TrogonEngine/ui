@@ -36,6 +36,7 @@ type Widget struct {
 	cfg                  config
 	interaction          interactionState
 	dragStart, dragValue float32
+	toLocal              geometry.Point // from window coordinates, while dragging
 	painter              Painter
 
 	// Gesture recognizers for drag and click-to-position (ADR-049).
