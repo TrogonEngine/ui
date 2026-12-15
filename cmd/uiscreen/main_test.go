@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/ui/screen"
+	"github.com/gogpu/ui/screen/designer"
 )
 
 func write(t *testing.T, dir, name, text string) string {
@@ -133,18 +134,29 @@ func TestSaveLook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ed.WriteFile = writer(dir)
+	ed.WriteFile = designer.Folder(dir)
 	ed.Select(ed.File().Root)
 	if err := ed.SaveLook("ThinGold"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "ThinGold.screen")); string(got) != "Gold {\n    scale: 0.5\n}\n" {
+	if got, _ := os.ReadFile(filepath.Join(dir, "ThinGold.screen")); string(got) != "Effects {\n    Gold { scale: 0.5 }\n}\n" {
 		t.Errorf("got %s", got)
 	}
-	if err := ed.SetLook("ThinGold"); err != nil || !strings.Contains(ed.Text(), "ThinGold") {
-		t.Errorf("%v: %s", err, ed.Text())
+	if !strings.Contains(ed.Text(), "ThinGold {}") {
+		t.Errorf("the text has %s", ed.Text())
 	}
-	if ed.WriteFile("ThinGold.screen", "x") == nil {
-		t.Error("it replaces a file")
+
+	// Saving the screen saves a look that is being changed, too.
+	if err := ed.EditLook("ThinGold"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ed.Add("Shine {}"); err != nil {
+		t.Fatal(err)
+	}
+	saver(ed, name)()
+	for file, want := range map[string]string{"ThinGold.screen": "Shine", "a.screen": "ThinGold"} {
+		if got, _ := os.ReadFile(filepath.Join(dir, file)); !strings.Contains(string(got), want) || ed.Dirty() {
+			t.Errorf("%s holds %s", file, got)
+		}
 	}
 }

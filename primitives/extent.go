@@ -189,8 +189,13 @@ func (s *SizedWidget) Offset(x, y float32) *SizedWidget {
 // takes no space in its container and leaves no gap, unlike one that is only
 // made invisible with SetVisible.
 func (s *SizedWidget) Show(show bool) *SizedWidget {
+	changed := s.hidden == show
 	relayout(s, &s.hidden, !show)
 	s.SetVisible(show)
+	// What is hidden is not laid out, and so cannot tell that it has to be.
+	if p, ok := s.Parent().(interface{ MarkNeedsLayout() }); changed && ok {
+		p.MarkNeedsLayout()
+	}
 	return s
 }
 

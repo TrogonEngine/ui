@@ -566,11 +566,7 @@ func TestSaveLook(t *testing.T) {
 	if shows(w, w.panel.savedTool) {
 		t.Error("the button shows, and nothing can be saved")
 	}
-	files := e.options.Files.(fstest.MapFS)
-	e.WriteFile = func(name, text string) error {
-		files[name] = &fstest.MapFile{Data: []byte(text)}
-		return nil
-	}
+	files := canSave(e)
 	e.Refresh()
 	for name, want := range map[string]string{
 		"": "needs a name", "myGold": "starts with a capital letter", "My Gold": "only letters and digits", "Gold": "already something called Gold",
@@ -589,7 +585,7 @@ func TestSaveLook(t *testing.T) {
 		t.Fatal("it does not ask for the name")
 	}
 	w.keys(event.KeyEscape)
-	if w.panel.saving || len(files) != 1 || e.Selected() != at(e, 0) {
+	if w.panel.naming != nil || len(files) != 1 || e.Selected() != at(e, 0) {
 		t.Error("Escape does not leave the name")
 	}
 	w.focus(w.panel.savedTool)
@@ -597,7 +593,7 @@ func TestSaveLook(t *testing.T) {
 	field = find[*textfield.Widget](w.panel.save)
 	field.SetText("gold")
 	w.keys(event.KeyEnter)
-	if got := w.panel.why.Get(); !strings.Contains(got, "capital") || !w.panel.saving {
+	if got := w.panel.why.Get(); !strings.Contains(got, "capital") || w.panel.naming == nil {
 		t.Errorf("a wrong name says %q", got)
 	}
 	w.typed("x")
@@ -606,13 +602,17 @@ func TestSaveLook(t *testing.T) {
 	}
 	field.SetText("RoseGold")
 	w.keys(event.KeyEnter)
-	want := "Gold {\n    property deep: 3\n    property tint: \"#f00\"\n    preset: rose\n    color: tint\n    edge: deep\n    shine: 0.1\n    scale: 2\n}\n"
+	want := "Effects {\n    property tint: \"#f00\"\n    property deep: 3\n    Gold { preset: rose; color: tint; edge: deep; shine: 0.1; scale: 2 }\n}\n"
 	if got := files["RoseGold.screen"]; got == nil || string(got.Data) != want {
 		t.Fatalf("got %s, want\n%s", got, want)
 	}
-	if w.panel.saving || e.Text() != before {
-		t.Errorf("the text has changed, or the question stays: %s", e.Text())
+	if w.panel.naming != nil || !strings.Contains(e.Text(), "        RoseGold { tint: tint; deep: deep }\n") {
+		t.Errorf("the text does not have it, or the question stays: %s", e.Text())
 	}
+	if e.Undo(); e.Text() != before || e.CanUndo() {
+		t.Errorf("undo gives %s", e.Text())
+	}
+	e.Redo()
 	if i := slices.IndexFunc(w.panel.items, func(it Item) bool { return it.Name == "RoseGold" }); i < 0 || w.panel.items[i].Group != formGroup {
 		t.Error("the new look is not in the list")
 	}
@@ -718,7 +718,7 @@ func TestShots(t *testing.T) {
 		scale float32
 	}{{"dark-230-2x", Style{}, 230, 2}, {"jade-300-2x", jade(), 300, 2}, {"jade-230-1x", jade(), 230, 1}, {"dark-300-1x", Style{}, 300, 1}} {
 		e := openMetal(t, `Column { padding: 24; gap: 12; Text { text: "Level 3"; size: 96; Gold { preset: rose; shine: 0.8 } }; Row { Button { text: "Play" }; Slider {} }; Stack { ProgressBar {} } }`)
-		e.WriteFile = func(string, string) error { return nil }
+		canSave(e)
 		e.Select(at(e, 0))
 		s := c.style.withDefaults()
 		side := func(w widget.Widget) widget.Widget {
@@ -743,7 +743,8 @@ func TestShots(t *testing.T) {
 		w.typed("zzz")
 		shot("empty")
 		w.keys(event.KeyEscape)
-		w.panel.ask(true)
+		w.focus(w.panel.savedTool)
+		w.keys(event.KeySpace)
 		w.look()
 		w.keys(event.KeyEnd)
 		find[*textfield.Widget](w.panel.save).SetText("Gold")

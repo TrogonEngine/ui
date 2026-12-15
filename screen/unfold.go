@@ -45,15 +45,7 @@ func effectNode(types map[string]*Type, fx textfx.Effect) (*Node, error) {
 	if t == nil {
 		return nil, fmt.Errorf("a %s is made by the program", v.Type().Name())
 	}
-	b := &builder{Options: Options{Library: &Library{types: types}}}
-	// with makes the effect with at most one property.
-	with := func(prop string, value Value) reflect.Value {
-		a := &Args{b: b, node: &Node{Type: t.Name}, values: map[string]bound{}, quiet: true}
-		if prop != "" {
-			a.values[prop] = bound{Value: value}
-		}
-		return reflect.ValueOf(t.Effect(a))
-	}
+	with := t.with
 	n, plain := &Node{Type: t.Name, OneLine: true}, with("", Value{})
 	for i := range t.Props {
 		p := &t.Props[i]
@@ -61,51 +53,90 @@ func effectNode(types map[string]*Type, fx textfx.Effect) (*Node, error) {
 		if reflect.DeepEqual(is.Interface(), was.Interface()) {
 			continue
 		}
-		switch x := is.Interface().(type) {
-		case float32:
-			if (p.Name == "speed" || p.Name == "delay") && x == 0 && was.Float() != 0 {
-				continue // both mean the default
-			}
-			if x < 0 && was.Float() == 0 && propField(with(p.Name, NumberValue(0)), p.Name).Float() < 0 {
-				x = 0 // how textfx says none
-			}
-			n.Set(p.Name, shortNumber(x))
-		case time.Duration:
-			n.Set(p.Name, shortNumber(float32(x.Seconds())))
-		case int:
-			n.Set(p.Name, NumberValue(float64(max(x, 0))))
-		case uint32:
-			n.Set(p.Name, NumberValue(float64(x)))
-		case bool:
-			n.Set(p.Name, NameValue(fmt.Sprint(x)))
-		case widget.Color:
-			n.Set(p.Name, ColorValue(x))
-		case []widget.Color:
-			all := Value{Kind: List}
-			for _, c := range x {
-				all.List = append(all.List, ColorValue(c))
-			}
-			switch {
-			case len(x) == 1 && p.Kind == KindColor:
-				n.Set(p.Name, all.List[0])
-			case len(x) > 1 && p.Kind == KindColors, len(x) == 1 && p.Name == "mirror":
-				n.Set(p.Name, all)
-			}
-		case []float32:
-			all := Value{Kind: List}
-			for _, f := range x {
-				all.List = append(all.List, shortNumber(f))
-			}
-			if len(x) > 0 {
-				n.Set(p.Name, all)
-			}
-		default: // a choice
-			if k := is.Uint(); p.Kind == KindChoice && k < uint64(len(p.Choices)) {
-				n.Set(p.Name, NameValue(p.Choices[k]))
-			}
+		x, number := is.Interface().(float32)
+		if number && (p.Name == "speed" || p.Name == "delay") && x == 0 && was.Float() != 0 {
+			continue // both mean the default
+		}
+		if number && x < 0 && was.Float() == 0 && propField(with(p.Name, NumberValue(0)), p.Name).Float() < 0 {
+			n.Set(p.Name, NumberValue(0)) // how textfx says none
+			continue
+		}
+		if v := fieldValue(p, is); v.Kind != NoValue {
+			n.Set(p.Name, v)
 		}
 	}
 	return n, nil
+}
+
+// with makes an effect of the type with at most one property.
+func (t *Type) with(prop string, value Value) reflect.Value {
+	b := &builder{Options: Options{Library: &Library{types: map[string]*Type{t.Name: t}}, Look: &Look{}}}
+	a := &Args{b: b, node: &Node{Type: t.Name}, values: map[string]bound{}, quiet: true}
+	if prop != "" {
+		a.values[prop] = bound{Value: value}
+	}
+	return reflect.ValueOf(t.Effect(a))
+}
+
+// DefaultOf returns the value of a property of an effect that a file does not
+// set. Its Kind is [NoValue] if a file cannot say it, such as for the color of
+// the text.
+func (t *Type) DefaultOf(prop string) Value {
+	p := t.prop(prop)
+	if p == nil || t.Effect == nil {
+		return Value{}
+	}
+	plain := t.with("", Value{})
+	if is := plain.Kind() == reflect.Struct; !is || plain.Type().Name() != t.Name || plain.Type().PkgPath() != reflect.TypeFor[textfx.Fill]().PkgPath() {
+		return Value{} // made by the program
+	}
+	v := fieldValue(p, propField(plain, prop))
+	if v.Kind == NoValue || !reflect.DeepEqual(t.with(prop, v).Interface(), plain.Interface()) {
+		return Value{}
+	}
+	return v
+}
+
+// fieldValue writes the field of an effect as a file has it, if it can.
+func fieldValue(p *Prop, is reflect.Value) Value {
+	switch x := is.Interface().(type) {
+	case float32:
+		return shortNumber(x)
+	case time.Duration:
+		return shortNumber(float32(x.Seconds()))
+	case int:
+		return NumberValue(float64(max(x, 0)))
+	case uint32:
+		return NumberValue(float64(x))
+	case bool:
+		return NameValue(fmt.Sprint(x))
+	case widget.Color:
+		return ColorValue(x)
+	case []widget.Color:
+		all := Value{Kind: List}
+		for _, c := range x {
+			all.List = append(all.List, ColorValue(c))
+		}
+		switch {
+		case len(x) == 1 && p.Kind == KindColor:
+			return all.List[0]
+		case len(x) > 1 && p.Kind == KindColors, len(x) == 1 && p.Name == "mirror":
+			return all
+		}
+	case []float32:
+		all := Value{Kind: List}
+		for _, f := range x {
+			all.List = append(all.List, shortNumber(f))
+		}
+		if len(x) > 0 {
+			return all
+		}
+	default: // a choice
+		if p.Kind == KindChoice && is.CanUint() && is.Uint() < uint64(len(p.Choices)) {
+			return NameValue(p.Choices[is.Uint()])
+		}
+	}
+	return Value{}
 }
 
 // propField returns the field of an effect that a property of a file sets.

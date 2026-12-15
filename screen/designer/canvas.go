@@ -162,6 +162,9 @@ func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) {
 	canvas.DrawImage(c.picture, frame.Min)
 	canvas.StrokeRect(frame, widget.Hex(0x3A414C), 1)
 
+	if c.ed.look != nil {
+		return // nothing covers the look that is being changed
+	}
 	for _, p := range c.ed.Problems() {
 		canvas.StrokeRect(c.shown(p.Node), warn, 1)
 	}

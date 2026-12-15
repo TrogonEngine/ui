@@ -71,8 +71,8 @@ func (p *previews) word(text *screen.Node) string {
 	return "Text"
 }
 
-// begin takes note of what the looks are for.
-func (p *previews) begin(text *screen.Node) {
+// begin takes note of what the looks are for, and the word to show them on.
+func (p *previews) begin(text *screen.Node, word string) {
 	like := &screen.Node{Type: "Text", OneLine: true}
 	if text != nil && text.Type == "Text" {
 		for _, name := range []string{"style", "font", "bold", "italic", "color"} {
@@ -82,7 +82,7 @@ func (p *previews) begin(text *screen.Node) {
 	if like.Get("bold").Kind == screen.NoValue && like.Get("style").Kind == screen.NoValue {
 		like.Set("bold", screen.NameValue("true"))
 	}
-	like.Set("text", screen.StringValue(p.word(text)))
+	like.Set("text", screen.StringValue(word))
 	like.Set("size", screen.NumberValue(previewFont))
 	// What the file declares can have a name in the look.
 	if f := p.ed.file; f != nil {

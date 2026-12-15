@@ -41,7 +41,7 @@ func (d *Designer) watch() {
 		d.stop()
 		d.stop = nil
 	}
-	files := d.ed.options.Files
+	files := d.ed.folder()
 	if d.ctx == nil || d.ctx.Scheduler() == nil || d.every <= 0 || files == nil {
 		return
 	}

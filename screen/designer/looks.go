@@ -266,57 +266,23 @@ func (e *Editor) looks() []Item {
 // formGroup is the group of the forms of effects.
 const formGroup = "Saved"
 
-// SaveLook writes the look that [Editor.Look] returns, with its settings, as a
-// form of its own in the folder of the file. It is among the looks then. The
-// text keeps what it has.
+// SaveLook writes all effects and looks of the selected text, in their order and
+// with their settings, as one look into a file of the folder. The text has the
+// new one in their place then.
 func (e *Editor) SaveLook(name string) error {
-	err := e.saveLook(name)
-	if err != nil {
-		e.Say(err.Error())
-		return err
-	}
-	e.loads++
-	e.Say(name + " is one of the looks now.")
-	return nil
+	return e.said(e.makeLook(name, false, e.collected))
 }
 
-func (e *Editor) saveLook(name string) error {
-	look := e.Look()
-	switch {
-	case look == nil:
-		return errors.New("there is no look to save")
-	case e.WriteFile == nil:
-		return errors.New("this program cannot save files here")
-	}
-	if err := e.checkFormName(name); err != nil {
-		return err
-	}
-	root := look.Clone()
-	root.OneLine, root.Open, root.End = false, "", nil
-	for _, it := range slices.Clone(root.Items) {
-		v := it.Value
-		if v.Kind != screen.Name || it.Property {
-			continue
-		}
-		if strings.HasPrefix(v.Text, "item.") {
-			return fmt.Errorf("%s is %s, which only a list has", it.Name, v.Text)
-		}
-		for _, of := range e.file.Root.Items {
-			if of.Property && of.Name == v.Text && !slices.ContainsFunc(root.Items, func(x *screen.Item) bool { return x.Property && x.Name == of.Name }) {
-				root.Items = slices.Insert(root.Items, 0, &screen.Item{Name: of.Name, Property: true, Value: of.Value})
-			}
-		}
-	}
-	text := screen.Format(&screen.File{Root: root})
-	file := path.Join(path.Dir(e.name), name+screen.Ext)
-	f, err := screen.Parse(file, text)
-	if err != nil {
-		return err
-	}
-	if _, err = screen.Build(file, f, e.options); err != nil {
-		return err
-	}
-	return e.WriteFile(file, text)
+// newLook makes a look of what the selected text has, or of a simple start, and
+// begins to change it.
+func (e *Editor) newLook(name string) error {
+	return e.said(e.makeLook(name, true, e.collected))
+}
+
+// copyLook makes a copy of a look, gives it to the selected text and begins to
+// change it.
+func (e *Editor) copyLook(from, name string) error {
+	return e.said(e.makeLook(name, true, func() (*newLook, error) { return e.copyOf(from) }))
 }
 
 // checkFormName reports why a name cannot be that of a new form.

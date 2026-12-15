@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/gogpu/ui/core/button"
 	"github.com/gogpu/ui/core/checkbox"
@@ -45,13 +47,22 @@ type lookPanel struct {
 
 	presets, options, save *primitives.BoxWidget
 	// These hide what is empty.
-	presetPart, optionPart, savePart *primitives.SizedWidget
-	resetPart, savedPart, splitPart  *primitives.SizedWidget
-	resetTool, savedTool             *button.Widget
-	rows                             []row
+	presetPart, optionPart, savePart           *primitives.SizedWidget
+	resetPart, savedPart, splitPart            *primitives.SizedWidget
+	editPart, customPart, copyPart             *primitives.SizedWidget
+	resetTool, savedTool, editTool, customTool *button.Widget
+	rows                                       []row
 
-	saving bool // whether a name is asked for
+	naming *naming // what a name is asked for, or nil
 	why    state.Signal[string]
+}
+
+// naming is a question for the name of a new look.
+type naming struct {
+	title, do string // the question and the button
+	name      string // to begin with
+	run       func(name string) error
+	of        string // what was selected
 }
 
 // lines is a column of rows that are as wide as the panel.
@@ -78,13 +89,22 @@ func newLookPanel(ed *Editor, s Style) *lookPanel {
 		// Message has the error.
 		_ = p.ed.changeLook("", func(n *screen.Node) { usePreset(p.look, n, n.Get("preset").Text) })
 	}, p.changed)
-	p.savedTool, p.savedPart = tool("ui-bookmark", "Save as a look", func() { p.ask(true) }, func() bool { return !p.saving })
+	p.editTool, p.editPart = tool("ui-edit", "Edit the look", func() { _ = p.ed.EditLook(p.ed.Look().Type) }, nil) // Message has the error
+	p.customTool, p.customPart = tool("ui-edit", "Customize", func() { p.askCopy(p.ed.Look().Type) }, nil)
+	_, p.copyPart = tool("ui-duplicate", "Duplicate the look", func() { p.askCopy(p.ed.Look().Type) }, nil)
+	p.savedTool, p.savedPart = tool("ui-bookmark", "Save as a look", func() {
+		name := "MyLook"
+		if look := p.ed.Look(); look != nil {
+			name = "My" + look.Type
+		}
+		p.ask(&naming{title: "Name of the new look", do: "Save", name: p.ed.freeName(name), run: p.ed.SaveLook})
+	}, func() bool { return p.naming == nil })
 	_, p.splitPart = tool("ui-split", "Split into effects", func() {
 		p.focus(p.card)
 		_ = p.ed.Unfold() // Message has the error
 	}, nil)
 	head := primitives.HBox(primitives.Expanded(s.text("Look", rowFont).Bold().Color(s.color("onSurface").WithAlpha(.7))),
-		p.resetPart, p.savedPart, p.splitPart).CrossAlign(primitives.CrossAxisCenter)
+		p.resetPart, p.editPart, p.customPart, p.copyPart, p.savedPart, p.splitPart).CrossAlign(primitives.CrossAxisCenter)
 	p.BoxWidget = lines(8, primitives.Sized(head, primitives.Fill(), primitives.Fixed(toolSize)), p.card.withSteps(), p.savePart, p.presetPart, p.optionPart).PaddingTop(4)
 	p.SetSelf(p)
 	return p
@@ -108,8 +128,9 @@ func (p *lookPanel) Event(ctx widget.Context, e event.Event) bool {
 	if p.BoxWidget.Event(ctx, e) {
 		return true
 	}
-	if k, ok := e.(*event.KeyEvent); ok && p.saving && k.KeyType != event.KeyRelease && k.Key == event.KeyEscape {
-		p.ask(false)
+	if k, ok := e.(*event.KeyEvent); ok && p.naming != nil && k.KeyType != event.KeyRelease && k.Key == event.KeyEscape {
+		p.ask(nil)
+		p.focus(p.card)
 		return true
 	}
 	return false
@@ -118,15 +139,22 @@ func (p *lookPanel) Event(ctx widget.Context, e event.Event) bool {
 // update shows the look of what is selected. It returns whether there can be one.
 func (p *lookPanel) update() bool {
 	text, look := p.ed.lookPlace()
-	if text == nil && look == nil {
+	if p.naming != nil && p.naming.of != pathID(p.ed.selected) {
+		p.ask(nil)
+	}
+	if text == nil && look == nil || p.ed.look != nil {
 		p.showPresets(nil)
 		p.showOptions(nil, nil)
-		p.ask(false)
+		p.ask(nil)
 		p.itemsOf = ""
 		p.dropMenu()
 		return false
 	}
-	p.previews.begin(text)
+	on := text
+	if p.ed.owner != nil { // the word of the screen
+		on, _ = p.ed.owner.lookPlace()
+	}
+	p.previews.begin(text, p.previews.word(on))
 	// The forms may have changed if something was loaded.
 	if of := fmt.Sprint(p.ed.loads, text == nil); of != p.itemsOf {
 		p.itemsOf = of
@@ -146,12 +174,18 @@ func (p *lookPanel) update() bool {
 		}
 	}
 	p.picked.Set(slices.IndexFunc(p.items, func(it Item) bool { return it.Name == name }))
-	if look == nil {
-		p.ask(false)
+	// A saved look can be changed. Of the others, and of effects, only a new one
+	// is made.
+	saves, saved, kids := p.ed.WriteFile != nil, look != nil && p.look == nil, 0
+	if text != nil {
+		kids = len(text.Kids())
 	}
 	p.resetPart.Show(p.look != nil)
 	p.splitPart.Show(p.look != nil)
-	p.savedPart.Show(look != nil && p.ed.WriteFile != nil)
+	p.editPart.Show(saves && saved && text != nil)
+	p.copyPart.Show(saves && saved && text != nil)
+	p.customPart.Show(saves && p.look != nil && text != nil)
+	p.savedPart.Show(saves && (kids > 1 || kids == 1 && !saved || text == nil))
 	p.showPresets(look)
 	p.showOptions(p.look, look)
 	p.SetNeedsRedraw(true)
@@ -258,11 +292,11 @@ func (p *lookPanel) showOptions(k *looks.Look, look *screen.Node) {
 		p.options.ClearChildren()
 		if k != nil {
 			for _, o := range append(slices.Clone(k.Options), scaleOption) {
-				p.rows = append(p.rows, p.option(k, look, o))
+				p.rows = append(p.rows, p.s.optional(p.ed, p.option(k, look, o), p.focus))
 			}
 		} else {
 			for _, prop := range own {
-				p.rows = append(p.rows, p.s.row(p.ed, prop, func(v screen.Value) error { return p.ed.setOption("look "+prop.Name, prop.Name, v) }))
+				p.rows = append(p.rows, p.s.optional(p.ed, p.s.row(p.ed, prop, p.ed.defaultOf(look, prop.Name), func(v screen.Value) error { return p.ed.setOption("look "+prop.Name, prop.Name, v) }), p.focus))
 			}
 		}
 		for _, r := range p.rows {
@@ -375,33 +409,59 @@ func sliderStep(length float32) float32 {
 	return float32(ten)
 }
 
-// ask shows or hides the field for the name of a new look.
-func (p *lookPanel) ask(on bool) {
-	if on == p.saving {
+// askCopy asks for the name of a copy of a look, to change it.
+func (p *lookPanel) askCopy(look string) {
+	name, title := "My"+look, "Name of your version of "+look
+	if p.ed.typeOf(look) == nil {
+		name, title = look, "Name of the copy of "+look
+	}
+	p.ask(&naming{title: title, do: "Create and edit", name: p.ed.freeName(name), run: func(name string) error { return p.ed.copyLook(look, name) }})
+}
+
+// askNew asks for the name of a look that is made of what the text has.
+func (p *lookPanel) askNew(name string) {
+	if p.ed.checkFormName(name) != nil {
+		name = p.ed.freeName("MyLook")
+	}
+	p.ask(&naming{title: "Name of the new look", do: "Create and edit", name: name, run: p.ed.newLook})
+}
+
+// formName makes a name for a look of what somebody has typed, or "".
+func formName(typed string) string {
+	name := ""
+	for _, word := range strings.FieldsFunc(typed, func(r rune) bool { return r > 'z' || !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		name += strings.ToUpper(word[:1]) + word[1:]
+	}
+	return name
+}
+
+// ask shows the field for the name of a new look, or hides it without a question.
+func (p *lookPanel) ask(q *naming) {
+	if q == nil && p.naming == nil {
 		return
 	}
-	p.saving = on
+	p.naming = q
 	p.save.ClearChildren()
 	p.why.Set("")
-	p.savePart.Show(on)
-	if !on {
+	p.savePart.Show(q != nil)
+	if q == nil {
 		return
 	}
-	look := p.ed.Look()
-	name := state.NewSignal(p.ed.freeName("My" + look.Type))
-	save := func() {
-		if err := p.ed.SaveLook(name.Get()); err != nil {
-			p.why.Set(err.Error())
+	q.of = pathID(p.ed.selected)
+	name := state.NewSignal(q.name)
+	do := func() {
+		if err := q.run(name.Get()); err != nil {
+			p.why.Set(mistake(err))
 			return
 		}
-		p.ask(false)
+		p.ask(nil)
 	}
 	field := textfield.New(textfield.PainterOpt(fieldPainter{style: p.s}), textfield.ValueSignal(name), textfield.Placeholder("MyGold"),
-		textfield.A11yLabel("Name of the new look"), textfield.OnSubmit(func(string) { save() }), textfield.OnChange(func(string) { p.why.Set("") }))
-	p.save.AddChild(p.s.text("Name of the new look", rowFont))
+		textfield.A11yLabel(q.title), textfield.OnSubmit(func(string) { do() }), textfield.OnChange(func(string) { p.why.Set("") }))
+	p.save.AddChild(p.s.text(q.title, rowFont))
 	p.save.AddChild(primitives.Sized(field, primitives.Fill(), primitives.Fixed(rowHeight)))
 	p.save.AddChild(p.s.text("", 11).Color(warn).ContentSignal(p.why))
-	p.save.AddChild(primitives.HBox(p.s.button("Save", button.Tonal, save), p.s.button("Cancel", button.TextOnly, func() { p.ask(false) })).Gap(4))
+	p.save.AddChild(primitives.HBox(p.s.button(q.do, button.Tonal, do), p.s.button("Cancel", button.TextOnly, func() { p.ask(nil); p.focus(p.card) })).Gap(4))
 	p.focus(field)
 }
 

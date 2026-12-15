@@ -338,3 +338,19 @@ func BenchmarkLayout(b *testing.B) {
 		})
 	}
 }
+
+// What is hidden from the start has no layout of its own to renew.
+func TestSized_ShowAfterLayout(t *testing.T) {
+	ctx, room := widget.NewContext(), geometry.Loose(geometry.Sz(100, 100))
+	part := p.Sized(p.Box().Width(30).Height(20), p.Hug(), p.Hug()).Show(false)
+	box := p.VBox(part)
+	if got := widget.LayoutChild(box, ctx, room); got.Height != 0 {
+		t.Errorf("hidden it takes %v", got)
+	}
+	for _, show := range []bool{true, false, true} {
+		part.Show(show)
+		if got := widget.LayoutChild(box, ctx, room); (got.Height == 20) != show {
+			t.Errorf("shown %v, it takes %v", show, got)
+		}
+	}
+}

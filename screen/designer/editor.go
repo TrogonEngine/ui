@@ -28,10 +28,15 @@ import (
 // and is refused if the file would no longer work. Use it from one
 // goroutine.
 type Editor struct {
-	// WriteFile writes a file of the folder that the screen is in, such as
-	// MyGold.screen, for [Editor.SaveLook]. The name is one in Options.Files.
-	// Nil hides "Save as a look".
-	WriteFile func(name, text string) error
+	// WriteFile changes the files of looks in the folder of the screen, such as
+	// MyGold.screen, whose name is one in Options.Files. The file must hold old
+	// still, or else the function changes nothing and returns an error that wraps
+	// [ErrChanged]. An empty old makes a new file, an empty text removes it, and
+	// a text like old only finds out whether the file can be changed.
+	//
+	// [Folder] does that on a disk. Without a function nothing in the editor
+	// creates, changes or deletes looks.
+	WriteFile func(name, old, text string) error
 
 	name    string
 	options screen.Options
@@ -58,6 +63,14 @@ type Editor struct {
 	loads     int // how often forms and pictures may have changed
 	trial     *trial
 	onPreview []func()
+
+	look *lookEdit // the saved look that is being changed, or nil
+
+	// Of the editor for the file of a look.
+	owner  *Editor                                  // that of the screen
+	accept func(f *screen.File, hidden []int) error // may refuse a change
+	hidden []int                                    // the effects that the screen goes without for now
+	sample float32                                  // font size of the text that shows the look
 }
 
 // trial is a change that the canvas shows, and the file does not have.
@@ -70,7 +83,11 @@ type trial struct {
 type step struct {
 	text     string
 	selected screen.Path
+	hidden   []int
 }
+
+// step returns the state now.
+func (e *Editor) step() step { return step{e.text, e.selected, e.hidden} }
 
 // Problem is something that does not fit on the screen.
 type Problem struct {
@@ -121,6 +138,9 @@ func (e *Editor) load(text string) {
 	if e.file, e.err = screen.Parse(e.name, text); e.err == nil {
 		e.view, e.err = screen.Build(e.name, e.file, e.options)
 	}
+	if e.err == nil && e.accept != nil {
+		e.err = e.accept(e.file, e.hidden)
+	}
 	e.shown()
 }
 
@@ -156,13 +176,21 @@ func (e *Editor) laidOut(v *screen.View) widget.Widget {
 }
 
 // preview shows a change on the canvas without making it, until endPreview or
-// a real change.
+// a real change. While a look is being changed, the change is one of that.
 func (e *Editor) preview(change func(f *screen.File) *screen.Node) {
+	if e.owner != nil {
+		e.owner.preview(change)
+		return
+	}
 	e.trial = &trial{change: change}
 	call(e.onPreview)
 }
 
 func (e *Editor) endPreview() {
+	if e.owner != nil {
+		e.owner.endPreview()
+		return
+	}
 	if e.trial != nil {
 		e.trial = nil
 		call(e.onPreview)
@@ -178,7 +206,11 @@ func (e *Editor) shownRoot() widget.Widget {
 	}
 	if !t.built {
 		t.built = true
-		if f, err := screen.Parse(e.name, e.text); err == nil {
+		if e.look != nil {
+			if v := e.tryLook(t.change); v != nil {
+				t.root = e.laidOut(v)
+			}
+		} else if f, err := screen.Parse(e.name, e.text); err == nil {
 			t.change(f)
 			if v, err := screen.Build(e.name, f, e.options); err == nil {
 				t.root = e.laidOut(v)
@@ -248,7 +280,7 @@ func (e *Editor) typeOf(name string) *screen.Type {
 	if t == nil || !t.IsLook() || e.options.Files == nil {
 		return t
 	}
-	file := path.Join(path.Dir(e.name), name+screen.Ext)
+	file := e.fileOf(name)
 	if file == path.Clean(e.name) {
 		return t
 	}
@@ -258,12 +290,17 @@ func (e *Editor) typeOf(name string) *screen.Type {
 	return nil
 }
 
+// fileOf returns the file that a form has.
+func (e *Editor) fileOf(form string) string {
+	return path.Join(path.Dir(e.name), form+screen.Ext)
+}
+
 // form returns the file that a type stands for, or nil.
 func (e *Editor) form(name string) *screen.File {
 	if e.options.Files == nil {
 		return nil
 	}
-	file := path.Join(path.Dir(e.name), name+screen.Ext)
+	file := e.fileOf(name)
 	src, err := fs.ReadFile(e.options.Files, file)
 	if err != nil {
 		return nil
@@ -332,8 +369,9 @@ func (e *Editor) Options() screen.Options { return e.options }
 // Text returns the file as it is now.
 func (e *Editor) Text() string { return e.text }
 
-// Dirty reports whether the text differs from what was opened or saved last.
-func (e *Editor) Dirty() bool { return e.text != e.saved }
+// Dirty reports whether the text differs from what was opened or saved last, or
+// a look is being changed that is not saved.
+func (e *Editor) Dirty() bool { return e.text != e.saved || e.look != nil && e.look.ed.Dirty() }
 
 // SavedText returns what was opened or saved last.
 func (e *Editor) SavedText() string { return e.saved }
@@ -354,7 +392,11 @@ func (e *Editor) SetText(text string) {
 }
 
 // Refresh builds the screen again after a form or a picture has changed.
-func (e *Editor) Refresh() { e.load(e.text); e.notify() }
+func (e *Editor) Refresh() {
+	e.lookRefresh()
+	e.load(e.text)
+	e.notify()
+}
 
 // File returns the parsed file, or nil if it has a syntax error. Do not
 // change it; use the methods of the editor.
@@ -475,10 +517,7 @@ func (e *Editor) Change(merge string, fn func(f *screen.File) *screen.Node) erro
 	err := e.change(merge, fn)
 	e.message = ""
 	if err != nil {
-		e.message = err.Error()
-		if all := (screen.Errors)(nil); errors.As(err, &all) && len(all) > 0 {
-			e.message = all[0].Msg
-		}
+		e.message = mistake(err)
 	}
 	e.notify()
 	return err
@@ -488,13 +527,23 @@ func (e *Editor) change(merge string, fn func(f *screen.File) *screen.Node) erro
 	if e.err != nil {
 		return e.err
 	}
+	if e.look != nil {
+		return fmt.Errorf("finish the look %s first: Done keeps its changes, and Cancel drops them", e.look.name)
+	}
 	f, err := screen.Parse(e.name, e.text)
 	if err != nil {
 		return err
 	}
+	before := f.Root.Kids()
 	var selected screen.Path
 	if n := fn(f); n != nil {
 		selected, _ = f.PathOf(n)
+	}
+	var hidden []int // the same ones, wherever they are now
+	for i, n := range f.Root.Kids() {
+		if slices.Contains(e.hidden, slices.Index(before, n)) {
+			hidden = append(hidden, i)
+		}
 	}
 	text := screen.Format(f)
 	if text == e.text {
@@ -508,8 +557,13 @@ func (e *Editor) change(merge string, fn func(f *screen.File) *screen.Node) erro
 	if err != nil {
 		return err
 	}
+	if e.accept != nil {
+		if err := e.accept(f, hidden); err != nil {
+			return err
+		}
+	}
 	e.remember(merge)
-	e.text, e.file, e.view, e.selected = text, f, view, selected
+	e.text, e.file, e.view, e.selected, e.hidden = text, f, view, selected, hidden
 	e.shown()
 	return nil
 }
@@ -517,7 +571,7 @@ func (e *Editor) change(merge string, fn func(f *screen.File) *screen.Node) erro
 // remember adds the current state to the undo history.
 func (e *Editor) remember(merge string) {
 	if merge == "" || merge != e.merge || len(e.undo) == 0 {
-		e.undo = append(e.undo, step{e.text, e.selected})
+		e.undo = append(e.undo, e.step())
 	}
 	e.merge, e.redo = merge, nil
 }
@@ -525,17 +579,18 @@ func (e *Editor) remember(merge string) {
 // EndMerge makes the next change a step of its own.
 func (e *Editor) EndMerge() { e.merge = "" }
 
-// CanUndo reports whether there is something to undo.
-func (e *Editor) CanUndo() bool { return len(e.undo) > 0 }
+// CanUndo reports whether there is something to undo. While a look is being
+// changed, undo and redo are for that look.
+func (e *Editor) CanUndo() bool { return len(e.target().undo) > 0 }
 
 // CanRedo reports whether there is something to redo.
-func (e *Editor) CanRedo() bool { return len(e.redo) > 0 }
+func (e *Editor) CanRedo() bool { return len(e.target().redo) > 0 }
 
 // Undo takes the last change back.
-func (e *Editor) Undo() { e.travel(&e.undo, &e.redo) }
+func (e *Editor) Undo() { t := e.target(); t.travel(&t.undo, &t.redo) }
 
 // Redo makes a change again that was undone.
-func (e *Editor) Redo() { e.travel(&e.redo, &e.undo) }
+func (e *Editor) Redo() { t := e.target(); t.travel(&t.redo, &t.undo) }
 
 func (e *Editor) travel(from, to *[]step) {
 	if len(*from) == 0 {
@@ -543,8 +598,8 @@ func (e *Editor) travel(from, to *[]step) {
 	}
 	s := (*from)[len(*from)-1]
 	*from = (*from)[:len(*from)-1]
-	*to = append(*to, step{e.text, e.selected})
-	e.selected, e.merge, e.message = s.selected, "", ""
+	*to = append(*to, e.step())
+	e.selected, e.hidden, e.merge, e.message = s.selected, s.hidden, "", ""
 	e.load(s.text)
 	e.notify()
 }
@@ -631,7 +686,12 @@ func (e *Editor) Paste() error {
 // Add adds a widget, written as in a screen file: inside the selected one if
 // that takes several, or else after it. The new one is selected. An effect
 // goes into the selected text or button, or after the selected effect.
+//
+// While a look is being changed, the effect goes into that look.
 func (e *Editor) Add(text string) error {
+	if e.look != nil {
+		return e.look.ed.Add(text)
+	}
 	x, err := screen.Parse("", text)
 	if err != nil {
 		return err
@@ -761,7 +821,7 @@ func (e *Editor) Unfold() error {
 	if look := e.Look(); look != nil {
 		n = look
 	}
-	effects, err := e.view.Unfold(n)
+	effects, err := e.unfold(n)
 	if err == nil && len(effects) == 0 {
 		err = fmt.Errorf("%s has no effects now", n.Type)
 	}
@@ -790,6 +850,29 @@ func (e *Editor) Unfold() error {
 		}
 		return effects[0]
 	})
+}
+
+// unfold returns the effects of a look on the text that shows it.
+func (e *Editor) unfold(look *screen.Node) ([]*screen.Node, error) {
+	if e.sample == 0 {
+		return e.view.Unfold(look)
+	}
+	// The file of a look has no text. This one is like that of the screen.
+	text := &screen.Node{Type: "Text"}
+	for _, it := range e.file.Root.Items {
+		if it.Property {
+			text.Items = append(text.Items, it)
+		}
+	}
+	text.Set("text", screen.StringValue("Text"))
+	text.Set("size", screen.NumberValue(float64(e.sample)))
+	look = look.Clone()
+	text.Insert(0, look)
+	v, err := screen.Build(e.name, &screen.File{Root: text}, e.options)
+	if err != nil {
+		return nil, err
+	}
+	return v.Unfold(look)
 }
 
 // Move moves a widget before the child of to with the given index. Both are
@@ -924,13 +1007,36 @@ func (e *Editor) Props(n *screen.Node) (own, common []screen.Prop) {
 	if t := e.typeOf(n.Type); t != nil {
 		return t.Props, common
 	}
-	// A form takes what it declares, and does not say what that is.
 	if f := e.form(n.Type); f != nil {
-		for _, it := range f.Root.Items {
-			if it.Property {
-				own = append(own, screen.Prop{Name: it.Name, Kind: screen.KindAny, Doc: strings.TrimLeft(strings.Join(it.Before, " "), "/ ")})
-			}
-		}
+		own = e.optionsOf(f)
 	}
 	return own, common
+}
+
+// optionsOf returns what a form takes. It does not say what that is, and so it
+// is like the first property that uses it.
+func (e *Editor) optionsOf(f *screen.File) (all []screen.Prop) {
+	for _, it := range f.Root.Items {
+		if !it.Property {
+			continue
+		}
+		p := screen.Prop{Kind: screen.KindAny}
+		f.Root.Walk(func(n *screen.Node) bool {
+			t := e.typeOf(n.Type)
+			if t == nil {
+				return true
+			}
+			i := slices.IndexFunc(t.Props, func(p screen.Prop) bool { v := n.Get(p.Name); return v.Kind == screen.Name && v.Text == it.Name })
+			if i >= 0 {
+				p = t.Props[i]
+			}
+			return i < 0
+		})
+		p.Name = it.Name
+		if doc := strings.TrimLeft(strings.Join(it.Before, " "), "/ "); doc != "" || p.Kind == screen.KindAny {
+			p.Doc = doc
+		}
+		all = append(all, p)
+	}
+	return all
 }

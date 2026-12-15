@@ -130,3 +130,36 @@ func alike(a, b reflect.Value) bool {
 	}
 	return reflect.DeepEqual(a.Interface(), b.Interface())
 }
+
+// A default that a file sets gives the same effect as none.
+func TestDefaultOf(t *testing.T) {
+	lib := NewLibrary()
+	lib.Register(Type{Name: "Own", Props: []Prop{{Name: "size", Kind: KindNumber}}, Effect: func(*Args) textfx.Effect { return textfx.Glow{} }})
+	known := 0
+	for _, typ := range lib.Types() {
+		if typ.Effect == nil {
+			continue
+		}
+		for _, p := range typ.Props {
+			if v := typ.DefaultOf(p.Name); v.Kind != NoValue {
+				known++
+				src := "Text { text: \"a\"; " + typ.Name + " { " + p.Name + ": " + v.String() + " } }"
+				f, err := Parse("a.screen", src)
+				if err == nil {
+					_, err = Build("a.screen", f, Options{Library: lib})
+				}
+				if err != nil {
+					t.Errorf("%s: %v", src, err)
+				}
+			}
+		}
+	}
+	if known < 60 {
+		t.Errorf("only %d defaults are known", known)
+	}
+	for _, c := range [][3]string{{"Glow", "size", "8"}, {"Glow", "inner", "false"}, {"Fill", "kind", "linear"}, {"Fill", "color", ""}, {"Glow", "nothing", ""}, {"Own", "size", ""}, {"Text", "size", ""}} {
+		if got := lib.Type(c[0]).DefaultOf(c[1]).String(); got != c[2] {
+			t.Errorf("%s of %s is %q, want %q", c[1], c[0], got, c[2])
+		}
+	}
+}
