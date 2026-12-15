@@ -3,12 +3,12 @@ package slider_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/slider"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/theme/cupertino"
-	"github.com/gogpu/ui/theme/devtools"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/slider"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/theme/cupertino"
+	"github.com/trogonengine/ui/theme/devtools"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Capture the center drawn by the painter independently of the event math.

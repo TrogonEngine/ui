@@ -1,7 +1,7 @@
 package render
 
 import (
-	"github.com/gogpu/gg/text"
+	"github.com/trogonengine/canvas/text"
 )
 
 // caretOffsets returns the caret offset before each rune of s, plus a final

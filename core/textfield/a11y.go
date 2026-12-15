@@ -1,6 +1,6 @@
 package textfield
 
-import "github.com/gogpu/ui/a11y"
+import "github.com/trogonengine/ui/a11y"
 
 // AccessibleRole returns the accessibility role for the text field.
 func (w *Widget) AccessibleRole() a11y.Role {

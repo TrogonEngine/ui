@@ -1,7 +1,7 @@
 package compositor
 
 import (
-	"github.com/gogpu/gg/scene"
+	"github.com/trogonengine/canvas/scene"
 )
 
 // Compositor assembles a layer tree into a composed scene.Scene by walking

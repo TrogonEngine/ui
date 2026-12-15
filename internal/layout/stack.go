@@ -1,7 +1,7 @@
 package layout
 
 import (
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // StackAlignment specifies how children are aligned within a stack.

@@ -3,10 +3,10 @@ package popover
 import (
 	"time"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // defaultTooltipDelay is the default hover delay before showing a tooltip.

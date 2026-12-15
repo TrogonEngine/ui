@@ -1,8 +1,8 @@
 package widget
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Widget is the fundamental building block of the UI framework.

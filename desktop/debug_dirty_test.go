@@ -4,8 +4,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/geometry"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // dirtyOverlay.draw must NOT pre-multiply its rect by DeviceScale.

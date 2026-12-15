@@ -1,5 +1,5 @@
 // Package desktop provides a managed render loop for gogpu/ui applications
-// running inside a [github.com/gogpu/gogpu] desktop window.
+// running inside a [github.com/trogonengine/platform] desktop window.
 //
 // Without this package, host applications must manually create a ggcanvas,
 // handle resize, draw the background, call [app.App.Frame], translate the
@@ -36,7 +36,7 @@
 //
 // # GPU Acceleration
 //
-// If [github.com/gogpu/gg/gpu] is imported via blank import, GPU SDF
+// If [github.com/trogonengine/canvas/gpu] is imported via blank import, GPU SDF
 // acceleration is active. desktop.Run configures the surface target for
 // zero-copy GPU-direct rendering when the backend supports it, and falls
 // back to the universal CPU-readback path otherwise.

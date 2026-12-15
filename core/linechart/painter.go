@@ -1,8 +1,8 @@
 package linechart
 
 import (
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // GridLine holds a pre-computed Y grid position and its formatted label.

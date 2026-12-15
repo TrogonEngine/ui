@@ -1,6 +1,6 @@
 package dnd
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // dragThreshold is the minimum distance in pixels the mouse must move
 // from the press point before a drag operation begins. This prevents

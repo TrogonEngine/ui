@@ -1,6 +1,6 @@
 package cupertino
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // ColorScheme holds the Apple HIG color roles for the Cupertino theme.
 //

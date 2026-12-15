@@ -1,6 +1,6 @@
 package titlebar
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Option configures a title bar during construction.
 type Option func(*config)

@@ -1,7 +1,7 @@
 package icon
 
 import (
-	"github.com/gogpu/gg"
+	gg "github.com/trogonengine/canvas"
 )
 
 // FromSVG creates an IconData from an SVG path data string.

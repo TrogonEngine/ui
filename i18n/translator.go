@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 // Translator resolves localized messages with fallback chain support.

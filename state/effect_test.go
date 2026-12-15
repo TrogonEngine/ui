@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 func TestNewEffect(t *testing.T) {

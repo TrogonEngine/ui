@@ -3,9 +3,9 @@ package desktop
 import (
 	"testing"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/compositor"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/compositor"
 )
 
 func TestSurfaceResizePending_ForcesFullSurfaceFrameWithoutDirtyingBoundaries(t *testing.T) {

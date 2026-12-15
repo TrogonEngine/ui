@@ -1,6 +1,6 @@
 package cupertino
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Theme provides Apple Human Interface Guidelines (HIG) design tokens.
 //

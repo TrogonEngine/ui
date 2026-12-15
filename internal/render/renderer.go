@@ -1,9 +1,9 @@
 package render
 
 import (
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Renderer orchestrates the render cycle for the UI framework.

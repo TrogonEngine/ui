@@ -1,6 +1,6 @@
 package layout
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // mockLayoutable is a simple layoutable for testing.
 type mockLayoutable struct {

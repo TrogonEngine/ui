@@ -1,6 +1,6 @@
 package focus
 
-import "github.com/gogpu/ui/event"
+import "github.com/trogonengine/ui/event"
 
 // Shortcut defines a keyboard shortcut as a combination of a key and modifier flags.
 //

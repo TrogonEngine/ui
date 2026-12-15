@@ -3,7 +3,7 @@ package widget
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // BenchmarkDrawTree_FlatTree measures draw tree traversal for a flat widget tree

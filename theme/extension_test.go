@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // MockExtension is a test implementation of ThemeExtension.

@@ -1,9 +1,9 @@
 package material3
 
 import (
-	"github.com/gogpu/ui/core/dialog"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/dialog"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // DialogPainter renders dialogs using Material 3 design tokens.

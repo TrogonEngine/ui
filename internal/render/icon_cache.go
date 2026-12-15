@@ -6,9 +6,9 @@ import (
 	"sync/atomic"
 	"unsafe"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gg/svg"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/canvas/svg"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Icon cache configuration constants.

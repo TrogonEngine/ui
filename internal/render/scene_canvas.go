@@ -5,12 +5,12 @@ import (
 	"image/draw"
 	"math"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gg/text"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/theme/font"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/theme/font"
+	"github.com/trogonengine/ui/widget"
 )
 
 // SceneCanvas implements [widget.Canvas] by recording drawing commands into

@@ -1,10 +1,10 @@
 package devtools
 
 import (
-	"github.com/gogpu/ui/core/collapsible"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/icon"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/collapsible"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/icon"
+	"github.com/trogonengine/ui/widget"
 )
 
 // CollapsiblePainter renders collapsible section headers using DevTools design tokens.

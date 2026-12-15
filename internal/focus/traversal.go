@@ -1,6 +1,6 @@
 package focus
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // collectFocusable performs a depth-first traversal of the widget tree
 // starting from root and collects all widgets that implement [widget.Focusable]

@@ -1,7 +1,7 @@
 package widget
 
 import (
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // SceneRecorder creates a recording Canvas that writes draw commands into a

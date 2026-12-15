@@ -1,8 +1,8 @@
 package material3
 
 import (
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Theme provides Material 3 (Material You) design tokens.

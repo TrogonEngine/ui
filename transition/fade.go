@@ -3,10 +3,10 @@ package transition
 import (
 	"time"
 
-	"github.com/gogpu/ui/animation"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/animation"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Fade animates its child's opacity from transparent to opaque (fade-in)

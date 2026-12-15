@@ -12,7 +12,7 @@ package dirty
 import (
 	"sort"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // defaultMergeGap is the default pixel gap threshold for merging nearby regions.

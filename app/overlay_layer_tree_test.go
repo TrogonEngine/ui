@@ -3,10 +3,10 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Overlay Layer Tree Integration Tests (ADR-029 Phase E) ---

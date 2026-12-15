@@ -4,14 +4,14 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/focus"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/uitest"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/focus"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/uitest"
+	"github.com/trogonengine/ui/widget"
 )
 
 // A property editor previews each keystroke but records one change in

@@ -1,6 +1,6 @@
 package theme
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // DefaultLight returns a pre-configured light theme following Material 3 guidelines.
 //

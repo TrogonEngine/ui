@@ -3,8 +3,8 @@ package material3_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/theme/material3"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/widget"
 )
 
 // m3Purple is the default Material 3 primary seed color.

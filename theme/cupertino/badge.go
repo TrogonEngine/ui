@@ -1,8 +1,8 @@
 package cupertino
 
 import (
-	"github.com/gogpu/ui/core/badge"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/badge"
+	"github.com/trogonengine/ui/widget"
 )
 
 // BadgePainter renders badges using Apple HIG (Cupertino) design tokens.

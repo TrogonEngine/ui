@@ -2,16 +2,16 @@ package app
 
 import (
 	"fmt"
-	"github.com/gogpu/gg/scene"
+	"github.com/trogonengine/canvas/scene"
 	"image"
 	"strings"
 	"testing"
 
-	"github.com/gogpu/ui/core/splitview"
-	"github.com/gogpu/ui/core/tabview"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/splitview"
+	"github.com/trogonengine/ui/core/tabview"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Tracking Canvas ---

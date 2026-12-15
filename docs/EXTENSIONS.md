@@ -40,9 +40,9 @@ All extensions use the `init()` auto-registration pattern for seamless integrati
 package mywidgets
 
 import (
-    "github.com/gogpu/ui/geometry"
-    "github.com/gogpu/ui/event"
-    "github.com/gogpu/ui/widget"
+    "github.com/trogonengine/ui/geometry"
+    "github.com/trogonengine/ui/event"
+    "github.com/trogonengine/ui/widget"
 )
 
 // MyButton is a custom button widget.
@@ -102,7 +102,7 @@ func (b *MyButton) OnClick(handler func()) *MyButton {
 ```go
 package mywidgets
 
-import "github.com/gogpu/ui/registry"
+import "github.com/trogonengine/ui/registry"
 
 func init() {
     registry.RegisterWidget("my-button", createMyButton, registry.WidgetInfo{
@@ -128,7 +128,7 @@ func createMyButton(config map[string]any) (registry.Widget, error) {
 package main
 
 import (
-    "github.com/gogpu/ui/registry"
+    "github.com/trogonengine/ui/registry"
     _ "github.com/example/mywidgets" // Auto-registers via init()
 )
 
@@ -155,8 +155,8 @@ func main() {
 package mytheme
 
 import (
-    "github.com/gogpu/ui/theme"
-    "github.com/gogpu/ui/widget"
+    "github.com/trogonengine/ui/theme"
+    "github.com/trogonengine/ui/widget"
 )
 
 // CorporateTheme returns a branded theme.
@@ -183,7 +183,7 @@ func CorporateTheme() *theme.Theme {
 ```go
 package mytheme
 
-import "github.com/gogpu/ui/theme"
+import "github.com/trogonengine/ui/theme"
 
 func init() {
     theme.Register("corporate", CorporateTheme(), theme.ThemeInfo{
@@ -201,7 +201,7 @@ func init() {
 package main
 
 import (
-    "github.com/gogpu/ui/theme"
+    "github.com/trogonengine/ui/theme"
     _ "github.com/example/mytheme" // Auto-registers
 )
 
@@ -226,7 +226,7 @@ For component-specific theming, implement `ThemeExtension`:
 ```go
 package mywidgets
 
-import "github.com/gogpu/ui/theme"
+import "github.com/trogonengine/ui/theme"
 
 // ButtonTheme contains button-specific styling.
 type ButtonTheme struct {
@@ -287,8 +287,8 @@ func init() {
 package mylayout
 
 import (
-    "github.com/gogpu/ui/geometry"
-    "github.com/gogpu/ui/layout"
+    "github.com/trogonengine/ui/geometry"
+    "github.com/trogonengine/ui/layout"
 )
 
 // MasonryLayout arranges children in a Pinterest-style grid.
@@ -363,7 +363,7 @@ func (m *MasonryLayout) Compute(
 ```go
 package mylayout
 
-import "github.com/gogpu/ui/layout"
+import "github.com/trogonengine/ui/layout"
 
 func init() {
     layout.RegisterLayout("masonry", &MasonryLayout{
@@ -396,8 +396,8 @@ Plugins bundle widgets, themes, and layouts into a single distributable package.
 package myplugin
 
 import (
-    "github.com/gogpu/ui/plugin"
-    "github.com/gogpu/ui/widget"
+    "github.com/trogonengine/ui/plugin"
+    "github.com/trogonengine/ui/widget"
 )
 
 type MyPlugin struct{}
@@ -442,7 +442,7 @@ func (p *MyPlugin) Shutdown() error {
 ```go
 package myplugin
 
-import "github.com/gogpu/ui/plugin"
+import "github.com/trogonengine/ui/plugin"
 
 func init() {
     plugin.Register(&MyPlugin{}, plugin.PluginInfo{
@@ -462,9 +462,9 @@ func init() {
 package main
 
 import (
-    "github.com/gogpu/ui/plugin"
-    "github.com/gogpu/ui/registry"
-    "github.com/gogpu/ui/theme"
+    "github.com/trogonengine/ui/plugin"
+    "github.com/trogonengine/ui/registry"
+    "github.com/trogonengine/ui/theme"
 
     _ "github.com/example/myplugin" // Auto-registers
 )
@@ -560,7 +560,7 @@ module github.com/yourname/ui-extension
 
 go 1.25
 
-require github.com/gogpu/ui latest
+require github.com/trogonengine/ui latest
 ```
 
 ### README Template

@@ -3,8 +3,8 @@ package overlay_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/overlay"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/overlay"
 )
 
 func TestPositionBelow(t *testing.T) {

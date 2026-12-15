@@ -1,6 +1,6 @@
 package checkbox
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Padding sets the padding around the checkbox box.
 // Returns the widget for method chaining.

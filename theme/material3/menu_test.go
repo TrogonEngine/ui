@@ -4,9 +4,9 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/core/menu"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/menu"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestMenuPainter_CompileTimeCheck(t *testing.T) {

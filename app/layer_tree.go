@@ -2,9 +2,9 @@ package app
 
 import (
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // externalTextureWidget is implemented by widgets that own a GPU texture

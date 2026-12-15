@@ -1,9 +1,9 @@
 package listview
 
 import (
-	"github.com/gogpu/ui/cdk"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/cdk"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Option configures a list view during construction.

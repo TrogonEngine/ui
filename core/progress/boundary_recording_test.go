@@ -3,10 +3,10 @@ package progress
 import (
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/geometry"
-	internalRender "github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/geometry"
+	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TestSpinner_SceneRecordingProducesContent verifies that recording

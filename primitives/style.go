@@ -1,6 +1,6 @@
 package primitives
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // unknownStr is the string representation for unknown/unrecognized values.
 const unknownStr = "Unknown"

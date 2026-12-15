@@ -1,8 +1,8 @@
 package focus
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Manager tracks keyboard focus within a widget tree.

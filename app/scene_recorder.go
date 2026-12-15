@@ -1,9 +1,9 @@
 package app
 
 import (
-	"github.com/gogpu/gg/scene"
-	internalRender "github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 func init() {

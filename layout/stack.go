@@ -3,7 +3,7 @@ package layout
 import (
 	"sync"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Common alignment string constants.

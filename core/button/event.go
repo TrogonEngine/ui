@@ -1,8 +1,8 @@
 package button
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/widget"
 )
 
 // handleEvent processes input events for the button widget.

@@ -1,8 +1,8 @@
 package toolbar
 
 import (
-	"github.com/gogpu/ui/icon"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/icon"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ItemKind identifies the type of toolbar item.

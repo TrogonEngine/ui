@@ -3,8 +3,8 @@ package devtools_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/theme/devtools"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/theme/devtools"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestNewTheme(t *testing.T) {

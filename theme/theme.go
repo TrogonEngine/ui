@@ -1,6 +1,6 @@
 package theme
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Theme defines the complete visual style for an application.
 //

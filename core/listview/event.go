@@ -1,8 +1,8 @@
 package listview
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/widget"
 )
 
 // handleContentEvent processes input events on the virtual content area.

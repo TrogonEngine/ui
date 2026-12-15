@@ -3,11 +3,11 @@ package offscreen
 import (
 	"image"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/geometry"
-	internalRender "github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/geometry"
+	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 // A default text color should not pull every widget painter into a host.

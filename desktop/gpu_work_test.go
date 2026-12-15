@@ -6,10 +6,10 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/gogpu/gg/scene"
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // dummyScene returns a non-nil scene for isBoundaryClean tests.

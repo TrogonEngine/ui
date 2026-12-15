@@ -3,8 +3,8 @@ package compositor
 import (
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestNewOffsetLayer(t *testing.T) {

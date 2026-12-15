@@ -3,7 +3,7 @@ package desktop
 import (
 	"testing"
 
-	"github.com/gogpu/ui/app"
+	"github.com/trogonengine/ui/app"
 )
 
 // TestRunNilArgs verifies that Run returns errors for nil arguments

@@ -6,7 +6,7 @@
 //	       go -C tools run ./apigolden -goos darwin -goarch arm64 -out apigolden/testdata/api_darwin.txt
 //
 // The module root is found by walking up from the working directory to the
-// go.mod whose module path is exactly github.com/gogpu/ui. Loading runs with
+// go.mod whose module path is exactly github.com/trogonengine/ui. Loading runs with
 // GOWORK=off so the golden describes the module, not a developer workspace.
 //
 // Adapted from wgpu's tools/apigolden (the wgpu v0.35.0 window tooling), which
@@ -26,7 +26,7 @@ import (
 	"strings"
 )
 
-const modulePath = "github.com/gogpu/ui"
+const modulePath = "github.com/trogonengine/ui"
 
 // Floors per build context. A context that is not listed is refused rather than
 // given a weak default: a new context must be declared deliberately, with the
@@ -81,7 +81,7 @@ type config struct {
 func main() {
 	var c config
 	var tags string
-	flag.StringVar(&c.root, "root", "", "module root (default: nearest parent go.mod for github.com/gogpu/ui)")
+	flag.StringVar(&c.root, "root", "", "module root (default: nearest parent go.mod for github.com/trogonengine/ui)")
 	flag.StringVar(&c.out, "out", "", "output file (default: stdout)")
 	flag.StringVar(&c.goos, "goos", "windows", "GOOS of the context")
 	flag.StringVar(&c.goarch, "goarch", "amd64", "GOARCH of the context")
@@ -140,7 +140,7 @@ func fatal(format string, args ...any) {
 
 // findModuleRoot walks up from the working directory to the go.mod whose module
 // path is exactly the one this tool describes. It deliberately skips the tools
-// module (github.com/gogpu/ui/tools) that sits below it.
+// module (github.com/trogonengine/ui/tools) that sits below it.
 func findModuleRoot() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {

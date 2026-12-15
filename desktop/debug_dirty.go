@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gogpu/gg"
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/geometry"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Compile-time interface check: dirtyWidgetDebugOverlay must implement DebugOverlay.

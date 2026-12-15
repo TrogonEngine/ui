@@ -8,17 +8,17 @@ import (
 	"os"
 	"sync"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/gg/integration/ggcanvas"
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gogpu"
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/dnd"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/canvas/integration/ggcanvas"
+	"github.com/trogonengine/canvas/scene"
+	gogpu "github.com/trogonengine/platform"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/dnd"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 var (

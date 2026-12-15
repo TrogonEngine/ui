@@ -1,12 +1,12 @@
 package widget
 
 import (
-	"github.com/gogpu/gg/scene"
+	"github.com/trogonengine/canvas/scene"
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // drawTrackingWidget tracks whether Draw was called.

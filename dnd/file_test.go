@@ -3,7 +3,7 @@ package dnd
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestKindFileConstant(t *testing.T) {

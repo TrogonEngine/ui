@@ -1,9 +1,9 @@
 package fluent
 
 import (
-	"github.com/gogpu/ui/core/slider"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/slider"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // SliderPainter renders sliders using Fluent Design tokens.

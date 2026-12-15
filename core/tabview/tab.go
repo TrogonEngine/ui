@@ -1,6 +1,6 @@
 package tabview
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Tab represents a single tab with a label, content widget, and options.
 type Tab struct {

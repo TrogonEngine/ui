@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestStackAlignment_String(t *testing.T) {

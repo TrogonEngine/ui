@@ -4,10 +4,10 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/core/toolbar"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/icon"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/toolbar"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/icon"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestToolbarPainter_CompileTimeCheck(t *testing.T) {

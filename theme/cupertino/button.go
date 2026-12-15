@@ -1,9 +1,9 @@
 package cupertino
 
 import (
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ButtonPainter renders buttons using Apple HIG design tokens.

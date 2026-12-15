@@ -14,21 +14,21 @@ package main
 import (
 	"log"
 
-	_ "github.com/gogpu/gg/gpu"
+	_ "github.com/trogonengine/canvas/gpu"
 
-	"github.com/gogpu/gogpu"
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/core/splitview"
-	"github.com/gogpu/ui/core/stripe"
-	"github.com/gogpu/ui/core/tabview"
-	"github.com/gogpu/ui/core/titlebar"
-	"github.com/gogpu/ui/core/toolbar"
-	"github.com/gogpu/ui/core/treeview"
-	"github.com/gogpu/ui/desktop"
-	"github.com/gogpu/ui/icon"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/theme/devtools"
+	gogpu "github.com/trogonengine/platform"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/splitview"
+	"github.com/trogonengine/ui/core/stripe"
+	"github.com/trogonengine/ui/core/tabview"
+	"github.com/trogonengine/ui/core/titlebar"
+	"github.com/trogonengine/ui/core/toolbar"
+	"github.com/trogonengine/ui/core/treeview"
+	"github.com/trogonengine/ui/desktop"
+	"github.com/trogonengine/ui/icon"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/theme/devtools"
 )
 
 func main() {
@@ -324,8 +324,8 @@ func buildEditorTabs(cs devtools.ColorScheme, p devtools.Painters) *tabview.Widg
 		codeLine(cs, "go 1.25"),
 		codeLine(cs, ""),
 		codeLine(cs, "require ("),
-		codeLineSecondary(cs, "    github.com/gogpu/gg v0.37.4"),
-		codeLineSecondary(cs, "    github.com/gogpu/ui v0.1.3"),
+		codeLineSecondary(cs, "    github.com/trogonengine/canvas v0.37.4"),
+		codeLineSecondary(cs, "    github.com/trogonengine/ui v0.1.3"),
 		codeLine(cs, ")"),
 	).Padding(12).Gap(2).Background(cs.Background)
 

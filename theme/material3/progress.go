@@ -3,9 +3,9 @@ package material3
 import (
 	"math"
 
-	"github.com/gogpu/ui/core/progress"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/progress"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ProgressPainter renders circular progress indicators using Material 3 design tokens.

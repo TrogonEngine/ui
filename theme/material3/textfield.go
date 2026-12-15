@@ -1,9 +1,9 @@
 package material3
 
 import (
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TextFieldPainter renders text fields using Material 3 design tokens.

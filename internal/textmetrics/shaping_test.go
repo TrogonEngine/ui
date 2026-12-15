@@ -3,11 +3,11 @@ package textmetrics
 import (
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gg/text"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/internal/render/fonts"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/internal/render/fonts"
 )
 
 // caretTolerance is the agreement required between a caret position and the

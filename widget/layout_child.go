@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // layoutDebugEnabled turns on the layout-cache verifier (ADR-032 Phase 1c).

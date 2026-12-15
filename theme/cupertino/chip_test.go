@@ -3,10 +3,10 @@ package cupertino_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/chip"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/theme/cupertino"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/chip"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/theme/cupertino"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Chip painter tests ---

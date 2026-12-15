@@ -1,8 +1,8 @@
 package textfield
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/widget"
 )
 
 // maxUndo caps the edits a field remembers. The oldest are dropped first.

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 var debugStamp = os.Getenv("GOGPU_DEBUG_STAMP") == "1"

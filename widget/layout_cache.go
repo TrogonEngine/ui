@@ -1,6 +1,6 @@
 package widget
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // Layout caching (ADR-032 Phase 1).
 //

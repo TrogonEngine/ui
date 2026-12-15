@@ -1,6 +1,6 @@
 package docking
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // Zone identifies a docking zone within the host layout.
 type Zone uint8

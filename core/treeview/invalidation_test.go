@@ -3,8 +3,8 @@ package treeview
 import (
 	"testing"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // --- Granular Invalidation Tests (TASK-UI-INVAL-001h) ---
