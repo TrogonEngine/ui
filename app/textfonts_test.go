@@ -51,7 +51,9 @@ func newFontProbe(boundary bool) *fontProbe {
 }
 
 func (p *fontProbe) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
-	p.measured = widget.TextFontsOf(ctx)
+	if !widget.IsLayoutVerifying() {
+		p.measured = widget.TextFontsOf(ctx)
+	}
 	return c.Constrain(geometry.Sz(40, 20))
 }
 

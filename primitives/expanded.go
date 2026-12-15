@@ -79,7 +79,7 @@ func (e *ExpandedWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	bounds := e.Bounds()
 	canvas.PushTransform(bounds.Min)
 	widget.StampScreenOrigin(e.child, canvas)
-	e.child.Draw(ctx, canvas)
+	widget.DrawChild(e.child, ctx, canvas)
 	canvas.PopTransform()
 }
 

@@ -79,6 +79,12 @@ func LayoutChild(child Widget, ctx Context, constraints geometry.Constraints) ge
 	if r, ok := child.(interface{ SetNeedsRedraw(bool) }); ok {
 		r.SetNeedsRedraw(true)
 	}
+	// MarkNeedsLayout has already set the redraw flag of the widget it was
+	// called on, and SetNeedsRedraw does nothing for a flagged widget, so a
+	// boundary would keep the recording it made before the change.
+	if b, ok := child.(interface{ InvalidateScene() }); ok {
+		b.InvalidateScene()
+	}
 	return size
 }
 

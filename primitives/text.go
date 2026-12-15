@@ -143,7 +143,7 @@ func (t *TextWidget) ContentSignal(sig state.ReadonlySignal[string]) *TextWidget
 
 // FontSize sets the font size in logical pixels.
 func (t *TextWidget) FontSize(size float32) *TextWidget {
-	t.style.FontSize = size
+	relayout(t, &t.style.FontSize, size)
 	return t
 }
 
@@ -152,20 +152,20 @@ func (t *TextWidget) FontSize(size float32) *TextWidget {
 // An explicit color always takes precedence over the theme's default
 // OnSurface color.
 func (t *TextWidget) Color(c widget.Color) *TextWidget {
-	t.style.Color = c
-	t.colorExplicit = true
+	repaint(t, &t.style.Color, c)
+	repaint(t, &t.colorExplicit, true)
 	return t
 }
 
 // Bold enables bold font weight.
 func (t *TextWidget) Bold() *TextWidget {
-	t.style.Bold = true
+	relayout(t, &t.style.Bold, true)
 	return t
 }
 
 // Italic enables italic font style.
 func (t *TextWidget) Italic() *TextWidget {
-	t.style.Italic = true
+	relayout(t, &t.style.Italic, true)
 	return t
 }
 
@@ -181,27 +181,27 @@ func (t *TextWidget) Italic() *TextWidget {
 //
 //	label := primitives.Text("CJK").FontFamily("NotoSansCJK").FontSize(18)
 func (t *TextWidget) FontFamily(name string) *TextWidget {
-	t.style.FontFamily = name
+	relayout(t, &t.style.FontFamily, name)
 	return t
 }
 
 // Align sets horizontal text alignment.
 func (t *TextWidget) Align(a TextAlign) *TextWidget {
-	t.style.Align = a
+	relayout(t, &t.style.Align, a)
 	return t
 }
 
 // MaxLines limits the number of displayed lines. Zero means unlimited.
 // MaxLines(1) turns wrapping off.
 func (t *TextWidget) MaxLines(n int) *TextWidget {
-	t.style.MaxLines = n
+	relayout(t, &t.style.MaxLines, n)
 	return t
 }
 
 // Ellipsis enables truncation with "..." when text overflows: the last line
 // that fits ends in "..." if more text follows it.
 func (t *TextWidget) Ellipsis() *TextWidget {
-	t.style.Overflow = TextOverflowEllipsis
+	relayout(t, &t.style.Overflow, TextOverflowEllipsis)
 	return t
 }
 
@@ -211,8 +211,10 @@ func (t *TextWidget) Ellipsis() *TextWidget {
 // descent and line gap, which for the default font is about 1.2 times the
 // font size.
 func (t *TextWidget) LineHeight(v float32) *TextWidget {
-	t.style.LineHeight = v
-	t.lineHeightExplicit = true
+	// The first call counts even when it repeats the default, which until
+	// then only stands for the font's own line height.
+	relayout(t, &t.style.LineHeight, v)
+	relayout(t, &t.lineHeightExplicit, true)
 	return t
 }
 
@@ -432,7 +434,7 @@ func (t *TextWidget) Mount(ctx widget.Context) {
 		return
 	}
 	if t.contentSignal != nil {
-		b := state.BindToScheduler(t.contentSignal, t, sched)
+		b := state.BindToSchedulerLayout(t.contentSignal, t, sched)
 		t.AddBinding(b)
 	}
 }

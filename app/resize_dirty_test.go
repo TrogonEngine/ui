@@ -22,7 +22,9 @@ func newFixedSizeResizeChild() *fixedSizeResizeChild {
 }
 
 func (c *fixedSizeResizeChild) Layout(_ widget.Context, _ geometry.Constraints) geometry.Size {
-	c.layoutCalls++
+	if !widget.IsLayoutVerifying() {
+		c.layoutCalls++
+	}
 	return geometry.Sz(50, 50)
 }
 
@@ -44,7 +46,9 @@ func newWidthDependentResizeChild() *widthDependentResizeChild {
 }
 
 func (c *widthDependentResizeChild) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
-	c.layoutCalls++
+	if !widget.IsLayoutVerifying() {
+		c.layoutCalls++
+	}
 	return constraints.Constrain(geometry.Sz(50, 50))
 }
 

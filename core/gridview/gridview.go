@@ -1194,13 +1194,17 @@ func (w *Widget) drawVisibleCells(ctx widget.Context, canvas widget.Canvas) {
 
 		// Draw cell widget if available.
 		if cellW != nil {
+			// A change inside the cell reaches the window through its parents.
+			if setter, ok := cellW.(interface{ SetParent(widget.Widget) }); ok {
+				setter.SetParent(w.virtual)
+			}
 			cellConstraints := geometry.Constraints{
 				MinWidth:  w.cfg.itemWidth,
 				MaxWidth:  w.cfg.itemWidth,
 				MinHeight: w.cfg.itemHeight,
 				MaxHeight: w.cfg.itemHeight,
 			}
-			cellW.Layout(ctx, cellConstraints)
+			widget.LayoutChild(cellW, ctx, cellConstraints)
 
 			if setter, ok := cellW.(interface{ SetBounds(geometry.Rect) }); ok {
 				setter.SetBounds(cellBounds)

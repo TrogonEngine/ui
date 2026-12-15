@@ -118,55 +118,55 @@ func VBox(children ...widget.Widget) *BoxWidget {
 
 // Padding sets uniform padding on all edges.
 func (b *BoxWidget) Padding(v float32) *BoxWidget {
-	b.style.Padding = geometry.UniformInsets(v)
+	relayout(b, &b.style.Padding, geometry.UniformInsets(v))
 	return b
 }
 
 // PaddingXY sets separate horizontal and vertical padding.
 func (b *BoxWidget) PaddingXY(x, y float32) *BoxWidget {
-	b.style.Padding = geometry.SymmetricInsets(x, y)
+	relayout(b, &b.style.Padding, geometry.SymmetricInsets(x, y))
 	return b
 }
 
 // PaddingTop sets the top padding.
 func (b *BoxWidget) PaddingTop(v float32) *BoxWidget {
-	b.style.Padding.Top = v
+	relayout(b, &b.style.Padding.Top, v)
 	return b
 }
 
 // PaddingRight sets the right padding.
 func (b *BoxWidget) PaddingRight(v float32) *BoxWidget {
-	b.style.Padding.Right = v
+	relayout(b, &b.style.Padding.Right, v)
 	return b
 }
 
 // PaddingBottom sets the bottom padding.
 func (b *BoxWidget) PaddingBottom(v float32) *BoxWidget {
-	b.style.Padding.Bottom = v
+	relayout(b, &b.style.Padding.Bottom, v)
 	return b
 }
 
 // PaddingLeft sets the left padding.
 func (b *BoxWidget) PaddingLeft(v float32) *BoxWidget {
-	b.style.Padding.Left = v
+	relayout(b, &b.style.Padding.Left, v)
 	return b
 }
 
 // Background sets the background color.
 func (b *BoxWidget) Background(c widget.Color) *BoxWidget {
-	b.style.Background = c
+	repaint(b, &b.style.Background, c)
 	return b
 }
 
 // Rounded sets a uniform border radius.
 func (b *BoxWidget) Rounded(r float32) *BoxWidget {
-	b.style.Radius = r
+	repaint(b, &b.style.Radius, r)
 	return b
 }
 
 // BorderStyle sets the border width and color.
 func (b *BoxWidget) BorderStyle(width float32, color widget.Color) *BoxWidget {
-	b.style.Border = Border{Width: width, Color: color}
+	repaint(b, &b.style.Border, Border{Width: width, Color: color})
 	return b
 }
 
@@ -178,14 +178,14 @@ func (b *BoxWidget) ShadowLevel(level int) *BoxWidget {
 	if level > maxShadowLevel {
 		level = maxShadowLevel
 	}
-	b.style.Shadow = Shadow{Level: level}
+	repaint(b, &b.style.Shadow, Shadow{Level: level})
 	return b
 }
 
 // Gap sets the spacing between children. The gap is applied in the layout
 // direction: vertically for [DirectionVertical], horizontally for [DirectionHorizontal].
 func (b *BoxWidget) Gap(v float32) *BoxWidget {
-	b.style.Gap = v
+	relayout(b, &b.style.Gap, v)
 	return b
 }
 
@@ -198,7 +198,7 @@ func (b *BoxWidget) Gap(v float32) *BoxWidget {
 //
 //	primitives.VBox(spinner).CrossAlign(primitives.CrossAxisCenter)
 func (b *BoxWidget) CrossAlign(a CrossAxisAlignment) *BoxWidget {
-	b.crossAlign = a
+	relayout(b, &b.crossAlign, a)
 	return b
 }
 
@@ -206,10 +206,7 @@ func (b *BoxWidget) CrossAlign(a CrossAxisAlignment) *BoxWidget {
 //
 //	primitives.Box(a, b, c).SetDirection(primitives.DirectionHorizontal)
 func (b *BoxWidget) SetDirection(d Direction) *BoxWidget {
-	if b.direction != d {
-		b.direction = d
-		b.SetNeedsRedraw(true)
-	}
+	relayout(b, &b.direction, d)
 	return b
 }
 
@@ -238,37 +235,37 @@ func (b *BoxWidget) ResolvedDirection() Direction {
 
 // Width sets an explicit width.
 func (b *BoxWidget) Width(v float32) *BoxWidget {
-	b.style.ExplicitWidth = v
+	relayout(b, &b.style.ExplicitWidth, v)
 	return b
 }
 
 // Height sets an explicit height.
 func (b *BoxWidget) Height(v float32) *BoxWidget {
-	b.style.ExplicitHeight = v
+	relayout(b, &b.style.ExplicitHeight, v)
 	return b
 }
 
 // MinWidthValue sets the minimum width.
 func (b *BoxWidget) MinWidthValue(v float32) *BoxWidget {
-	b.style.MinWidth = v
+	relayout(b, &b.style.MinWidth, v)
 	return b
 }
 
 // MinHeightValue sets the minimum height.
 func (b *BoxWidget) MinHeightValue(v float32) *BoxWidget {
-	b.style.MinHeight = v
+	relayout(b, &b.style.MinHeight, v)
 	return b
 }
 
 // MaxWidthValue sets the maximum width.
 func (b *BoxWidget) MaxWidthValue(v float32) *BoxWidget {
-	b.style.MaxWidth = v
+	relayout(b, &b.style.MaxWidth, v)
 	return b
 }
 
 // MaxHeightValue sets the maximum height.
 func (b *BoxWidget) MaxHeightValue(v float32) *BoxWidget {
-	b.style.MaxHeight = v
+	relayout(b, &b.style.MaxHeight, v)
 	return b
 }
 
@@ -872,7 +869,7 @@ func (b *BoxWidget) Mount(ctx widget.Context) {
 		return
 	}
 	if b.directionSignal != nil {
-		binding := state.BindToScheduler(b.directionSignal, b, sched)
+		binding := state.BindToSchedulerLayout(b.directionSignal, b, sched)
 		b.AddBinding(binding)
 	}
 }

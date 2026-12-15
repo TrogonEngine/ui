@@ -96,7 +96,7 @@ func (vc *virtualContent) Draw(ctx widget.Context, canvas widget.Canvas) {
 			MinHeight: 0,
 			MaxHeight: geometry.Infinity,
 		}
-		actualSize := decorator.Layout(ctx, itemConstraints)
+		actualSize := widget.LayoutChild(decorator, ctx, itemConstraints)
 
 		// Update measured height in lazy mode.
 		lv.heights.setMeasured(i, actualSize.Height)

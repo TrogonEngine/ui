@@ -10,9 +10,8 @@ import "github.com/gogpu/ui/geometry"
 // with the same constraints, and [WidgetBase.MarkNeedsLayout] invalidates it
 // when a layout-affecting property changes.
 //
-// Nothing in this package calls [LayoutChild] or [MarkNeedsLayout] yet — the
-// mechanism is wired into containers and widgets in a follow-up. On its own it
-// is inert and cannot change behavior.
+// Containers measure children through [LayoutChild], and setters and signal
+// bindings of layout settings call [WidgetBase.MarkNeedsLayout].
 
 // MarkNeedsLayout marks this widget's cached layout result as stale and
 // propagates the invalidation up the parent chain, because an ancestor's size
