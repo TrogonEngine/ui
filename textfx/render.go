@@ -21,6 +21,8 @@ type Renderer struct {
 	layers  map[layerKey]*layer
 	spare   [][]float32
 	spareI  [][]int32
+	spareP  [][]pixel
+	spareS  [][]sprite
 	taken   bool // some of the spare memory was of use
 	rows    []*canvas
 	mixes   mixes
@@ -103,9 +105,9 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 		r.field, r.key, r.poses, r.rough = r.newField(l, poses, rough, rect, t.Antialias == Off), key, poses, rough
 	}
 	p := r.plan(&layout{
-		letters: l, poses: poses, field: r.field, now: seconds(now), color: cleanColor(t.Color), size: size, mixes: &r.mixes,
+		letters: l, poses: poses, field: r.field, now: seconds(now), color: cleanColor(t.Color), size: size, fine: fine, mixes: &r.mixes,
 	}, effects, scale)
-	p.picture, p.fine, p.at = picture.Sub(rect.Min), fine, picture.Min.Div(fine)
+	p.picture, p.at = picture.Sub(rect.Min), picture.Min.Div(fine)
 	img := p.paint(r)
 	r.mixes.sweep()
 	for k, l := range r.layers {
@@ -190,8 +192,20 @@ func (r *Renderer) ints(n int) []int32 {
 	return take(&r.spareI, n)
 }
 
-func (r *Renderer) free(b []float32)   { give(&r.spare, b) }
-func (r *Renderer) freeInts(b []int32) { give(&r.spareI, b) }
+func (r *Renderer) pixels(n int) []pixel {
+	r.taken = true
+	return take(&r.spareP, n)
+}
+
+func (r *Renderer) sprites(n int) []sprite {
+	r.taken = true
+	return take(&r.spareS, n)
+}
+
+func (r *Renderer) free(b []float32)       { give(&r.spare, b) }
+func (r *Renderer) freeInts(b []int32)     { give(&r.spareI, b) }
+func (r *Renderer) freePixels(b []pixel)   { give(&r.spareP, b) }
+func (r *Renderer) freeSprites(b []sprite) { give(&r.spareS, b) }
 
 func take[T any](spare *[][]T, n int) []T {
 	for i, b := range *spare {
@@ -211,11 +225,13 @@ func (r *Renderer) trim() {
 		if !f.steep {
 			f.slopeX, f.slopeY = nil, nil
 		}
-		r.spare, r.spareI = nil, nil
+		r.spare, r.spareI, r.spareP = nil, nil, nil
 	}
 	if !r.taken {
 		r.spare = slices.Delete(r.spare, 0, (len(r.spare)+1)/2)
 		r.spareI = slices.Delete(r.spareI, 0, (len(r.spareI)+1)/2)
+		r.spareP = slices.Delete(r.spareP, 0, (len(r.spareP)+1)/2)
+		r.spareS = slices.Delete(r.spareS, 0, (len(r.spareS)+1)/2)
 	}
 	r.taken = false
 }
@@ -257,6 +273,10 @@ const (
 	holesLayer
 	cloudLayer
 	depthLayer
+	snowLayer
+	veilLayer
+	traceLayer
+	flameLayer
 )
 
 // layer returns n numbers, which build fills when they are new.
@@ -288,8 +308,8 @@ type plan struct {
 	scale   float32
 	steps   []step
 	picture image.Rectangle // in pixels of the field
-	fine    int             // how many of them make one of the display, each way
 	at      image.Point     // where the picture is in the text, in pixels of the display
+	after   []func()        // give back memory when the picture is painted
 }
 
 // step paints on row y of the field.
@@ -321,28 +341,48 @@ func (p *plan) run(c *canvas, y, steps int) {
 	}
 }
 
+// release gives back the memory of the steps, when they are done.
+func (p *plan) release() {
+	for _, do := range p.after {
+		do()
+	}
+	p.after = p.after[:0]
+}
+
 // paint returns the picture, or nil if it is empty.
 func (p *plan) paint(r *Renderer) *image.RGBA {
 	w, h := p.picture.Dx()/p.fine, p.picture.Dy()/p.fine
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	grain := rowGrain(w * p.fine * p.fine)
+	filled := make([]bool, h)
+	r.eachRow(p.field.w, h, rowGrain(w*p.fine*p.fine), func(c *canvas, y int) {
+		filled[y] = quantize(img.Pix[y*img.Stride:(y+1)*img.Stride], p.row(c, y), p.at.X, p.at.Y+y)
+	})
+	p.release()
+	if !slices.Contains(filled, true) {
+		return nil
+	}
+	return img
+}
+
+// eachRow calls do for h rows, from several goroutines, with a canvas that is w
+// pixels wide.
+func (r *Renderer) eachRow(w, h, grain int, do func(c *canvas, y int)) {
 	canvases := make(chan *canvas, len(r.rows))
 	for _, c := range r.rows {
-		if len(c.row) == p.field.w {
+		if len(c.row) == w {
 			canvases <- c
 		}
 	}
 	used := make([]*canvas, (h+grain-1)/grain)
-	filled := make([]bool, h)
 	parallel(h, grain, func(from, to int) {
 		var c *canvas
 		select {
 		case c = <-canvases:
 		default:
-			c = newCanvas(p.field.w)
+			c = newCanvas(w)
 		}
 		for y := from; y < to; y++ {
-			filled[y] = quantize(img.Pix[y*img.Stride:(y+1)*img.Stride], p.row(c, y), p.at.X, p.at.Y+y)
+			do(c, y)
 		}
 		select {
 		case canvases <- c:
@@ -359,10 +399,6 @@ func (p *plan) paint(r *Renderer) *image.RGBA {
 			r.rows = append(r.rows, c)
 		}
 	}
-	if !slices.Contains(filled, true) {
-		return nil
-	}
-	return img
 }
 
 // row returns row y of the picture.

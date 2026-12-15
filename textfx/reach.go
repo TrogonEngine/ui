@@ -62,6 +62,25 @@ func reachOf(effects []Effect, size geometry.Size) geometry.Insets {
 			grow(0, 0, e.Reach)
 		case Rough:
 			rough += e.Size
+		case Trace:
+			grow(0, 0, e.Width/2+1)
+		case Particles:
+			if !e.Inner {
+				grow(0, 0, e.Reach+2*e.Size+1)
+			}
+		case Veil:
+			grow(0, 0, (veilReach+2)*e.Size+1)
+		case Flame:
+			grow(0, -0.35*e.Height, 0.75*e.Height+1)
+		case Lightning:
+			grow(0, 0, e.Reach*1.4+min(e.Width*haloWidth, e.Width/2+mostHalo)+1)
+		case Echo:
+			e.reach(&all, size)
+		case Pixelate:
+			all.Left += e.Size + 1
+			all.Right += e.Size + 1
+			all.Top += e.Size + 1
+			all.Bottom += e.Size + 1
 		case Glitch:
 			all.Left += e.Size
 			all.Right += e.Size
@@ -75,6 +94,20 @@ func reachOf(effects []Effect, size geometry.Size) geometry.Insets {
 	all.Top += move.Top + rough
 	all.Bottom += move.Bottom + rough
 	return all
+}
+
+// reach adds how far the last copy is away.
+func (e Echo) reach(all *geometry.Insets, size geometry.Size) {
+	n := float32(e.Count)
+	if e.Speed != 0 {
+		n++
+	}
+	grow := float32(math.Min(math.Pow(1+float64(max(e.Grow, 0))/100, float64(n))-1, 1e3))
+	x, y := grow*size.Width/2+1, grow*size.Height/2+1
+	all.Left += max(all.Left*grow+x-n*e.X, 0)
+	all.Right += max(all.Right*grow+x+n*e.X, 0)
+	all.Top += max(all.Top*grow+y-n*e.Y, 0)
+	all.Bottom += max(all.Bottom*grow+y+n*e.Y, 0)
 }
 
 // sourceReach returns how far around the letters, in points, the effects must

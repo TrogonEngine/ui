@@ -28,6 +28,8 @@ type letters struct {
 	// stroke is the usual thickness of a stroke, in pixels.
 	stroke float32
 	lines  int
+	// mass is the ink of each letter together with those before it.
+	mass []float32
 }
 
 // maskOf returns the part of a mask that has pixels.
@@ -98,6 +100,7 @@ func newLetters(t *Text, hash uint64) *letters {
 		l.lines = max(l.lines, g.line+1)
 		all.area += sums[i].area
 		all.edge += sums[i].edge
+		l.mass = append(l.mass, float32(all.area))
 	}
 	if all.edge > 0 {
 		l.stroke = float32(2 * all.area / all.edge)

@@ -50,3 +50,19 @@ func BenchmarkFrame(b *testing.B) { benchmarkAll(b, benchEffects(), false) }
 func BenchmarkMove(b *testing.B) {
 	benchmarkAll(b, benchEffects(Move{Motion: Wave, Size: 8}), false)
 }
+
+// BenchmarkLive paints the effects that change with every frame.
+func BenchmarkLive(b *testing.B) {
+	for _, one := range []struct {
+		name string
+		e    Effect
+	}{
+		{"Sparkles", Particles{Grain: Sparkles}}, {"Sparks", Particles{Grain: Sparks}}, {"Snow", Particles{Grain: Snow}},
+		{"Confetti", Particles{Grain: Confetti, Size: 6}}, {"Bubbles", Particles{Grain: Bubbles, Size: 6}},
+		{"Dust", Particles{Grain: Dust}}, {"Petals", Particles{Grain: Petals, Size: 6}}, {"Full", Particles{Grain: Snow, Amount: 1}},
+		{"Flame", Flame{}}, {"Lightning", Lightning{}}, {"Veil", Veil{Amount: 1}}, {"Liquid", Liquid{Level: 0.6, Foam: 2}},
+		{"Echo", Echo{X: 4, Y: 2, Speed: 1}}, {"Pixelate", Pixelate{}}, {"Trace", Trace{Amount: 0.5}}, {"Wipe", Wipe{Amount: 0.5}},
+	} {
+		b.Run(one.name, func(b *testing.B) { benchmarkAll(b, []Effect{Fill{}, one.e}, false) })
+	}
+}
