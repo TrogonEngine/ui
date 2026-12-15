@@ -12,6 +12,7 @@ import (
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -48,6 +49,7 @@ type View struct {
 	ids     map[string]widget.Widget
 	names   map[widget.Widget]string
 	files   []string // forms and pictures it uses
+	looks   map[*Node]func() []textfx.Effect
 }
 
 // Widget returns the widget with an id, or nil. One inside a form has the id
@@ -103,7 +105,7 @@ func Build(name string, f *File, o Options) (*View, error) {
 	}
 	b := &builder{Options: o, name: name, forms: map[string]*form{}, view: &View{
 		File: f, widgets: map[*Node]widget.Widget{}, nodes: map[widget.Widget]*Node{},
-		ids: map[string]widget.Widget{}, names: map[widget.Widget]string{},
+		ids: map[string]widget.Widget{}, names: map[widget.Widget]string{}, looks: map[*Node]func() []textfx.Effect{},
 	}}
 	top := &scope{file: name}
 	// A form on its own shows the defaults of its properties.
@@ -252,7 +254,7 @@ func (b *builder) declare(s *scope, root, use *Node, outer *scope) {
 // fills the space unless it has a size or a place, as the outermost one of
 // a screen does.
 func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
-	t := b.Library.types[n.Type]
+	t := b.typeOf(n, s)
 	if t == nil {
 		return b.use(n, s, top)
 	}
@@ -443,6 +445,24 @@ func (b *builder) form(n *Node, s *scope) *form {
 	}
 	f.root = parsed.Root
 	return f
+}
+
+// typeOf returns the type of a node, or nil if it uses a form. A form wins over
+// a look with its name, but for the file of the form itself, which can so add
+// to the look.
+func (b *builder) typeOf(n *Node, s *scope) *Type {
+	t := b.Library.types[n.Type]
+	if t == nil || t.look == nil || b.Files == nil {
+		return t
+	}
+	file := path.Join(path.Dir(b.name), n.Type+Ext)
+	if file == path.Clean(s.file) {
+		return t
+	}
+	if _, err := fs.Stat(b.Files, file); err != nil {
+		return t
+	}
+	return nil
 }
 
 // typeNames returns the widgets and forms a file can use.

@@ -22,6 +22,7 @@ import (
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/textfx"
+	"github.com/gogpu/ui/textfx/looks"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -199,6 +200,9 @@ func NewLibrary() *Library {
 	for _, t := range effectTypes() {
 		l.Register(t)
 	}
+	for _, k := range looks.All() {
+		l.RegisterLook(k)
+	}
 	return l
 }
 
@@ -277,7 +281,7 @@ func newText(a *Args) widget.Widget {
 	if a.Bool("ellipsis", false) {
 		t.Ellipsis()
 	}
-	if fx := a.Effects(); fx != nil {
+	if fx := a.Effects(func() float32 { return t.Style().FontSize }); fx != nil {
 		t.EffectsSignal(fx)
 	}
 	if a.Has("antialias") {
@@ -297,14 +301,16 @@ func disabled(a *Args) func() bool {
 }
 
 func newButton(a *Args) widget.Widget {
-	o := []button.Option{
-		button.TextReadonlySignal(label(a)), button.VariantOpt(button.Variant(a.Choice("variant", 0))),
-		button.SizeOpt([]button.Size{button.Small, button.Medium, button.Large}[a.Choice("size", 1)]),
-	}
+	size := []button.Size{button.Small, button.Medium, button.Large}[a.Choice("size", 1)]
+	o := []button.Option{button.TextReadonlySignal(label(a)), button.VariantOpt(button.Variant(a.Choice("variant", 0))), button.SizeOpt(size)}
 	if do := a.Action("action"); do != nil {
 		o = append(o, button.OnClick(do))
 	}
-	if fx := a.Effects(); fx != nil {
+	metrics, ok := a.Look().Button.(button.LayoutMetrics)
+	if !ok {
+		metrics = button.DefaultPainter{}
+	}
+	if fx := a.Effects(func() float32 { return metrics.ButtonFontSize(size) }); fx != nil {
 		o = append(o, button.EffectsReadonlySignal(fx))
 	}
 	if a.Has("antialias") {

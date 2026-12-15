@@ -27,7 +27,7 @@ const (
 // role looks through forms for what a node makes.
 func (b *builder) role(n *Node, s *scope) role {
 	for range maxDepth {
-		if t := b.Library.types[n.Type]; t != nil {
+		if t := b.typeOf(n, s); t != nil {
 			if t.IsEffect() {
 				return effectRole
 			}
@@ -42,10 +42,29 @@ func (b *builder) role(n *Node, s *scope) role {
 	return noRole
 }
 
-// effect is an effect of a text, with the values it is made from.
+// effect is an effect or a look of a text, with the values it is made from.
 type effect struct {
 	t *Type
 	a *Args
+}
+
+// make returns what it stands for on a text of a font size. It reports
+// mistakes.
+func (e effect) make(size float32) []textfx.Effect {
+	if e.t.look != nil {
+		scale := e.a.Number("scale", 1)
+		if scale < 0 {
+			e.a.Fail("scale", "scale cannot be less than 0")
+		}
+		if scale <= 0 {
+			return nil
+		}
+		return e.t.look(size * scale)
+	}
+	if fx := e.t.Effect(e.a); fx != nil {
+		return []textfx.Effect{fx}
+	}
+	return nil
 }
 
 // effects returns the effects that nodes stand for, in painting order.
@@ -65,7 +84,7 @@ func (b *builder) effects(of *Node, kids []*Node, s *scope) []effect {
 }
 
 func (b *builder) effect(n *Node, s *scope) []effect {
-	t := b.Library.types[n.Type]
+	t := b.typeOf(n, s)
 	if t == nil {
 		inner, a := b.enter(n, s, b.form(n, s), &Type{Name: n.Type, group: true})
 		if inner == nil {
@@ -88,10 +107,14 @@ func (b *builder) effect(n *Node, s *scope) []effect {
 	if b.fails > before {
 		return nil
 	}
-	t.Effect(a) // reports mistakes
+	e := effect{t, a}
+	e.make(sampleSize) // reports mistakes
 	a.quiet = true
-	return []effect{{t, a}}
+	return []effect{e}
 }
+
+// sampleSize is the font size of a text that shows effects.
+const sampleSize = 96
 
 // sample shows effects that are the outermost of a file on a text.
 func (b *builder) sample(n *Node, s *scope) widget.Widget {
@@ -101,19 +124,21 @@ func (b *builder) sample(n *Node, s *scope) widget.Widget {
 		return nil
 	}
 	name := strings.TrimSuffix(path.Base(b.name), Ext)
-	text := primitives.Text(name).FontSize(96).Bold().Color(b.Look.Colors["onSurface"]).EffectsSignal(follows(fx))
+	text := primitives.Text(name).FontSize(sampleSize).Bold().Color(b.Look.Colors["onSurface"])
+	text.EffectsSignal(b.follows(fx, func() float32 { return sampleSize }))
 	w := primitives.Sized(text, primitives.Extent{}, primitives.Extent{}).Anchor(primitives.AnchorCenter)
 	b.view.nodes[text], b.view.nodes[w], b.view.widgets[n] = n, n, w
 	return w
 }
 
 // Effects returns the effects inside a widget with [EffectChildren], which
-// follow the values of the program, or nil if there are none.
-func (a *Args) Effects() state.ReadonlySignal[[]textfx.Effect] {
+// follow the values of the program, or nil if there are none. fontSize returns
+// the font size of their text, which looks grow with.
+func (a *Args) Effects(fontSize func() float32) state.ReadonlySignal[[]textfx.Effect] {
 	if len(a.effects) == 0 {
 		return nil
 	}
-	return follows(a.effects)
+	return a.b.follows(a.effects, fontSize)
 }
 
 // live is a value of the program of any type.
@@ -153,6 +178,7 @@ func (a *Args) lives(t *Type) []live {
 // has changed, so that a text can tell that nothing has.
 type liveEffects struct {
 	from   []effect
+	size   func() float32 // of the font
 	values []live
 
 	mu   sync.Mutex
@@ -160,10 +186,13 @@ type liveEffects struct {
 	of   []any
 }
 
-func follows(from []effect) *liveEffects {
-	l := &liveEffects{from: from}
+func (b *builder) follows(from []effect, size func() float32) *liveEffects {
+	l := &liveEffects{from: from, size: size}
 	for _, e := range from {
 		l.values = append(l.values, e.a.lives(e.t)...)
+		if e.t.look != nil {
+			b.view.looks[e.a.node] = func() []textfx.Effect { return e.make(size()) }
+		}
 	}
 	return l
 }
@@ -171,18 +200,18 @@ func follows(from []effect) *liveEffects {
 func (l *liveEffects) Get() []textfx.Effect {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := make([]any, len(l.values))
+	size := l.size()
+	now := make([]any, len(l.values), len(l.values)+1)
 	for i, v := range l.values {
 		now[i] = v.get()
 	}
+	now = append(now, size)
 	if l.made != nil && slices.Equal(now, l.of) {
 		return l.made
 	}
 	l.of, l.made = now, make([]textfx.Effect, 0, len(l.from))
 	for _, e := range l.from {
-		if fx := e.t.Effect(e.a); fx != nil {
-			l.made = append(l.made, fx)
-		}
+		l.made = append(l.made, e.make(size)...)
 	}
 	return l.made
 }

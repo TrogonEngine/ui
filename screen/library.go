@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gogpu/ui/textfx"
+	"github.com/gogpu/ui/textfx/looks"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -79,14 +80,19 @@ type Type struct {
 	// Effects have only their own properties, and no children.
 	Effect func(a *Args) textfx.Effect
 
-	rows  bool // whether New makes the widgets inside, for each row
-	fills bool // whether the widget inside fills it
-	group bool // whether it stands for the effects inside
+	look  func(size float32) []textfx.Effect // makes several effects for a font size
+	rows  bool                               // whether New makes the widgets inside, for each row
+	fills bool                               // whether the widget inside fills it
+	group bool                               // whether it stands for the effects inside
 }
 
 // IsEffect reports whether the type stands inside a Text or a Button, and not
 // among widgets.
-func (t *Type) IsEffect() bool { return t.Effect != nil || t.group }
+func (t *Type) IsEffect() bool { return t.Effect != nil || t.group || t.look != nil }
+
+// IsLook reports whether the type is a ready-made list of effects. A form of
+// the same name takes its place.
+func (t *Type) IsLook() bool { return t.look != nil }
 
 // common returns the properties besides its own.
 func (t *Type) common() []Prop {
@@ -152,6 +158,18 @@ func (l *Library) Register(t Type) {
 	l.types[t.Name] = &t
 }
 
+// RegisterLook adds a look of the program, which stands inside a Text or a
+// Button as those of package looks do. It replaces another look, but not a
+// type of the same name.
+func (l *Library) RegisterLook(k looks.Look) {
+	if t := l.types[k.Name]; t != nil && t.look == nil {
+		return
+	}
+	l.Register(Type{Name: k.Name, Doc: k.Doc, look: k.Effects, Props: []Prop{
+		{Name: "scale", Kind: KindNumber, Live: true, Doc: "How strong it is for the size of the text. The default is 1. Less makes it finer."},
+	}})
+}
+
 // Types returns all widget types by name.
 func (l *Library) Types() []*Type {
 	return slices.SortedFunc(maps.Values(l.types), func(a, b *Type) int { return strings.Compare(a.Name, b.Name) })
@@ -184,9 +202,14 @@ func (l *Library) Reference() string {
 	}
 	b.WriteString("\n## Properties of every widget\n\n")
 	table(commonProps)
+	var ready []*Type
 	types := func(effects bool, level string) {
 		for _, t := range l.Types() {
 			if t.IsEffect() != effects {
+				continue
+			}
+			if t.IsLook() {
+				ready = append(ready, t)
 				continue
 			}
 			fmt.Fprintf(&b, "\n%s %s\n\n%s\n", level, t.Name, t.Doc)
@@ -199,6 +222,14 @@ func (l *Library) Reference() string {
 	types(false, "##")
 	b.WriteString(effectsDoc)
 	types(true, "###")
+	if len(ready) > 0 {
+		b.WriteString(looksDoc)
+		table(ready[0].Props)
+		b.WriteString("\n| Look | |\n|---|---|\n")
+		for _, t := range ready {
+			fmt.Fprintf(&b, "| `%s` | %s |\n", t.Name, t.Doc)
+		}
+	}
 	return b.String()
 }
 
@@ -259,4 +290,13 @@ Text {
 Text without a Fill has its own color, above the effects that go behind it. A file with
 ` + "`Effects { ... }`" + ` as its outermost element makes a list of effects that others use by name.
 Lengths are in pixels and angles in degrees, clockwise from the right.
+`
+
+const looksDoc = `
+## Looks
+
+A look is a ready-made list of effects, such as ` + "`Text { text: \"Level 3\"; Gold { } }`" + `. It grows with
+the font size, and stands among other effects, before and after it. A form with its name takes
+its place, and can use the look itself to add to it.
+
 `

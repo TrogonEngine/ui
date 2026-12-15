@@ -70,7 +70,7 @@ func TestEffectProperties(t *testing.T) {
 		}
 	}
 	for _, typ := range lib.Types() {
-		if typ.IsEffect() && !seen[typ.Name] {
+		if typ.IsEffect() && !typ.IsLook() && !seen[typ.Name] {
 			t.Errorf("%s is not tested", typ.Name)
 		}
 	}
