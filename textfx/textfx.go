@@ -58,7 +58,8 @@ type Letter struct {
 // around the letters, and never covers them.
 //
 // Numbers that make no sense, such as a width that is not a number, count as
-// zero, and no length is more than 400 points.
+// zero, and no length is more than 400 points. Where 0 stands for a default, a
+// number below it stands for none.
 type Effect interface{ effect() }
 
 // Kind is how a [Paint] lays out its colors.
@@ -76,7 +77,8 @@ const (
 // Paint is a color, or colors that run into each other.
 type Paint struct {
 	// Colors are spaced evenly unless Stops, from 0 to 1, says where each one
-	// is. One color is a solid paint, and none is the color of the text.
+	// is. One color is a solid paint. None is the color of the text, but black
+	// for a [Shadow] and white for a [Shine].
 	Colors []widget.Color
 	Stops  []float32
 	Kind   Kind
@@ -148,6 +150,9 @@ type Bevel struct {
 type Extrude struct {
 	Depth float32
 	Angle float32 // the direction in which the sides go back
+	// Spread makes the board larger than the letters, for an [Outline] as wide
+	// to stand on it.
+	Spread float32
 	// Paint is the color of the sides. Several colors run from front to back,
 	// whatever their Kind.
 	Paint Paint

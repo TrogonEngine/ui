@@ -214,7 +214,7 @@ const (
 // angle or a speed of its own calls those of the colors differently.
 func paintProps(angle, speed string) []Prop {
 	return []Prop{
-		{Name: "color", Kind: KindColor, Live: true, Doc: "One color. The default is the color of the text."},
+		{Name: "color", Kind: KindColor, Live: true, Doc: "One color. The default is the color of the text, black for a Shadow and white for a Shine."},
 		{Name: "colors", Kind: KindColors, Doc: "Colors that run into each other, instead of color."},
 		{Name: "stops", Kind: KindNumbers, Doc: "Where each of the colors is, from 0 to 1. Without it they are spaced evenly."},
 		{Name: speed, Kind: KindNumber, Doc: "Moves the colors, in runs per second."},
@@ -331,9 +331,10 @@ func effectTypes() []Type {
 				live("depth", "How thick the letters are. The default is 6."),
 				live("angle", "The direction in which the sides go back. 0 is to the right and 90 down."),
 				live("shade", "How dark the sides away from the light are, from 0 to 1."),
+				live("spread", "How much larger than the letters the board is, so that an outline can stand on it."),
 			}, paintProps("", "speed")[:paintSolid+1]),
 			Effect: func(a *Args) textfx.Effect {
-				return textfx.Extrude{Depth: a.Number("depth", 6), Angle: a.Number("angle", 0), Shade: a.Number("shade", 0), Paint: paint(a, "", "speed")}
+				return textfx.Extrude{Depth: a.Number("depth", 6), Angle: a.Number("angle", 0), Shade: a.Number("shade", 0), Spread: a.Number("spread", 0), Paint: paint(a, "", "speed")}
 			}},
 		{Name: "Pattern", Example: `Pattern { figure: stripes; size: 8; angle: 45; color: "#0004" }`, Doc: "A figure in the letters.",
 			Props: props([]Prop{

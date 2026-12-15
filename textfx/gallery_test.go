@@ -92,14 +92,14 @@ func looks() []look {
 			Bevel{Depth: 4, Round: 0.3, Light: -90, Elevation: 45, Shine: 0.9},
 		}, 0},
 		{"comic", "KAPOW!", 110, [2]uint32{0x35c4f0, 0x1583d8}, []Effect{
-			Extrude{Depth: 20, Angle: 50, Shade: 0.5, Paint: solid(0xc2121f)},
+			Extrude{Depth: 16, Angle: 50, Spread: 5, Shade: 0.5, Paint: solid(0xc2121f)},
 			Outline{Width: 5, Paint: solid(0x16121f)},
 			Fill{Paint: colors(Linear, 90, 0xfff04a, 0xffa014)},
 			Pattern{Figure: Dots, Size: 7, Amount: 0.35, Angle: 30, Paint: Solid(widget.RGBA(1, 0.35, 0.05, 0.55))},
 			Outline{Width: 2, Offset: -2, Paint: Solid(widget.RGBA(1, 1, 1, 0.9))},
 		}, 0},
 		{"arcade", "PLAYER 1", 84, [2]uint32{0x10002b, 0x3c096c}, []Effect{
-			Extrude{Depth: 9, Angle: 90, Shade: 0.2, Paint: colors(Linear, 0, 0x2d7dff, 0x0b1f7a)},
+			Extrude{Depth: 8, Angle: 90, Spread: 3, Shade: 0.2, Paint: colors(Linear, 0, 0x2d7dff, 0x0b1f7a)},
 			Outline{Width: 3, Paint: solid(0x0a0430)},
 			Fill{Paint: colors(Linear, 90, 0xfff36b, 0xff8a1e, 0xff2e88)},
 			Bevel{Depth: 4, Light: -90, Shine: 0.5},

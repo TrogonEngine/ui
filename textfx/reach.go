@@ -55,8 +55,8 @@ func reachOf(effects []Effect, size geometry.Size) geometry.Insets {
 			}
 		case Extrude:
 			x, y := direction(e.Angle)
-			grow(x*e.Depth, y*e.Depth, 1)
-			grow(0, 0, 1)
+			grow(x*e.Depth, y*e.Depth, e.Spread+1)
+			grow(0, 0, e.Spread+1)
 		case Func:
 			grow(0, 0, e.Reach)
 		case Glitch:
@@ -86,6 +86,8 @@ func sourceReach(effects []Effect) float32 {
 			far = max(far, max(e.Spread, 0)+e.Blur/2*blurReach)
 		case Glow:
 			far = max(far, e.Size)
+		case Extrude:
+			far = max(far, e.Spread)
 		}
 	}
 	return far

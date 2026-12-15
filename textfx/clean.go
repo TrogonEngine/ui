@@ -42,8 +42,10 @@ func angle(v float32) float32 {
 	return float32(a)
 }
 
+// or returns the default for a number that is not set. A number below zero
+// stays, and then counts as zero.
 func or(v, def float32) float32 {
-	if v <= 0 {
+	if v == 0 || v != v {
 		return def
 	}
 	return v
@@ -51,6 +53,14 @@ func or(v, def float32) float32 {
 
 func cleanColor(c widget.Color) widget.Color {
 	return widget.Color{R: part(c.R), G: part(c.G), B: part(c.B), A: part(c.A)}
+}
+
+// paintOr returns a paint, or one color if it has none.
+func paintOr(p Paint, c widget.Color) Paint {
+	if len(p.Colors) == 0 {
+		return Solid(c)
+	}
+	return cleanPaint(p)
 }
 
 func cleanPaint(p Paint) Paint {
@@ -95,28 +105,30 @@ func cleanEffect(e Effect) Effect {
 	case Shadow:
 		e.X, e.Y, e.Spread = offset(e.X), offset(e.Y), offset(e.Spread)
 		e.Blur = length(e.Blur)
-		e.Paint = cleanPaint(e.Paint)
+		e.Paint = paintOr(e.Paint, widget.ColorBlack)
 		return e
 	case Glow:
 		return cleanGlow(e)
 	case Bevel:
 		return cleanBevel(e)
 	case Extrude:
-		e.Depth, e.Angle, e.Shade = length(e.Depth), angle(e.Angle), part(e.Shade)
+		e.Depth, e.Angle, e.Shade, e.Spread = length(e.Depth), angle(e.Angle), part(e.Shade), length(e.Spread)
 		e.Paint = cleanPaint(e.Paint)
 		if e.Depth > 0 {
 			return e
 		}
 	case Pattern:
-		e.Size = max(or(length(e.Size), 8), 0.5)
-		e.Amount = or(part(e.Amount), 0.5)
+		e.Size = max(length(or(e.Size, 8)), 0.5)
+		e.Amount = part(or(e.Amount, 0.5))
 		e.Angle, e.Soft, e.Speed = angle(e.Angle), length(e.Soft), speed(e.Speed)
 		e.Paint = cleanPaint(e.Paint)
-		return e
+		if e.Amount > 0 {
+			return e
+		}
 	case Shine:
 		e.Width, e.Angle, e.At = length(e.Width), angle(e.Angle), num(e.At, -8, 8, 0)
 		e.Every = max(e.Every, 0)
-		e.Paint = cleanPaint(e.Paint)
+		e.Paint = paintOr(e.Paint, widget.ColorWhite)
 		return e
 	default:
 		return cleanWhole(e)
@@ -126,11 +138,11 @@ func cleanEffect(e Effect) Effect {
 
 func cleanGlow(e Glow) Effect {
 	e.Size = length(e.Size)
-	e.Strength = or(num(e.Strength, 0, 100, 1), 1)
+	e.Strength = num(or(e.Strength, 1), 0, 100, 1)
 	e.Heat, e.Flicker, e.Pulse = part(e.Heat), part(e.Flicker), part(e.Pulse)
-	e.Speed = or(speed(e.Speed), 1)
+	e.Speed = max(speed(or(e.Speed, 1)), 0)
 	e.Paint = cleanPaint(e.Paint)
-	if e.Size == 0 {
+	if e.Size == 0 || e.Strength == 0 {
 		return nil
 	}
 	return e
@@ -138,7 +150,7 @@ func cleanGlow(e Glow) Effect {
 
 func cleanBevel(e Bevel) Effect {
 	e.Depth, e.Round, e.Light = length(e.Depth), part(e.Round), angle(e.Light)
-	e.Elevation = or(num(e.Elevation, 0, 90, 45), 45)
+	e.Elevation = num(or(e.Elevation, 45), 0, 90, 45)
 	e.Shine = part(e.Shine)
 	e.Highlight, e.Shade = cleanColor(e.Highlight), cleanColor(e.Shade)
 	if e.Highlight == (widget.Color{}) {
@@ -172,7 +184,7 @@ func cleanWhole(e Effect) Effect {
 		e.Amount, e.Overlap = part(e.Amount), num(e.Overlap, 0, 1e6, 0)
 		return e
 	case Dissolve:
-		e.Amount, e.Size, e.Edge = part(e.Amount), max(or(length(e.Size), 12), 0.5), length(e.Edge)
+		e.Amount, e.Size, e.Edge = part(e.Amount), max(length(or(e.Size, 12)), 0.5), length(e.Edge)
 		e.Paint = cleanPaint(e.Paint)
 		if e.Amount > 0 {
 			return e
@@ -183,9 +195,11 @@ func cleanWhole(e Effect) Effect {
 			return e
 		}
 	case Reflection:
-		e.Height, e.Opacity = or(part(e.Height), 0.5), or(part(e.Opacity), 0.5)
+		e.Height, e.Opacity = part(or(e.Height, 0.5)), part(or(e.Opacity, 0.5))
 		e.Gap = length(e.Gap)
-		return e
+		if e.Height > 0 && e.Opacity > 0 {
+			return e
+		}
 	case Func:
 		e.Reach = length(e.Reach)
 		if e.Color != nil {

@@ -401,7 +401,7 @@ func TestReflection(t *testing.T) {
 
 func TestShine(t *testing.T) {
 	text := boxText(30, 20, 60, 60)
-	s := Shine{Width: 10, At: 0.5, Paint: solid(0xffffff)}
+	s := Shine{Width: 10, At: 0.5} // white by default
 	bright := func(s Shine, now time.Duration) int {
 		img, at := paint(t, text, now, Fill{Paint: solid(0x404040)}, s)
 		best, where := uint8(0x41), -1
@@ -770,7 +770,7 @@ func oddEffects(r *rand.Rand) []Effect {
 		func() Effect {
 			return Bevel{f(8), f(1), f(360), f(90), f(1), yes(), widget.RGBA(f(1), 1, 0, 1), widget.RGBA(0, 0, f(1), f(1))}
 		},
-		func() Effect { return Extrude{f(12), f(360), paint(), f(1)} },
+		func() Effect { return Extrude{f(12), f(360), f(4), paint(), f(1)} },
 		func() Effect { return Pattern{Figure(r.IntN(5)), f(12), f(1), f(360), f(3), f(2), paint()} },
 		func() Effect {
 			return Shine{Width: f(30), Angle: f(90), Every: time.Duration(r.Int64N(4)-1) * time.Second, At: f(1), Paint: paint()}
@@ -859,4 +859,48 @@ func TestParallel(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// Where 0 is a default, less than 0 is none, so a value can go down to it.
+func TestLessThanZeroIsNone(t *testing.T) {
+	text := boxText(30, 20, 60, 60)
+	fill := Fill{Paint: solid(0x808080)}
+	want, _ := paint(t, text, 0, fill)
+	for _, e := range []Effect{
+		Glow{Size: 9, Strength: -1}, Pattern{Amount: -1, Paint: solid(0xff0000)}, Reflection{Height: -1}, Reflection{Opacity: -1},
+	} {
+		if got, _ := paint(t, text, 0, fill, e); !bytes.Equal(got.Pix, want.Pix) {
+			t.Errorf("%+v paints something", e)
+		}
+	}
+	if e := cleanEffect(Bevel{Depth: 1, Elevation: -1}).(Bevel); e.Elevation != 0 {
+		t.Errorf("elevation %g", e.Elevation)
+	}
+}
+
+func TestShadowIsBlack(t *testing.T) {
+	text := boxText(30, 20, 60, 60)
+	text.Color = widget.ColorWhite
+	img, at := paint(t, text, 0, Shadow{X: 10})
+	if c := pixelAt(img, at, 65, 40); c != [4]uint8{0, 0, 0, 255} {
+		t.Errorf("shadow is %v", c)
+	}
+}
+
+// The sides start at an outline that is as wide as the spread.
+func TestExtrudeSpread(t *testing.T) {
+	text := boxText(30, 20, 60, 60)
+	red := [4]uint8{255, 0, 0, 255}
+	img, at := paint(t, text, 0, Extrude{Depth: 8, Angle: 90, Spread: 5, Paint: solid(0xff0000)}, Outline{Width: 5, Paint: solid(0x0000ff)}, Fill{Paint: solid(0xffffff)})
+	for _, c := range []struct {
+		y    int
+		want [4]uint8
+	}{{55, [4]uint8{255, 255, 255, 255}}, {62, [4]uint8{0, 0, 255, 255}}, {67, red}, {71, red}, {75, [4]uint8{}}} {
+		if got := pixelAt(img, at, 45, c.y); got != c.want {
+			t.Errorf("at %d: %v, want %v", c.y, got, c.want)
+		}
+	}
+	if got := pixelAt(img, at, 27, 69); got != red {
+		t.Errorf("side of the board: %v", got)
+	}
 }

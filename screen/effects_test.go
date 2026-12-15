@@ -34,7 +34,7 @@ func TestEffectProperties(t *testing.T) {
 			textfx.Glow{Size: 1, Strength: 2, Heat: .3, Inner: true, Flicker: .4, Pulse: .5, Speed: 6, Paint: all}},
 		{`Bevel { depth: 1; round: 0.2; light: 3; elevation: 4; shine: 0.5; sunken: true; highlight: "#112233"; shade: "#445566" }`,
 			textfx.Bevel{Depth: 1, Round: .2, Light: 3, Elevation: 4, Shine: .5, Sunken: true, Highlight: a, Shade: b}},
-		{"Extrude { depth: 1; angle: 2; shade: 0.3; speed: 2; " + colors + " }", textfx.Extrude{Depth: 1, Angle: 2, Shade: .3, Paint: sides}},
+		{"Extrude { depth: 1; angle: 2; shade: 0.3; spread: 4; speed: 2; " + colors + " }", textfx.Extrude{Depth: 1, Angle: 2, Shade: .3, Spread: 4, Paint: sides}},
 		{"Pattern { figure: checks; size: 1; amount: 0.2; angle: 3; soft: 4; speed: 5; " + strings.NewReplacer("speed", "colorSpeed", "angle", "colorAngle").Replace(rest) + " }",
 			textfx.Pattern{Figure: textfx.Checks, Size: 1, Amount: .2, Angle: 3, Soft: 4, Speed: 5, Paint: all}},
 		{"Shine { width: 1; angle: 2; every: 1.5; at: 0.4; " + strings.Replace(rest, "angle", "colorAngle", 1) + " }",

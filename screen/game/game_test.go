@@ -259,7 +259,7 @@ func TestTextEffects(t *testing.T) {
 	w := New(Options{Options: screen.Options{
 		Files: fstest.MapFS{"title.screen": {Data: []byte(`Stack { Text {
 			anchor: center; text: "GO"; size: 200; color: "#ff800080"
-			Shadow { blur: amount }
+			Shadow { blur: amount; color: "#ff800080" }
 		} }`)}},
 		Data: screen.Data{Values: map[string]any{"amount": amount}},
 	}})

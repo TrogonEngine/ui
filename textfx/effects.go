@@ -653,10 +653,10 @@ func (l *lamp) at(dist, slopeX, slopeY, depth float32) (bright, dark float32) {
 func (p *plan) extrude(r *Renderer, e Extrude, light float32, filled bool) step {
 	f, s := p.field, p.shader(Paint{Colors: e.Paint.Colors, Stops: e.Paint.Stops, Speed: e.Paint.Speed, Kind: Contour}, false)
 	n := f.w * f.h
-	data := r.layer(layerKey{sideLayer, [2]float32{e.Depth * p.scale, e.Angle}, [2]float32{light}, [2]float32{}}, 3,
+	data := r.layer(layerKey{sideLayer, [2]float32{e.Depth * p.scale, e.Angle}, [2]float32{light}, [2]float32{e.Spread * p.scale}}, 3,
 		func(data []float32) {
 			f.addSlopes(r)
-			f.sides(data[:n], data[n:2*n], data[2*n:], e.Depth*p.scale, e.Angle, light)
+			f.sides(data[:n], data[n:2*n], data[2*n:], march{depth: e.Depth * p.scale, spread: e.Spread * p.scale}, e.Angle, light)
 		})
 	return func(c *canvas, y int) {
 		cover, way, dark := data[y*f.w:(y+1)*f.w], data[n+y*f.w:n+(y+1)*f.w], data[2*n+y*f.w:2*n+(y+1)*f.w]
@@ -686,8 +686,8 @@ func (p *plan) extrude(r *Renderer, e Extrude, light float32, filled bool) step 
 // sides looks from every pixel back to the letters, for the sides that it
 // meets: how much of the pixel they cover, how deep they are, from 0 at the
 // front to 1, and how much they face away from the light.
-func (f *field) sides(cover, way, dark []float32, depth, angle, light float32) {
-	m := march{f: f, depth: depth}
+func (f *field) sides(cover, way, dark []float32, m march, angle, light float32) {
+	m.f = f
 	m.dx, m.dy = direction(angle)
 	m.lx, m.ly = direction(light)
 	parallel(f.h, rowGrain(f.w), func(from, to int) {
@@ -696,7 +696,7 @@ func (f *field) sides(cover, way, dark []float32, depth, angle, light float32) {
 			for x := range f.w {
 				i := y*f.w + x
 				cover[i] = 0
-				if f.dist[i] < -depth-1 {
+				if f.dist[i] < -m.depth-m.spread-1 {
 					continue
 				}
 				m.x, m.y = float32(x), float32(y)
@@ -712,14 +712,14 @@ func (f *field) sides(cover, way, dark []float32, depth, angle, light float32) {
 // march walks from a pixel back to the front of the sides.
 type march struct {
 	f                *field
-	depth            float32
+	depth, spread    float32
 	dx, dy, lx, ly   float32
 	x, y             float32
 	cover, way, dark float32 // what it has met, the last two times cover
 }
 
 func (m *march) dist(t float32) float32 {
-	return m.f.sample(m.f.dist, m.x-t*m.dx, m.y-t*m.dy)
+	return m.f.sample(m.f.dist, m.x-t*m.dx, m.y-t*m.dy) + m.spread
 }
 
 // walk looks for the letters on the way. A letter that it only touches covers
