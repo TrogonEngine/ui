@@ -347,3 +347,19 @@ func TestMaskUsedAgain(t *testing.T) {
 		t.Error("the letters still have the old mask")
 	}
 }
+
+// A board must not show around an outline that ends where its front does.
+func TestOutlineHidesTheFront(t *testing.T) {
+	text := shapeText(100, 80, circle(50.3, 35.6, 15.4))
+	board := Extrude{Depth: 6, Angle: 90, Spread: 5, Paint: solid(0xff0000)}
+	line := Outline{Width: 5, Paint: solid(0x0000ff)}
+	alone, at := paint(t, text, 0, line)
+	img, to := paint(t, text, 0, board, line)
+	for y := 8; y < 33; y++ {
+		for x := range 100 {
+			if a, b := pixelAt(alone, at, x, y), pixelAt(img, to, x, y); int(b[0]) > int(a[0])+20 || int(b[3]) > int(a[3])+20 {
+				t.Fatalf("pixel %d, %d = %v, and without the board %v", x, y, b, a)
+			}
+		}
+	}
+}

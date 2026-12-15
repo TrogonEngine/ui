@@ -36,7 +36,7 @@ func (r *Renderer) plan(l *layout, effects []Effect, scale float32) *plan {
 		case Bevel:
 			s = p.bevel(r, e)
 		case Extrude:
-			s = p.extrude(r, e, lightOf(effects), filled)
+			s = p.extrude(r, e, lightOf(effects), effects[i+1:], filled)
 		case Pattern:
 			s = p.pattern(r, e)
 		case Shine:
@@ -671,7 +671,19 @@ func (l *lamp) at(dist, slopeX, slopeY, depth float32) (bright, dark float32) {
 	return min(bright, 1) * part, min(dark, 1) * part
 }
 
-func (p *plan) extrude(r *Renderer, e Extrude, light float32, filled bool) step {
+// outlined reports whether one of the effects after a board is a line that ends
+// where its front does.
+func (p *plan) outlined(e Extrude, after []Effect) bool {
+	for _, a := range after {
+		if o, ok := a.(Outline); ok && e.Spread > 0 && o.Soft == 0 && abs(o.Offset+o.Width-e.Spread) < 0.01 && opaque(o.Paint, p.color) {
+			return true
+		}
+	}
+	return false
+}
+
+// extrude paints the sides. after are the effects that come later.
+func (p *plan) extrude(r *Renderer, e Extrude, light float32, after []Effect, filled bool) step {
 	f, s := p.field, p.shader(Paint{Colors: e.Paint.Colors, Stops: e.Paint.Stops, Speed: e.Paint.Speed, Kind: Contour}, false)
 	n, spread := f.w*f.h, e.Spread*p.scale
 	data := r.layer(layerKey{sideLayer, [2]float32{e.Depth * p.scale, e.Angle}, [2]float32{light}, [2]float32{spread}}, 3*n,
@@ -679,6 +691,7 @@ func (p *plan) extrude(r *Renderer, e Extrude, light float32, filled bool) step 
 			f.addSlopes(r)
 			f.sides(data[:n], data[n:2*n], data[2*n:], march{depth: e.Depth * p.scale, spread: spread}, e.Angle, light)
 		})
+	outlined := p.outlined(e, after)
 	return func(c *canvas, y int) {
 		cover, way, dark := data[y*f.w:(y+1)*f.w], data[n+y*f.w:n+(y+1)*f.w], data[2*n+y*f.w:2*n+(y+1)*f.w]
 		letters, dist := f.cover[y*f.w:(y+1)*f.w], f.dist[y*f.w:(y+1)*f.w]
@@ -687,14 +700,19 @@ func (p *plan) extrude(r *Renderer, e Extrude, light float32, filled bool) step 
 		for x, d := range dist {
 			front[x] = band(d+spread, 0)
 		}
+		over := letters // what comes on top of the board
+		if outlined {
+			over = c.way
+			copy(over, front)
+		}
 		f.alphaRow(y, front)
 		for x, a := range cover {
 			if a <= 0 || filled && letters[x] >= 1 {
 				continue
 			}
 			side := a - front[x]
-			if l := letters[x]; l < 0.999 {
-				// The side and the front often end at the same edge.
+			if l := over[x]; l < 0.999 {
+				// The side and what is on top often end at the same edge.
 				side = a - max(front[x], l)
 				a = max(a-l, 0)
 				side /= max(a, 1e-6)
