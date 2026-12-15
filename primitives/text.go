@@ -166,8 +166,9 @@ func (t *TextWidget) ContentSignal(sig state.ReadonlySignal[string]) *TextWidget
 // window drawing as long as the text can be seen.
 //
 // A glyph without an outline, such as a color emoji, is left out, as it is
-// from a plain text. A canvas that cannot draw [widget.ScaledImageDrawer]
-// pictures shows the plain text.
+// from a plain text. A text of more than 8192 pixels of the display in width or
+// height has no effects but the color of its fill, and neither has one on a
+// canvas that is no [widget.ScaledImageDrawer].
 func (t *TextWidget) Effects(effects ...textfx.Effect) *TextWidget {
 	t.effects = slices.Clone(effects)
 	t.SetNeedsRedraw(true)
@@ -405,8 +406,10 @@ func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 			}
 			return
 		}
+		style.Color = render.PlainColor(effects, style.Color)
+	} else {
+		t.painter.Plain()
 	}
-	t.painter.Plain()
 	for _, line := range lines {
 		drawTextLine(canvas, line.Text, line.Bounds, style)
 	}

@@ -147,3 +147,59 @@ func TestEffectPainter_PlainFrees(t *testing.T) {
 		t.Error("pictures are kept for a text without effects")
 	}
 }
+
+// What is not left to a plain text must fit into a picture of the engine.
+func TestEffectPainter_LargeText(t *testing.T) {
+	effects := []textfx.Effect{textfx.Fill{}}
+	for _, tt := range []struct {
+		lines int
+		step  float32
+		ok    bool
+	}{{2, 4000, true}, {2, 8160, true}, {2, 8300, false}, {100, 100, false}} {
+		var p EffectPainter
+		lines := make([]TextLine, tt.lines)
+		for i := range lines {
+			lines[i] = TextLine{"H", geometry.NewRect(0, float32(i)*tt.step, 50, 30)}
+		}
+		bounds := geometry.NewRect(0, 0, 50, float32(tt.lines-1)*tt.step+30)
+		s := scene.NewScene()
+		ok, _ := p.Draw(nil, NewSceneCanvas(s, 100, 20000), bounds, lines, widget.TextStyle{FontSize: 20, Color: widget.ColorBlack}, effects)
+		if ok != tt.ok {
+			t.Fatalf("%v: drawn %v", tt, ok)
+		}
+		if !ok {
+			continue
+		}
+		if got := s.Images()[0].Height; float32(got) < tt.step {
+			t.Errorf("%v: the picture is %d high", tt, got)
+		}
+	}
+}
+
+func TestPlainColor(t *testing.T) {
+	red, blue := textfx.Fill{Paint: textfx.Solid(widget.ColorRed)}, &textfx.Fill{Paint: textfx.Solid(widget.ColorBlue)}
+	for _, tt := range []struct {
+		effects []textfx.Effect
+		want    widget.Color
+	}{
+		{nil, widget.ColorBlack},
+		{[]textfx.Effect{textfx.Outline{Paint: textfx.Solid(widget.ColorRed)}}, widget.ColorBlack},
+		{[]textfx.Effect{red, textfx.Outline{}}, widget.ColorRed},
+		{[]textfx.Effect{red, blue, nil}, widget.ColorBlue},
+		{[]textfx.Effect{red, textfx.Fill{}}, widget.ColorBlack},
+	} {
+		if got := PlainColor(tt.effects, widget.ColorBlack); got != tt.want {
+			t.Errorf("%v: got %v, want %v", tt.effects, got, tt.want)
+		}
+	}
+}
+
+func TestStraightAlpha(t *testing.T) {
+	opaque := []byte{10, 20, 30, 255, 0, 0, 0, 0}
+	if got := straightAlpha(opaque); &got[0] != &opaque[0] {
+		t.Error("opaque pixels are copied")
+	}
+	if got := straightAlpha([]byte{10, 20, 30, 255, 64, 0, 32, 128}); !slices.Equal(got, []byte{10, 20, 30, 255, 128, 0, 64, 128}) {
+		t.Errorf("got %v", got)
+	}
+}

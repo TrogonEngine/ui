@@ -163,8 +163,9 @@ func (*Widget) LayoutFlex(bool) widget.Flex {
 
 // Draw renders the button to the canvas.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
-	label := &labelCanvas{w: w, ctx: ctx, effects: w.cfg.ResolvedEffects(), Canvas: canvas}
-	if len(label.effects) > 0 {
+	var label *labelCanvas
+	if effects := w.cfg.ResolvedEffects(); len(effects) > 0 {
+		label = &labelCanvas{w: w, ctx: ctx, effects: effects, Canvas: canvas}
 		canvas = label
 	}
 	w.painter.PaintButton(canvas, PaintState{
@@ -179,7 +180,7 @@ func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 		Background: w.cfg.background,
 		Radius:     w.cfg.rounded,
 	})
-	if !label.drawn {
+	if label == nil || !label.drawn {
 		w.label.Plain()
 	}
 }

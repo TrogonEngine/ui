@@ -34,7 +34,7 @@ type EffectPainter struct {
 // effectPicture is a text as it was last painted.
 type effectPicture struct {
 	layout   LetterLayout
-	letters  *textfx.Text
+	letters  *textfx.Text // nil if they are more than the engine can paint
 	renderer EffectRenderer
 
 	given   []textfx.Effect // as they came, and a copy in case they change
@@ -49,9 +49,16 @@ type effectPicture struct {
 // corner falls on as many places within a pixel, or fewer.
 const maxPictures = 4
 
+// The largest picture that the effects engine paints, in pixels.
+const (
+	maxPictureSide = 8192
+	maxPictureArea = 1 << 24
+)
+
 // Draw draws lines, which stand in bounds. It returns false if the canvas
-// cannot show effects, and draws nothing then. animated reports that the text
-// needs another frame, which it does only where it can be seen.
+// cannot show effects or the text is too large for them, and draws nothing
+// then: the text has to be drawn plainly, in its [PlainColor]. animated reports
+// that the text needs another frame, which it does only where it can be seen.
 func (p *EffectPainter) Draw(ctx widget.Context, canvas widget.Canvas, bounds geometry.Rect, lines []TextLine, style widget.TextStyle, effects []textfx.Effect) (ok, animated bool) {
 	d, ok := canvas.(widget.ScaledImageDrawer)
 	if !ok {
@@ -76,6 +83,10 @@ func (p *EffectPainter) Draw(ctx widget.Context, canvas widget.Canvas, bounds ge
 	scale := d.DeviceScale()
 	layout, corner := NewLetterLayout(canvas, scale, bounds, lines, style)
 	e := p.picture(layout)
+	if e.letters == nil {
+		p.painted = geometry.Insets{}
+		return false, false
+	}
 	if e.letters.Color != style.Color {
 		e.letters.Color, e.drawn = style.Color, false
 	}
@@ -98,13 +109,46 @@ func (p *EffectPainter) picture(layout LetterLayout) *effectPicture {
 		if len(p.kept) == maxPictures {
 			p.kept = p.kept[:maxPictures-1]
 		}
-		p.kept = append(p.kept, &effectPicture{layout: layout, letters: layout.Text(), renderer: NewEffectRenderer()})
+		p.kept = append(p.kept, newEffectPicture(layout, p.painted))
 		i = len(p.kept) - 1
 	}
 	e := p.kept[i]
 	copy(p.kept[1:i+1], p.kept[:i])
 	p.kept[0] = e
 	return e
+}
+
+// newEffectPicture makes the letters of a layout, for effects that reach that
+// far.
+func newEffectPicture(layout LetterLayout, reach geometry.Insets) *effectPicture {
+	e := &effectPicture{layout: layout}
+	if layout.height() > maxPictureSide {
+		return e // without painting thousands of glyphs
+	}
+	letters := layout.Text()
+	var ink image.Rectangle
+	for _, l := range letters.Letters {
+		ink = ink.Union(l.Mask.Rect)
+	}
+	wide := min(ink.Dx()+int(reach.Horizontal()*layout.scale), maxPictureSide)
+	if ink.Dx() <= maxPictureSide && ink.Dy() <= min(maxPictureSide, maxPictureArea/max(wide, 1)) {
+		e.letters, e.renderer = letters, NewEffectRenderer()
+	}
+	return e
+}
+
+// PlainColor returns the color of a text that cannot have its effects: that of
+// the last fill, or the one it has without them.
+func PlainColor(effects []textfx.Effect, text widget.Color) widget.Color {
+	for _, e := range slices.Backward(effects) {
+		if f, ok := effectValue(e).(textfx.Fill); ok {
+			if len(f.Paint.Colors) > 0 {
+				return f.Paint.Colors[0]
+			}
+			break
+		}
+	}
+	return text
 }
 
 // Overflow returns how far effects paint outside a text of a size, or did when

@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"unicode"
 
 	"github.com/gogpu/gg"
@@ -93,6 +94,23 @@ func (l LetterLayout) sameText(o LetterLayout) bool {
 	}
 	l.phase = o.phase
 	return l.Equal(o)
+}
+
+// height returns how far the last line with text is below the first, in pixels.
+func (l LetterLayout) height() float32 {
+	var first, last *TextLine
+	for i := range l.lines {
+		if line := &l.lines[i]; strings.TrimSpace(line.Text) != "" {
+			if first == nil {
+				first = line
+			}
+			last = line
+		}
+	}
+	if first == nil {
+		return 0
+	}
+	return (last.Bounds.Min.Y - first.Bounds.Min.Y) * l.scale
 }
 
 // sameShaper compares without a panic for shapers that cannot be compared.

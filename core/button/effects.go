@@ -55,11 +55,11 @@ type labelCanvas struct {
 func (c *labelCanvas) DrawText(text string, bounds geometry.Rect, fontSize float32, color widget.Color, bold bool, align widget.TextAlign) {
 	style := widget.TextStyle{FontSize: fontSize, Color: color, Bold: bold, Align: align}
 	ok, animated := c.w.label.Draw(c.ctx, c.Canvas, bounds, []render.TextLine{{Text: text, Bounds: bounds}}, style, c.effects)
+	c.drawn = true
 	if !ok {
-		c.Canvas.DrawText(text, bounds, fontSize, color, bold, align)
+		c.Canvas.DrawText(text, bounds, fontSize, render.PlainColor(c.effects, color), bold, align)
 		return
 	}
-	c.drawn = true
 	if !animated {
 		return
 	}
