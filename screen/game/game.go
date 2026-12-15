@@ -480,7 +480,7 @@ func (u *UI) Image() (img *image.RGBA, changed bool) {
 		picture, _ := l.window.Draw()
 		alpha := uint8(255)
 		if l.shown < u.o.Fade {
-			alpha = uint8(255 * l.shown / u.o.Fade)
+			alpha = uint8(255 * l.shown / u.o.Fade) //nolint:gosec // less than 255
 		}
 		draw.DrawMask(u.img, u.img.Rect, picture, image.Point{}, image.NewUniform(color.Alpha{A: alpha}), image.Point{}, op)
 		op = draw.Over

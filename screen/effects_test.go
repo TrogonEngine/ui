@@ -254,7 +254,7 @@ func TestOwnEffect(t *testing.T) {
 			power := a.Number("power", 1)
 			tint, _ := a.Color("tint")
 			if power < 0 {
-				a.Fail("power", "power must be 0 or more")
+				a.Failf("power", "power must be 0 or more")
 			}
 			return textfx.Func{Reach: power, Animated: true, Color: func(p textfx.Pixel) widget.Color { return tint.WithAlpha(power * p.U) }}
 		}})

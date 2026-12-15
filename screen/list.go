@@ -69,14 +69,14 @@ func (b *builder) names(v bound, actions bool) []string {
 
 // rows makes the widgets of a List.
 func (a *Args) rows(items Items) []widget.Widget {
-	var all []widget.Widget
-	for i, item := range items {
-		all = append(all, a.row(i, item, false))
+	all := make([]widget.Widget, 0, len(items))
+	for _, item := range items {
+		all = append(all, a.row(item, false))
 	}
 	return slices.DeleteFunc(all, func(w widget.Widget) bool { return w == nil })
 }
 
-func (a *Args) row(i int, item map[string]any, loose bool) widget.Widget {
+func (a *Args) row(item map[string]any, loose bool) widget.Widget {
 	if item == nil {
 		item = map[string]any{}
 	}
@@ -91,11 +91,11 @@ func newList(a *Args) widget.Widget {
 		items, known = itemsSignal(v)
 	}
 	if known && len(items.Get()) == 0 {
-		a.row(0, nil, true) // so that mistakes show although there is no row
+		a.row(nil, true) // so that mistakes show although there is no row
 	}
 	columns := a.Number("columns", 1)
 	if columns < 1 || columns != float32(int(columns)) {
-		a.Fail("columns", "columns must be a whole number from 1")
+		a.Failf("columns", "columns must be a whole number from 1")
 	}
 	var content *primitives.BoxWidget
 	switch {

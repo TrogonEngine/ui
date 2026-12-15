@@ -457,8 +457,10 @@ func (w *Window) SetTextSettings(s primitives.TextSettings) {
 // invalidateText discards every cached size and recorded scene, because text
 // is measured and painted in other fonts from now on.
 func (w *Window) invalidateText() {
-	roots := []widget.Widget{w.root}
-	for _, o := range w.overlays.List() {
+	overlays := w.overlays.List()
+	roots := make([]widget.Widget, 0, 1+len(overlays))
+	roots = append(roots, w.root)
+	for _, o := range overlays {
 		roots = append(roots, o)
 	}
 	for _, root := range roots {
@@ -520,23 +522,8 @@ func (w *Window) HandleEvent(e event.Event) bool {
 		}
 	}
 
-	// ADR-031: Pointer capture — deliver mouse events directly to the
-	// captured widget, bypassing tree hit-testing. This enables drag
-	// operations (slider, splitview, scrollbar, text selection) to work
-	// when the mouse moves outside the widget's bounds.
-	// Auto-releases on MouseRelease when all buttons are up.
-	if me, ok := e.(*event.MouseEvent); ok && w.capturedWidget != nil {
-		switch me.MouseType {
-		case event.MouseMove, event.MouseRelease, event.MousePress:
-			consumed := w.capturedWidget.Event(w.ctx, me)
-			// Auto-release when all mouse buttons are up (drag ended).
-			if me.MouseType == event.MouseRelease && me.Buttons == 0 {
-				w.capturedWidget = nil
-			}
-			if consumed {
-				return true
-			}
-		}
+	if w.handleCaptured(e) {
+		return true
 	}
 
 	// Track widget-level hover for MouseEnter/MouseLeave dispatch.
@@ -575,6 +562,27 @@ func (w *Window) HandleEvent(e event.Event) bool {
 	}
 
 	return consumed || e.Handled()
+}
+
+// handleCaptured delivers a mouse event directly to the widget that has
+// captured the pointer, bypassing tree hit-testing (ADR-031). This enables
+// drag operations (slider, splitview, scrollbar, text selection) to work when
+// the mouse moves outside the widget's bounds. The capture ends when all
+// buttons are up. It reports whether the widget consumed the event.
+func (w *Window) handleCaptured(e event.Event) bool {
+	me, ok := e.(*event.MouseEvent)
+	if !ok || w.capturedWidget == nil {
+		return false
+	}
+	switch me.MouseType {
+	case event.MouseMove, event.MouseRelease, event.MousePress:
+		consumed := w.capturedWidget.Event(w.ctx, me)
+		if me.MouseType == event.MouseRelease && me.Buttons == 0 {
+			w.capturedWidget = nil
+		}
+		return consumed
+	}
+	return false
 }
 
 // handleDirectionalKey offers an arrow key the widget tree did not consume

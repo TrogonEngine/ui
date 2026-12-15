@@ -133,7 +133,8 @@ func TestEffectPainter_ChangedInPlace(t *testing.T) {
 		if draw() {
 			t.Errorf("before %s: painted again for nothing", name)
 		}
-		if change(); !draw() {
+		change()
+		if !draw() {
 			t.Errorf("%s: not painted again", name)
 		}
 	}
@@ -144,7 +145,8 @@ func TestEffectPainter_PlainFrees(t *testing.T) {
 	var p EffectPainter
 	box := geometry.NewRect(0, 0, 50, 30)
 	p.Draw(nil, NewSceneCanvas(scene.NewScene(), 100, 100), box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, []textfx.Effect{textfx.Fill{}}, TextSettings{})
-	if p.Plain(); len(p.kept) != 0 {
+	p.Plain()
+	if len(p.kept) != 0 {
 		t.Error("pictures are kept for a text without effects")
 	}
 }

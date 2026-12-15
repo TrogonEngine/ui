@@ -397,7 +397,7 @@ func (e *Editor) Change(merge string, fn func(f *screen.File) *screen.Node) erro
 	e.message = ""
 	if err != nil {
 		e.message = err.Error()
-		if all := (screen.Errors)(nil); errors.As(err, &all) && len(all) > 0 {
+		if all := screen.Errors(nil); errors.As(err, &all) && len(all) > 0 {
 			e.message = all[0].Msg
 		}
 	}
@@ -475,8 +475,8 @@ func (e *Editor) edit(merge string, fn func(f *screen.File, n *screen.Node) *scr
 	if e.Selected() == nil {
 		return errors.New("nothing is selected")
 	}
-	path := e.selected
-	return e.Change(merge, func(f *screen.File) *screen.Node { return fn(f, f.At(path)) })
+	at := e.selected
+	return e.Change(merge, func(f *screen.File) *screen.Node { return fn(f, f.At(at)) })
 }
 
 // Set sets a property of the selected widget. An empty value removes it.
@@ -717,7 +717,7 @@ func (e *Editor) Move(n, to *screen.Node, index int) error {
 	if !ok || !ok2 {
 		return errors.New("the widget is not in the file")
 	}
-	stays := to.Type == "Stack" || e.isEffect(n)
+	stays := to.Type == typeStack || e.isEffect(n)
 	old, _ := e.file.Parent(n)
 	return e.Change("", func(f *screen.File) *screen.Node {
 		n := f.At(from)

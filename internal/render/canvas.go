@@ -461,7 +461,7 @@ func ensureDefaultFonts() {
 }
 
 // SetTextFonts implements [widget.TextFontSetter].
-func (c *Canvas) SetTextFonts(fonts widget.TextFonts) { c.textFonts = fonts }
+func (c *Canvas) SetTextFonts(f widget.TextFonts) { c.textFonts = f }
 
 // TextFonts implements [widget.TextFontSetter].
 func (c *Canvas) TextFonts() widget.TextFonts { return c.textFonts }
@@ -612,7 +612,7 @@ func straightAlpha(pix []byte) []byte {
 		if a := uint32(out[i]); a != 0 && a != 255 {
 			p := out[i-3 : i : i]
 			for j, v := range p {
-				p[j] = uint8(min((uint32(v)*255+a/2)/a, 255)) //nolint:gosec // at most 255
+				p[j] = uint8(min((uint32(v)*255+a/2)/a, 255))
 			}
 		}
 	}
@@ -778,10 +778,10 @@ func (c *Canvas) ReplayScene(s widget.SceneCache) {
 	if c.dc.GPURenderContext() == nil {
 		// As in imageBuf. The scene gets its own pixels back.
 		images := sc.Images()
+		defer copy(images, slices.Clone(images))
 		for i, img := range images {
 			if img != nil {
 				images[i] = &scene.Image{Width: img.Width, Height: img.Height, Data: straightAlpha(img.Data)}
-				defer func() { images[i] = img }()
 			}
 		}
 	}

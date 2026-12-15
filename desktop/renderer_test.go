@@ -90,7 +90,7 @@ func newRendererFixture(t *testing.T) *rendererFixture {
 
 func (f *rendererFixture) target(op gputypes.LoadOp) Target {
 	return Target{
-		View:  gpucontext.NewTextureView(unsafe.Pointer(f.view)), //nolint:gosec // opaque handle
+		View:  gpucontext.NewTextureView(unsafe.Pointer(f.view)),
 		Width: fixtureSize, Height: fixtureSize, LoadOp: op,
 	}
 }
@@ -248,7 +248,7 @@ func TestRendererClearIntoHostEncoder(t *testing.T) {
 	}
 	tg := f.target(gputypes.LoadOpClear)
 	tg.ClearColor = gputypes.Color{B: 1, A: 1}
-	tg.Encoder = gpucontext.NewCommandEncoder(unsafe.Pointer(enc)) //nolint:gosec // opaque handle
+	tg.Encoder = gpucontext.NewCommandEncoder(unsafe.Pointer(enc))
 	if err := r.Draw(tg); err != nil {
 		t.Fatalf("Draw: %v", err)
 	}
@@ -303,7 +303,7 @@ func TestRendererFollowsWindowSizeAndScale(t *testing.T) {
 		t.Errorf("window scale = %v, want 2", got)
 	}
 
-	// A window with no area draws nothing but still honours the clear.
+	// A window with no area draws nothing but still honors the clear.
 	win.w, win.h = 0, 0
 	tg := f.target(gputypes.LoadOpClear)
 	tg.ClearColor = gputypes.Color{R: 1, A: 1}
@@ -374,7 +374,7 @@ func TestRendererScrimResizesAndReleases(t *testing.T) {
 	}
 	released := 0
 	r.scrim = &boundaryTexEntry{
-		texture: gpucontext.NewTextureView(unsafe.Pointer(f.view)), //nolint:gosec // opaque handle
+		texture: gpucontext.NewTextureView(unsafe.Pointer(f.view)),
 		release: func() { released++ },
 		width:   4, height: 4,
 	}
@@ -405,7 +405,7 @@ func TestRendererClearReportsBadEncoder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tg := f.target(gputypes.LoadOpClear)
-	tg.Encoder = gpucontext.NewCommandEncoder(unsafe.Pointer(enc)) //nolint:gosec // opaque handle
+	tg.Encoder = gpucontext.NewCommandEncoder(unsafe.Pointer(enc))
 	if err := r.Draw(tg); err == nil {
 		t.Error("Draw with a finished encoder: want an error")
 	}
@@ -422,7 +422,7 @@ func TestRendererScrimStartsTransparent(t *testing.T) {
 	// Stand the fixture's texture in for the scrim's: the software device
 	// renders no gg shapes, so only the clear can be seen.
 	r.scrim = &boundaryTexEntry{
-		texture: gpucontext.NewTextureView(unsafe.Pointer(f.view)), //nolint:gosec // opaque handle
+		texture: gpucontext.NewTextureView(unsafe.Pointer(f.view)),
 		width:   fixtureSize, height: fixtureSize,
 	}
 	r.cc = gg.NewContext(fixtureSize, fixtureSize)
@@ -447,7 +447,7 @@ func TestRendererBlitsTexturesOverHost(t *testing.T) {
 	if err := r.Draw(f.target(gputypes.LoadOpLoad)); err != nil {
 		t.Fatalf("Draw: %v", err)
 	}
-	view := gpucontext.NewTextureView(unsafe.Pointer(f.view)) //nolint:gosec // opaque handle
+	view := gpucontext.NewTextureView(unsafe.Pointer(f.view))
 	for _, entry := range r.rl.boundaryTextures {
 		entry.texture = view
 	}
@@ -479,7 +479,7 @@ func TestRendererClearReportsBadView(t *testing.T) {
 	}
 	view.Release()
 	tg := f.target(gputypes.LoadOpClear)
-	tg.View = gpucontext.NewTextureView(unsafe.Pointer(view)) //nolint:gosec // opaque handle
+	tg.View = gpucontext.NewTextureView(unsafe.Pointer(view))
 	if err := r.Draw(tg); err == nil {
 		t.Error("clear of a released view: want an error")
 	}

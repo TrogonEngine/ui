@@ -118,7 +118,7 @@ func (t *Type) prop(name string) *Prop {
 
 // props returns the names of all properties the type has.
 func (t *Type) props() []string {
-	var names []string
+	names := make([]string, 0, len(t.Props)+len(t.common()))
 	for _, p := range t.Props {
 		names = append(names, p.Name)
 	}
@@ -128,7 +128,7 @@ func (t *Type) props() []string {
 	return names
 }
 
-var anchors = []string{"topLeft", "top", "topRight", "left", "center", "right", "bottomLeft", "bottom", "bottomRight"}
+var anchors = []string{"topLeft", "top", "topRight", "left", wordCenter, "right", "bottomLeft", "bottom", "bottomRight"}
 
 // commonProps are the properties that every widget has.
 var commonProps = []Prop{

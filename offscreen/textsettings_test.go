@@ -125,7 +125,7 @@ func TestTextSettings_ChangeWhileOpen(t *testing.T) {
 	w.Background = widget.ColorWhite
 	w.Frame()
 	w.Window().Context().OverlayManager().PushOverlay(bounded(), nil)
-	draw := func() (red int) {
+	show := func() (red int) {
 		t.Helper()
 		clear(seen)
 		img, changed := w.Draw()
@@ -140,28 +140,30 @@ func TestTextSettings_ChangeWhileOpen(t *testing.T) {
 		// The window draws a few more frames before it rests.
 		end := time.Now().Add(5 * time.Second)
 		for time.Sleep(50 * time.Millisecond); w.Changed(); time.Sleep(50 * time.Millisecond) {
-			if w.Draw(); time.Now().After(end) {
+			w.Draw()
+			if time.Now().After(end) {
 				t.Fatal("the window does not rest")
 			}
 		}
 		return red
 	}
-	if red := draw(); red == 0 || seen[textfx.Normal] != 7 || seen[textfx.Off] != 1 {
+	if red := show(); red == 0 || seen[textfx.Normal] != 7 || seen[textfx.Off] != 1 {
 		t.Fatalf("at first %d pixels are red, painted %v", red, seen)
 	}
 	w.SetTextSettings(primitives.TextSettings{Antialias: textfx.High})
-	if red := draw(); red == 0 || seen[textfx.High] != 7 || len(seen) != 1 {
+	if red := show(); red == 0 || seen[textfx.High] != 7 || len(seen) != 1 {
 		t.Errorf("%d pixels are red, painted %v", red, seen)
 	}
 	w.SetTextSettings(primitives.TextSettings{NoEffects: true})
-	if red := draw(); red != 0 && seen[textfx.Normal] > 0 {
+	if red := show(); red != 0 && seen[textfx.Normal] > 0 {
 		t.Errorf("without effects %d pixels are red, painted %v", red, seen)
 	}
-	if w.SetTextSettings(w.TextSettings()); w.Changed() {
+	w.SetTextSettings(w.TextSettings())
+	if w.Changed() {
 		t.Error("the same settings draw the window again")
 	}
 	w.SetTextSettings(primitives.TextSettings{})
-	if red := draw(); red == 0 || seen[textfx.Normal] != 7 {
+	if red := show(); red == 0 || seen[textfx.Normal] != 7 {
 		t.Errorf("with effects again %d pixels are red, painted %v", red, seen)
 	}
 }

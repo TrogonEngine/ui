@@ -5,8 +5,6 @@ import (
 	"hash/maphash"
 	"image"
 	"math"
-
-	"github.com/trogonengine/ui/geometry"
 )
 
 // How far letters come from when they appear, in heights of a line.
@@ -18,13 +16,12 @@ const (
 
 // glyph is a letter with what is known about its mask.
 type glyph struct {
-	pix      []uint8 // from the first pixel of rect
-	stride   int
-	rect     image.Rectangle
-	ink      image.Rectangle // the part of rect that is not empty
-	pivot    [2]float32      // in pixels
-	line     int
-	baseline geometry.Point
+	pix    []uint8 // from the first pixel of rect
+	stride int
+	rect   image.Rectangle
+	ink    image.Rectangle // the part of rect that is not empty
+	pivot  [2]float32      // in pixels
+	line   int
 }
 
 // letters is what stays the same about a text while its letters move.
@@ -65,13 +62,13 @@ func hashText(t *Text) uint64 {
 	var b [32]byte
 	for _, l := range t.Letters {
 		pix, stride, r := maskOf(l.Mask)
-		binary.LittleEndian.PutUint32(b[0:], uint32(int32(r.Min.X)))
-		binary.LittleEndian.PutUint32(b[4:], uint32(int32(r.Min.Y)))
-		binary.LittleEndian.PutUint32(b[8:], uint32(int32(r.Max.X)))
-		binary.LittleEndian.PutUint32(b[12:], uint32(int32(r.Max.Y)))
+		binary.LittleEndian.PutUint32(b[0:], low(r.Min.X))
+		binary.LittleEndian.PutUint32(b[4:], low(r.Min.Y))
+		binary.LittleEndian.PutUint32(b[8:], low(r.Max.X))
+		binary.LittleEndian.PutUint32(b[12:], low(r.Max.Y))
 		binary.LittleEndian.PutUint32(b[16:], math.Float32bits(l.Baseline.X))
 		binary.LittleEndian.PutUint32(b[20:], math.Float32bits(l.Baseline.Y))
-		binary.LittleEndian.PutUint64(b[24:], uint64(l.Line))
+		binary.LittleEndian.PutUint64(b[24:], uint64(l.Line)) //nolint:gosec // any number will do
 		_, _ = h.Write(b[:])
 		for y := range r.Dy() {
 			_, _ = h.Write(pix[y*stride : y*stride+r.Dx()])
@@ -239,7 +236,7 @@ func (p *pose) add(e Move, i int, now float64, scale float32) {
 		p.move[1] -= wave * e.Size * scale
 	case Shake:
 		step := math.Floor(turns)
-		seed := uint32(i)*0x9e3779b1 + uint32(int64(step))
+		seed := low(i)*0x9e3779b1 + low64(step)
 		f := float32(at)
 		f = f * f * (3 - 2*f)
 		p.move[0] += lerp(hashSigned(seed, 1), hashSigned(seed+1, 1), f) * e.Size * scale
@@ -368,7 +365,7 @@ func (l *letters) stamps(poses []pose) []stamp {
 			continue
 		}
 		s := stamp{letter: int32(i), g: g, to: g.ink, rect: g.rect}
-		if poses != nil && poses[i] != still {
+		if len(poses) > 0 && poses[i] != still {
 			p := &poses[i]
 			var ok bool
 			if s.back, ok = p.back(g); !ok || p.alpha <= 0 {

@@ -301,9 +301,9 @@ func TestBoxDrawShadowMultiLayer(t *testing.T) {
 		b.Draw(ctx, canvas)
 		return canvas.drawRoundRectCount
 	}
-	clear, opaque := count(widget.ColorTransparent), count(widget.ColorWhite)
-	if opaque < 8 || clear <= opaque {
-		t.Errorf("level 3 shadow: %d layers under a transparent box, %d around an opaque one", clear, opaque)
+	through, opaque := count(widget.ColorTransparent), count(widget.ColorWhite)
+	if opaque < 8 || through <= opaque {
+		t.Errorf("level 3 shadow: %d layers under a transparent box, %d around an opaque one", through, opaque)
 	}
 }
 

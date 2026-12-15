@@ -229,7 +229,7 @@ func (rl *renderLoop) requiresFullSurfaceRender() bool {
 //  3. renderBoundaryTextures: per-boundary offscreen GPU textures (MSAA)
 //  4. compositeTextures: blit all textures to surface (non-MSAA)
 //  5. DrawOverlays + damage tracking + present
-func (rl *renderLoop) draw(dc *gogpu.Context) { //nolint:gocyclo,cyclop,gocognit,funlen,maintidx // render loop orchestrates multiple pipeline stages (frame, layout, boundary textures, composite, overlays, present)
+func (rl *renderLoop) draw(dc *gogpu.Context) {
 	w, h := dc.Width(), dc.Height()
 	if w <= 0 || h <= 0 {
 		return

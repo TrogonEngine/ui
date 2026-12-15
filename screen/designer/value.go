@@ -58,23 +58,28 @@ func readValue(k screen.Kind, s string) (screen.Value, error) {
 		}
 		return v, nil
 	case screen.KindNumbers, screen.KindColors:
-		v := screen.Value{Kind: screen.List}
-		for part := range strings.SplitSeq(strings.Trim(trimmed, "[]"), ",") {
-			part = strings.Trim(strings.TrimSpace(part), `"`)
-			if part == "" { // the next one is still to be written
-				continue
-			}
-			if k == screen.KindColors && strings.HasPrefix(part, "#") {
-				v.List = append(v.List, screen.StringValue(part))
-				continue
-			}
-			e, err := screen.ParseValue(part)
-			if err != nil {
-				return screen.Value{}, err
-			}
-			v.List = append(v.List, e)
-		}
-		return v, nil
+		return readList(k, trimmed)
 	}
 	return screen.ParseValue(trimmed)
+}
+
+// readList reads numbers or colors.
+func readList(k screen.Kind, s string) (screen.Value, error) {
+	v := screen.Value{Kind: screen.List}
+	for part := range strings.SplitSeq(strings.Trim(s, "[]"), ",") {
+		part = strings.Trim(strings.TrimSpace(part), `"`)
+		if part == "" { // the next one is still to be written
+			continue
+		}
+		if k == screen.KindColors && strings.HasPrefix(part, "#") {
+			v.List = append(v.List, screen.StringValue(part))
+			continue
+		}
+		e, err := screen.ParseValue(part)
+		if err != nil {
+			return screen.Value{}, err
+		}
+		v.List = append(v.List, e)
+	}
+	return v, nil
 }

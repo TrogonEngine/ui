@@ -132,7 +132,7 @@ func (f *field) band(d, soft float32) float32 {
 }
 
 // soft reports whether the letter of pixel i is blurred while it appears.
-func (f *field) soft(i int) bool { return f.blur != nil && f.blur[f.near[i]] > 0.1 }
+func (f *field) soft(i int) bool { return len(f.blur) > 0 && f.blur[f.near[i]] > 0.1 }
 
 // harden leaves only pixels that are in the letters or not.
 func (f *field) harden(r *Renderer) {
@@ -279,7 +279,7 @@ func (f *field) edgeAt(x, y int) edge {
 	at := func(dx, dy int) float32 { return f.cover[(y+dy)*f.w+x+dx] }
 	gx := (at(1, 0)-at(-1, 0))*2 + at(1, -1) - at(-1, -1) + at(1, 1) - at(-1, 1)
 	gy := (at(0, 1)-at(0, -1))*2 + at(-1, 1) - at(-1, -1) + at(1, 1) - at(1, -1)
-	e := edge{x: int32(x), y: int32(y), letter: f.near[y*f.w+x]}
+	e := edge{x: int32(x), y: int32(y), letter: f.near[y*f.w+x]} //nolint:gosec // a field is far smaller
 	if at(0, 0) == 0 {
 		e.letter = f.ownerAround(x, y)
 	}
@@ -807,14 +807,7 @@ func (f *field) slope(x, y int, e *edge) (float32, float32) {
 	n := dx*dx + dy*dy
 	if n < 0.25 && x > 0 && y > 0 && x < f.w-1 && y < f.h-1 {
 		// Too close to say. Look across the edge instead.
-		i := y*f.w + x
-		gx, gy := f.cover[i+1]-f.cover[i-1], f.cover[i+f.w]-f.cover[i-f.w]
-		if tx, ty := e.y0-e.y1, e.x1-e.x0; tx != 0 || ty != 0 {
-			if tx*gx+ty*gy < 0 {
-				tx, ty = -tx, -ty
-			}
-			gx, gy = tx, ty
-		}
+		gx, gy := f.acrossEdge(x, y, e)
 		if g := gx*gx + gy*gy; g > 1e-6 {
 			dx, dy, n = gx, gy, g
 		}
@@ -824,6 +817,21 @@ func (f *field) slope(x, y int, e *edge) (float32, float32) {
 	}
 	n = 1 / float32(math.Sqrt(float64(n)))
 	return dx * n, dy * n
+}
+
+// acrossEdge returns the direction into the letter at a pixel on its edge, at
+// any length. The pixel is not at the border of the field.
+func (f *field) acrossEdge(x, y int, e *edge) (float32, float32) {
+	i := y*f.w + x
+	gx, gy := f.cover[i+1]-f.cover[i-1], f.cover[i+f.w]-f.cover[i-f.w]
+	tx, ty := e.y0-e.y1, e.x1-e.x0
+	if tx == 0 && ty == 0 {
+		return gx, gy
+	}
+	if tx*gx+ty*gy < 0 {
+		return -tx, -ty
+	}
+	return tx, ty
 }
 
 // smoothSlopes writes a row of slopes: the mean of those around that point in

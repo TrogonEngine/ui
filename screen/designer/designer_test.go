@@ -366,7 +366,8 @@ func TestFollowsTheFile(t *testing.T) {
 	a.SetRoot(d)
 	wait := func(done func() bool) bool {
 		for range 500 {
-			if a.Frame(); done() {
+			a.Frame()
+			if done() {
 				return true
 			}
 			time.Sleep(time.Millisecond)

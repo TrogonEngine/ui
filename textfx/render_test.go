@@ -643,7 +643,7 @@ func TestReachIsEnough(t *testing.T) {
 				for y := range img.Rect.Dy() {
 					for x := range img.Rect.Dx() {
 						edge := x == 0 || y == 0 || x == img.Rect.Dx()-1 || y == img.Rect.Dy()-1
-						if a := img.RGBAAt(x, y).A; edge && a > 6 && !image.Pt(x, y).Add(at).In(ink) && !(l.name == "reflection" && y+at.Y >= ink.Max.Y) {
+						if a := img.RGBAAt(x, y).A; edge && a > 6 && !image.Pt(x, y).Add(at).In(ink) && (l.name != "reflection" || y+at.Y < ink.Max.Y) {
 							t.Fatalf("%s at scale %g, %d: alpha %d at the edge of the picture, %d, %d of %v", l.name, scale, i, a, x, y, img.Rect)
 						}
 					}
@@ -799,8 +799,9 @@ func oddEffects(r *rand.Rand) []Effect {
 			return Func{Reach: f(9), Animated: yes(), Color: func(p Pixel) widget.Color { return widget.Color{R: p.Distance, G: c.G, B: c.B, A: c.A} }}
 		},
 	}
-	var out []Effect
-	for range r.IntN(8) {
+	count := r.IntN(8)
+	out := make([]Effect, 0, count)
+	for range count {
 		out = append(out, all[r.IntN(len(all))]())
 	}
 	return out

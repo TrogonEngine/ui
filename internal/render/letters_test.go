@@ -278,13 +278,13 @@ func TestLetterGroups(t *testing.T) {
 
 func TestLetterLayout_Equal(t *testing.T) {
 	c := NewSceneCanvas(scene.NewScene(), 100, 100)
-	make := func(scale float32, at geometry.Point, text string, style widget.TextStyle) LetterLayout {
+	layout := func(scale float32, at geometry.Point, text string, style widget.TextStyle) LetterLayout {
 		box := geometry.NewRect(at.X, at.Y, 80, 30)
 		l, _ := NewLetterLayout(c, scale, box, []TextLine{{text, box}}, style)
 		return l
 	}
 	style := widget.TextStyle{FontSize: 20, Color: widget.ColorBlack}
-	base := make(1.5, geometry.Pt(2, 2), "a", style)
+	base := layout(1.5, geometry.Pt(2, 2), "a", style)
 	red := style
 	red.Color = widget.ColorRed
 	bold := style
@@ -293,14 +293,14 @@ func TestLetterLayout_Equal(t *testing.T) {
 		l    LetterLayout
 		want bool
 	}{
-		"same":                      {make(1.5, geometry.Pt(2, 2), "a", style), true},
-		"moved by whole pixels":     {make(1.5, geometry.Pt(4, 8), "a", style), true},
-		"other color":               {make(1.5, geometry.Pt(2, 2), "a", red), true},
-		"moved by half a pixel":     {make(1.5, geometry.Pt(3, 2), "a", style), false},
-		"other scale":               {make(2, geometry.Pt(2, 2), "a", style), false},
-		"other text":                {make(1.5, geometry.Pt(2, 2), "b", style), false},
-		"other style":               {make(1.5, geometry.Pt(2, 2), "a", bold), false},
-		"less than a point further": {make(1.5, geometry.Pt(2.3, 2), "a", style), true},
+		"same":                      {layout(1.5, geometry.Pt(2, 2), "a", style), true},
+		"moved by whole pixels":     {layout(1.5, geometry.Pt(4, 8), "a", style), true},
+		"other color":               {layout(1.5, geometry.Pt(2, 2), "a", red), true},
+		"moved by half a pixel":     {layout(1.5, geometry.Pt(3, 2), "a", style), false},
+		"other scale":               {layout(2, geometry.Pt(2, 2), "a", style), false},
+		"other text":                {layout(1.5, geometry.Pt(2, 2), "b", style), false},
+		"other style":               {layout(1.5, geometry.Pt(2, 2), "a", bold), false},
+		"less than a point further": {layout(1.5, geometry.Pt(2.3, 2), "a", style), true},
 	} {
 		if got := base.Equal(tt.l); got != tt.want {
 			t.Errorf("%s: Equal = %v, want %v", name, got, tt.want)

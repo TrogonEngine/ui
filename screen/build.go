@@ -171,7 +171,7 @@ type bound struct {
 	missing bool
 }
 
-func (b *builder) fail(s *scope, pos Pos, format string, args ...any) {
+func (b *builder) failf(s *scope, pos Pos, format string, args ...any) {
 	e := &Error{File: s.file, Pos: pos, Msg: fmt.Sprintf(format, args...)}
 	b.fails++
 	// A form that is used twice has its mistakes once.
@@ -195,6 +195,15 @@ func (b *builder) resolve(v bound) bound {
 	return v
 }
 
+// Words of the format that the code knows too.
+const (
+	wordTrue   = "true"
+	wordFalse  = "false"
+	wordFill   = "fill"
+	wordHug    = "hug"
+	wordCenter = "center"
+)
+
 // knows reports whether a name is a word of the property itself. It wins
 // over a property of the form with the same name, so that "property title"
 // does not change what "style: title" means.
@@ -204,9 +213,9 @@ func (b *builder) knows(p *Prop, v Value) bool {
 	case KindID:
 		ok = true
 	case KindBool:
-		ok = v.Text == "true" || v.Text == "false"
+		ok = v.Text == wordTrue || v.Text == wordFalse
 	case KindSize:
-		ok = v.Text == "fill" || v.Text == "hug"
+		ok = v.Text == wordFill || v.Text == wordHug
 	case KindChoice:
 		ok = slices.Contains(p.Choices, v.Text)
 	case KindColor:
@@ -228,7 +237,7 @@ func (b *builder) declare(s *scope, root, use *Node, outer *scope) {
 			continue
 		}
 		if _, twice := s.props[it.Name]; twice {
-			b.fail(s, it.Pos, "property %s is declared twice", it.Name)
+			b.failf(s, it.Pos, "property %s is declared twice", it.Name)
 		}
 		v := bound{Value: it.Value}
 		if use != nil {
@@ -238,7 +247,7 @@ func (b *builder) declare(s *scope, root, use *Node, outer *scope) {
 				}
 			}
 			if v.Kind == NoValue {
-				b.fail(outer, use.Pos, "%s needs %s", use.Type, it.Name)
+				b.failf(outer, use.Pos, "%s needs %s", use.Type, it.Name)
 			}
 		} else if v.Kind == NoValue {
 			v = bound{Value: Value{Kind: Name, Text: it.Name, Pos: it.Pos}, missing: true}
@@ -259,16 +268,16 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 		return b.use(n, s, top)
 	}
 	if t.IsEffect() {
-		b.fail(s, n.Pos, "%s is an effect, and stands only inside a Text or a Button", n.Type)
+		b.failf(s, n.Pos, "%s is an effect, and stands only inside a Text or a Button", n.Type)
 		return nil
 	}
 	before := b.fails
 	a := b.args(n, s, t)
 	if t.Children == NoChildren && len(a.kids) > 0 {
-		b.fail(s, a.kids[0].Pos, "%s cannot have widgets inside", n.Type)
+		b.failf(s, a.kids[0].Pos, "%s cannot have widgets inside", n.Type)
 	}
 	if t.Children == OneChild && len(a.kids) != 1 {
-		b.fail(s, n.Pos, "%s needs one widget inside, and has %d", n.Type, len(a.kids))
+		b.failf(s, n.Pos, "%s needs one widget inside, and has %d", n.Type, len(a.kids))
 	}
 	if t.Children == EffectChildren {
 		a.effects = b.effects(n, a.kids, s)
@@ -299,17 +308,17 @@ func (b *builder) args(n *Node, s *scope, t *Type) *Args {
 		}
 		if it.Property {
 			if n != b.rootOf(s) {
-				b.fail(s, it.Pos, "a property is declared in the outermost widget of a file")
+				b.failf(s, it.Pos, "a property is declared in the outermost widget of a file")
 			}
 			continue
 		}
 		p := t.prop(it.Name)
 		if p == nil {
-			b.fail(s, it.Pos, "%s has no property %s%s", n.Type, it.Name, near(it.Name, t.props()))
+			b.failf(s, it.Pos, "%s has no property %s%s", n.Type, it.Name, near(it.Name, t.props()))
 			continue
 		}
 		if _, twice := a.values[it.Name]; twice {
-			b.fail(s, it.Pos, "%s is set twice", it.Name)
+			b.failf(s, it.Pos, "%s is set twice", it.Name)
 		}
 		v := bound{Value: it.Value, in: s}
 		if !b.knows(p, it.Value) {
@@ -342,7 +351,7 @@ func (b *builder) rootOf(s *scope) *Node {
 func (b *builder) use(n *Node, s *scope, top bool) widget.Widget {
 	f := b.form(n, s)
 	if f != nil && f.root != nil && b.role(n, s) == effectRole {
-		b.fail(s, n.Pos, "%s is an effect, and stands only inside a Text or a Button", n.Type)
+		b.failf(s, n.Pos, "%s is an effect, and stands only inside a Text or a Button", n.Type)
 		return nil
 	}
 	inner, a := b.enter(n, s, f, &Type{Name: n.Type})
@@ -369,7 +378,7 @@ func (b *builder) enter(n *Node, s *scope, f *form, t *Type) (inner *scope, a *A
 	}
 	if b.depth == 50 {
 		b.loop = true
-		b.fail(s, n.Pos, "%s contains itself", n.Type)
+		b.failf(s, n.Pos, "%s contains itself", n.Type)
 		return nil, nil
 	}
 	b.depth++
@@ -392,9 +401,9 @@ func (b *builder) enter(n *Node, s *scope, f *form, t *Type) (inner *scope, a *A
 	for _, it := range n.Items {
 		switch {
 		case it.Child != nil:
-			b.fail(s, it.Pos, "%s cannot have anything inside", n.Type)
+			b.failf(s, it.Pos, "%s cannot have anything inside", n.Type)
 		case it.Property:
-			b.fail(s, it.Pos, "a property is declared in the outermost widget of a file")
+			b.failf(s, it.Pos, "a property is declared in the outermost widget of a file")
 		case !declared[it.Name]:
 			own.Items = append(own.Items, it)
 		}
@@ -429,11 +438,11 @@ func (b *builder) form(n *Node, s *scope) *form {
 		src, err = fs.ReadFile(b.Files, file)
 	}
 	if file == b.name {
-		b.fail(s, n.Pos, "%s contains itself", n.Type)
+		b.failf(s, n.Pos, "%s contains itself", n.Type)
 		return nil
 	}
 	if err != nil {
-		b.fail(s, n.Pos, "there is no widget %s%s", n.Type, near(n.Type, b.typeNames()))
+		b.failf(s, n.Pos, "there is no widget %s%s", n.Type, near(n.Type, b.typeNames()))
 		return nil
 	}
 	f := &form{file: file}
@@ -493,7 +502,7 @@ func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) 
 	if top || anchored || a.Has("x") || a.Has("y") || a.Has("visible") ||
 		width != (primitives.Extent{}) || height != (primitives.Extent{}) {
 		sized := primitives.Sized(w, width, height).
-			Anchor(primitives.Anchor(a.Choice("anchor", 0))).
+			Anchor(choice[primitives.Anchor](a, "anchor")).
 			Offset(a.Number("x", 0), a.Number("y", 0))
 		if a.Has("visible") {
 			sized.ShowSignal(a.LiveBool("visible", true))
@@ -514,7 +523,7 @@ func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) 
 	if id, ok := a.values["id"]; ok && !s.row {
 		name := s.ids + id.Text
 		if b.view.ids[name] != nil {
-			b.fail(s, id.Pos, "the id %s is used twice", name)
+			b.failf(s, id.Pos, "the id %s is used twice", name)
 		}
 		b.view.ids[name] = w
 		b.view.names[w], b.view.names[out] = name, name
@@ -524,115 +533,111 @@ func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) 
 
 // check reports a value that does not fit its property.
 func (b *builder) check(p *Prop, v bound) {
-	bad := func() {
-		what := p.Kind.String()
-		if p.Kind == KindChoice {
-			what = "one of " + strings.Join(p.Choices, ", ")
-		}
-		found := v.String()
-		if v.Kind == Name && p.Kind == KindChoice {
-			found += near(v.Text, p.Choices)
-		}
-		b.fail(v.in, v.Pos, "%s takes %s, not %s", p.Name, what, found)
-	}
-	if v.missing && !((p.Live || p.Kind == KindAction) && b.Data.Preview) {
-		b.fail(v.in, v.Pos, "%s needs a default to be shown on its own, such as property %s: 1", v.Text, v.Text)
+	if v.missing && (!b.Data.Preview || !p.Live && p.Kind != KindAction) {
+		b.failf(v.in, v.Pos, "%s needs a default to be shown on its own, such as property %s: 1", v.Text, v.Text)
 		return
 	}
 	if v.Kind == Name && p.Live && !b.literal(p, v) {
 		b.checkLive(p, v)
 		return
 	}
+	if b.fits(p, v) {
+		b.checkContent(p, v)
+		return
+	}
+	what, found := p.Kind.String(), v.String()
+	if p.Kind == KindChoice {
+		what = "one of " + strings.Join(p.Choices, ", ")
+		if v.Kind == Name {
+			found += near(v.Text, p.Choices)
+		}
+	}
+	b.failf(v.in, v.Pos, "%s takes %s, not %s", p.Name, what, found)
+}
+
+// fits reports whether a value has the form that its property takes.
+func (b *builder) fits(p *Prop, v bound) bool {
 	switch p.Kind {
 	case KindNumber:
-		if v.Kind != Number {
-			bad()
-		}
+		return v.Kind == Number
 	case KindText, KindKey:
-		if v.Kind != String {
-			bad()
-		} else if p.Kind == KindKey && b.Data.Text != nil {
-			if _, ok := b.Data.Text(v.Text); !ok && !b.Data.Preview {
-				b.fail(v.in, v.Pos, "there is no text for %s", v)
-			}
-		}
+		return v.Kind == String
 	case KindBool:
-		if v.Kind != Name || v.Text != "true" && v.Text != "false" {
-			bad()
-		}
+		return v.Kind == Name && (v.Text == wordTrue || v.Text == wordFalse)
 	case KindChoice:
-		if v.Kind != Name || !slices.Contains(p.Choices, v.Text) {
-			bad()
+		return v.Kind == Name && slices.Contains(p.Choices, v.Text)
+	case KindColor:
+		_, ok := parseColor(v.Text)
+		return v.Kind == Name || v.Kind == String && ok
+	case KindTextStyle, KindBoxStyle, KindAction:
+		return v.Kind == Name
+	case KindSize:
+		return v.Kind == Number || v.Kind == Name && (v.Text == wordFill || v.Text == wordHug)
+	case KindSides, KindTexts, KindNumbers, KindColors:
+		return b.fitsList(p, v)
+	case KindItems:
+		return false // only the program has them
+	case KindID:
+		return v.Kind == Name && !strings.Contains(v.Text, ".")
+	}
+	return true
+}
+
+// fitsList is fits for the properties that take several values.
+func (b *builder) fitsList(p *Prop, v bound) bool {
+	all := func(k ValueKind) bool {
+		return !slices.ContainsFunc(v.List, func(e Value) bool { return e.Kind != k })
+	}
+	switch p.Kind {
+	case KindSides:
+		return v.Kind == Number || v.Kind == List && (len(v.List) == 2 || len(v.List) == 4) && all(Number)
+	case KindTexts:
+		return v.Kind == List && all(String)
+	case KindNumbers:
+		return v.Kind == List && len(v.List) > 0 &&
+			!slices.ContainsFunc(v.List, func(e Value) bool { return b.element(v, e).Kind != Number })
+	}
+	return v.Kind == List && len(v.List) > 0 // checkContent looks at the colors
+}
+
+// checkContent reports a value that has the right form, but names something
+// that does not exist or is out of range.
+func (b *builder) checkContent(p *Prop, v bound) {
+	switch p.Kind {
+	case KindKey:
+		if b.Data.Text == nil {
+			return
+		}
+		if _, ok := b.Data.Text(v.Text); !ok && !b.Data.Preview {
+			b.failf(v.in, v.Pos, "there is no text for %s", v)
 		}
 	case KindColor:
 		if v.Kind == Name {
-			if _, ok := b.Look.Colors[v.Text]; !ok {
-				b.fail(v.in, v.Pos, "there is no color %s%s", v.Text, near(v.Text, slices.Collect(maps.Keys(b.Look.Colors))))
-			}
-		} else if _, ok := parseColor(v.Text); v.Kind != String || !ok {
-			bad()
-		}
-	case KindTextStyle:
-		if _, ok := b.Look.Text[v.Text]; v.Kind != Name {
-			bad()
-		} else if !ok {
-			b.fail(v.in, v.Pos, "there is no text style %s%s", v.Text, near(v.Text, slices.Collect(maps.Keys(b.Look.Text))))
-		}
-	case KindBoxStyle:
-		if _, ok := b.Look.Box[v.Text]; v.Kind != Name {
-			bad()
-		} else if !ok {
-			b.fail(v.in, v.Pos, "there is no container style %s%s", v.Text, near(v.Text, slices.Collect(maps.Keys(b.Look.Box))))
-		}
-	case KindSize:
-		if v.Kind != Number && (v.Kind != Name || v.Text != "fill" && v.Text != "hug") {
-			bad()
-		} else if v.Kind == Number && v.Num() < 0 {
-			b.fail(v.in, v.Pos, "%s cannot be less than 0", p.Name)
-		}
-	case KindSides:
-		ok := v.Kind == Number || v.Kind == List && (len(v.List) == 2 || len(v.List) == 4)
-		for _, e := range v.List {
-			ok = ok && e.Kind == Number
-		}
-		if !ok {
-			bad()
-		}
-	case KindTexts:
-		ok := v.Kind == List
-		for _, e := range v.List {
-			ok = ok && e.Kind == String
-		}
-		if !ok {
-			bad()
-		}
-	case KindNumbers:
-		ok := v.Kind == List && len(v.List) > 0
-		for _, e := range v.List {
-			ok = ok && b.element(v, e).Kind == Number
-		}
-		if !ok {
-			bad()
+			checkName(b, v, "color", b.Look.Colors)
 		}
 	case KindColors:
-		if v.Kind != List || len(v.List) == 0 {
-			bad()
-		}
 		for _, e := range v.List {
 			b.check(&Prop{Name: p.Name, Kind: KindColor}, b.element(v, e))
 		}
-	case KindItems:
-		bad() // only the program has them
+	case KindTextStyle:
+		checkName(b, v, "text style", b.Look.Text)
+	case KindBoxStyle:
+		checkName(b, v, "container style", b.Look.Box)
+	case KindSize:
+		if v.Kind == Number && v.Num() < 0 {
+			b.failf(v.in, v.Pos, "%s cannot be less than 0", p.Name)
+		}
 	case KindAction:
-		if v.Kind != Name {
-			bad()
-		} else if _, ok, loose := b.action(v); !ok && !loose {
-			b.fail(v.in, v.Pos, "there is no action %s%s", v.Text, near(v.Text, b.names(v, true)))
+		if _, ok, loose := b.action(v); !ok && !loose {
+			b.failf(v.in, v.Pos, "there is no action %s%s", v.Text, near(v.Text, b.names(v, true)))
 		}
-	case KindID:
-		if v.Kind != Name || strings.Contains(v.Text, ".") {
-			bad()
-		}
+	}
+}
+
+// checkName reports a name that the look does not have.
+func checkName[T any](b *builder, v bound, what string, names map[string]T) {
+	if _, ok := names[v.Text]; !ok {
+		b.failf(v.in, v.Pos, "there is no %s %s%s", what, v.Text, near(v.Text, slices.Collect(maps.Keys(names))))
 	}
 }
 
@@ -652,7 +657,7 @@ func (b *builder) element(list bound, e Value) bound {
 func (b *builder) literal(p *Prop, v bound) bool {
 	switch p.Kind {
 	case KindBool:
-		return v.Text == "true" || v.Text == "false"
+		return v.Text == wordTrue || v.Text == wordFalse
 	case KindColor:
 		return !strings.Contains(v.Text, ".")
 	}
@@ -664,7 +669,7 @@ func (b *builder) checkLive(p *Prop, v bound) {
 	data, ok, loose := b.value(v)
 	if !ok {
 		if !loose {
-			b.fail(v.in, v.Pos, "there is no value %s%s", v.Text, near(v.Text, b.names(v, false)))
+			b.failf(v.in, v.Pos, "there is no value %s%s", v.Text, near(v.Text, b.names(v, false)))
 		}
 		return
 	}
@@ -683,7 +688,7 @@ func (b *builder) checkLive(p *Prop, v bound) {
 		_, ok = itemsSignal(data)
 	}
 	if !ok {
-		b.fail(v.in, v.Pos, "%s takes %s, and %s is a %T", p.Name, p.Kind, v.Text, data)
+		b.failf(v.in, v.Pos, "%s takes %s, and %s is a %T", p.Name, p.Kind, v.Text, data)
 	}
 }
 
@@ -709,16 +714,16 @@ func (a *Args) Look() *Look { return a.b.Look }
 // Files returns the folder of the screen files, or nil.
 func (a *Args) Files() fs.FS { return a.b.Files }
 
-// Fail reports a mistake in a property, at its place in the file.
-func (a *Args) Fail(prop, format string, args ...any) {
+// Failf reports a mistake in a property, at its place in the file.
+func (a *Args) Failf(prop, format string, args ...any) {
 	if a.quiet {
 		return
 	}
 	if v, ok := a.values[prop]; ok {
-		a.b.fail(v.in, v.Pos, format, args...)
+		a.b.failf(v.in, v.Pos, format, args...)
 		return
 	}
-	a.b.fail(a.in, a.node.Pos, format, args...)
+	a.b.failf(a.in, a.node.Pos, format, args...)
 }
 
 // Has reports whether a property is set.
@@ -748,7 +753,7 @@ func (a *Args) Numbers(prop string) []float32 {
 // Bool returns true or false.
 func (a *Args) Bool(prop string, def bool) bool {
 	if v := a.values[prop]; v.Kind == Name {
-		return v.Text == "true"
+		return v.Text == wordTrue
 	}
 	return def
 }
@@ -764,6 +769,12 @@ func (a *Args) Choice(prop string, def int) int {
 		return slices.Index(p.Choices, v.Text)
 	}
 	return def
+}
+
+// choice returns the position of a choice as a type that counts the same way.
+// The first one is the default.
+func choice[T ~uint8](a *Args, prop string) T {
+	return T(a.Choice(prop, 0))
 }
 
 // String returns a text, or the name that a style or an id has.
@@ -833,8 +844,8 @@ func (a *Args) LiveBool(prop string, def bool) state.ReadonlySignal[bool] {
 		s, _ := boolSignal(d)
 		return s
 	}
-	if v := a.values[prop]; v.Kind == Name && (v.Text == "true" || v.Text == "false") {
-		def = v.Text == "true"
+	if v := a.values[prop]; v.Kind == Name && (v.Text == wordTrue || v.Text == wordFalse) {
+		def = v.Text == wordTrue
 	}
 	return state.NewSignal(def)
 }
@@ -915,7 +926,7 @@ func (a *Args) Text(prop, key string, decimals int) state.ReadonlySignal[string]
 		return a.LiveText(prop, decimals)
 	}
 	if a.Has(prop) {
-		a.Fail(key, "use %s or %s, not both", prop, key)
+		a.Failf(key, "use %s or %s, not both", prop, key)
 	}
 	k := a.values[key].Text
 	if a.b.Data.Text != nil {

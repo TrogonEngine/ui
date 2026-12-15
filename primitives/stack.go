@@ -94,21 +94,14 @@ func (b *BoxWidget) layoutStack(ctx widget.Context, c geometry.Constraints) geom
 	size := geometry.Sz(inner.MinWidth, inner.MinHeight)
 	fillX, fillY := false, false
 	for _, w := range children {
-		x, y := extentOf(w, true, false), extentOf(w, false, false)
-		own := inner.Loosen()
-		if x.flex(w, true) == widget.FlexRigid {
-			own.MaxWidth = geometry.Infinity
-		}
-		if y.flex(w, false) == widget.FlexRigid {
-			own.MaxHeight = geometry.Infinity
-		}
+		own, x, y := stacked(w, inner.Loosen())
 		s, _ := widget.MeasureChild(w, ctx, own)
-		if x.flex(w, true) == widget.FlexFill && !hugs(w, true) {
+		if x == widget.FlexFill && !hugs(w, true) {
 			fillX = true
 		} else {
 			size.Width = max(size.Width, s.Width)
 		}
-		if y.flex(w, false) == widget.FlexFill && !hugs(w, false) {
+		if y == widget.FlexFill && !hugs(w, false) {
 			fillY = true
 		} else {
 			size.Height = max(size.Height, s.Height)
@@ -123,14 +116,7 @@ func (b *BoxWidget) layoutStack(ctx widget.Context, c geometry.Constraints) geom
 	size = geometry.Sz(min(size.Width, inner.MaxWidth), min(size.Height, inner.MaxHeight))
 
 	for _, w := range children {
-		x, y := extentOf(w, true, false), extentOf(w, false, false)
-		own := geometry.Loose(size)
-		if x.flex(w, true) == widget.FlexRigid {
-			own.MaxWidth = geometry.Infinity
-		}
-		if y.flex(w, false) == widget.FlexRigid {
-			own.MaxHeight = geometry.Infinity
-		}
+		own, _, _ := stacked(w, geometry.Loose(size))
 		s := widget.LayoutChild(w, ctx, own)
 		var anchor Anchor
 		var off geometry.Point
@@ -152,6 +138,19 @@ func (b *BoxWidget) layoutStack(ctx widget.Context, c geometry.Constraints) geom
 	return b.finish(c, size)
 }
 
+// stacked returns the limits for a child of a stack, and how it takes space in
+// both directions. What cannot shrink is not told the limit of the stack.
+func stacked(w widget.Widget, limit geometry.Constraints) (own geometry.Constraints, x, y widget.Flex) {
+	x, y = extentOf(w, true, false).flex(w, true), extentOf(w, false, false).flex(w, false)
+	if x == widget.FlexRigid {
+		limit.MaxWidth = geometry.Infinity
+	}
+	if y == widget.FlexRigid {
+		limit.MaxHeight = geometry.Infinity
+	}
+	return limit, x, y
+}
+
 // finish sets the size of the box around its content.
 func (b *BoxWidget) finish(c geometry.Constraints, content geometry.Size) geometry.Size {
 	size := c.Constrain(content.Add(insets(b.style.Padding)))
@@ -170,62 +169,15 @@ func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geome
 	gap := b.style.Gap
 	count := float32(b.columns)
 
-	most := geometry.Infinity
-	if inner.HasBoundedWidth() {
-		most = max(0, (inner.MaxWidth-gap*(count-1))/count)
-	}
-	column := max(0, (inner.MinWidth-gap*(count-1))/count)
-	if !b.hug && flexOf(children, true, false) == widget.FlexFill && most < geometry.Infinity {
-		column = most
-	}
-	if column < most {
-		for _, w := range children {
-			own := geometry.Constraints{MaxWidth: most, MaxHeight: geometry.Infinity}
-			if b.hug && widget.LayoutFlexOf(content(w), true) == widget.FlexFill {
-				own.MaxWidth = geometry.Infinity // or a text field takes the most
-			}
-			if s, _ := widget.MeasureChild(w, ctx, own); s.Width < geometry.Infinity {
-				column = max(column, min(s.Width, most))
-			}
-		}
-	}
-
-	// Rows are as high as their highest child, and share the height that is
-	// left over if a child of theirs fills.
-	rows := (len(children) + b.columns - 1) / b.columns
-	heights := make([]float32, rows)
-	var used, fills float32
-	filling := make([]bool, rows)
-	cell := func(i int, low, high float32) geometry.Constraints {
-		l := geometry.Constraints{MaxWidth: column, MinHeight: low, MaxHeight: high}
+	column := b.gridColumn(ctx, children, inner)
+	cell := func(high float32) geometry.Constraints {
+		l := geometry.Constraints{MaxWidth: column, MaxHeight: high}
 		if b.crossAlign == CrossAxisStretch || !b.crossAlignSet {
 			l.MinWidth = column
 		}
 		return l
 	}
-	for i, w := range children {
-		r := i / b.columns
-		if extentOf(w, false, false).flex(w, false) == widget.FlexFill && inner.HasBoundedHeight() {
-			filling[r] = true
-			continue
-		}
-		s, _ := widget.MeasureChild(w, ctx, cell(i, 0, geometry.Infinity))
-		heights[r] = max(heights[r], s.Height)
-	}
-	for r, h := range heights {
-		if used += h; filling[r] {
-			fills++
-		}
-	}
-	used += gap * float32(rows-1)
-	if rest := inner.MaxHeight - used; fills > 0 && rest > 0 && !b.hug {
-		for r := range heights {
-			if filling[r] {
-				heights[r] += rest / fills
-			}
-		}
-		used = inner.MaxHeight
-	}
+	heights, used := b.gridRows(ctx, children, inner, cell(geometry.Infinity))
 
 	var top float32
 	for i, w := range children {
@@ -233,7 +185,7 @@ func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geome
 		if i > 0 && i%b.columns == 0 {
 			top += heights[r-1] + gap
 		}
-		l := cell(i, 0, heights[r])
+		l := cell(heights[r])
 		if extentOf(w, false, false).mode == extentAuto && (b.crossAlign == CrossAxisStretch || !b.crossAlignSet) {
 			l.MinHeight = heights[r]
 		}
@@ -255,4 +207,63 @@ func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geome
 		}
 	}
 	return b.finish(c, geometry.Sz(column*count+gap*(count-1), used))
+}
+
+// gridColumn returns the width of the columns of a grid.
+func (b *BoxWidget) gridColumn(ctx widget.Context, children []widget.Widget, inner geometry.Constraints) float32 {
+	gap, count := b.style.Gap, float32(b.columns)
+	most := geometry.Infinity
+	if inner.HasBoundedWidth() {
+		most = max(0, (inner.MaxWidth-gap*(count-1))/count)
+	}
+	column := max(0, (inner.MinWidth-gap*(count-1))/count)
+	if !b.hug && flexOf(children, true, false) == widget.FlexFill && most < geometry.Infinity {
+		column = most
+	}
+	if column < most {
+		for _, w := range children {
+			own := geometry.Constraints{MaxWidth: most, MaxHeight: geometry.Infinity}
+			if b.hug && widget.LayoutFlexOf(content(w), true) == widget.FlexFill {
+				own.MaxWidth = geometry.Infinity // or a text field takes the most
+			}
+			if s, _ := widget.MeasureChild(w, ctx, own); s.Width < geometry.Infinity {
+				column = max(column, min(s.Width, most))
+			}
+		}
+	}
+	return column
+}
+
+// gridRows returns the heights of the rows of a grid, and what they and the
+// gaps take. They are as high as their highest child, and share the height
+// that is left over if a child of theirs fills.
+func (b *BoxWidget) gridRows(ctx widget.Context, children []widget.Widget, inner, cell geometry.Constraints) (heights []float32, used float32) {
+	rows := (len(children) + b.columns - 1) / b.columns
+	heights = make([]float32, rows)
+	filling := make([]bool, rows)
+	for i, w := range children {
+		r := i / b.columns
+		if extentOf(w, false, false).flex(w, false) == widget.FlexFill && inner.HasBoundedHeight() {
+			filling[r] = true
+			continue
+		}
+		s, _ := widget.MeasureChild(w, ctx, cell)
+		heights[r] = max(heights[r], s.Height)
+	}
+	var fills float32
+	for r, h := range heights {
+		if used += h; filling[r] {
+			fills++
+		}
+	}
+	used += b.style.Gap * float32(rows-1)
+	if rest := inner.MaxHeight - used; fills > 0 && rest > 0 && !b.hug {
+		for r := range heights {
+			if filling[r] {
+				heights[r] += rest / fills
+			}
+		}
+		used = inner.MaxHeight
+	}
+	return heights, used
 }

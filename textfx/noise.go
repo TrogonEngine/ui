@@ -25,13 +25,19 @@ var slopes = func() (s [64][2]float32) {
 	return s
 }()
 
+// low returns the low bits of a number, which is all that a hash needs.
+func low(v int) uint32 { return uint32(v) } //nolint:gosec // see above
+
+// low64 is like low, for a whole number that may be too large for an int.
+func low64(v float64) uint32 { return uint32(int64(v)) } //nolint:gosec // see low
+
 // noise is gradient noise, about from -0.7 to 0.7, with one hill or hollow
 // for a unit. It has moved to the right by a number of units.
 func noise(x, y float32, moved int, seed uint32) float32 {
 	ix, iy := floor(x), floor(y)
 	fx, fy := x-float32(ix), y-float32(iy)
 	at := func(cx, cy int, dx, dy float32) float32 {
-		s := &slopes[hash(uint32(cx-moved), uint32(cy), seed)%64]
+		s := &slopes[hash(low(cx-moved), low(cy), seed)%64]
 		return s[0]*dx + s[1]*dy
 	}
 	u := fx * fx * fx * (fx*(fx*6-15) + 10)

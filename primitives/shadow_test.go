@@ -17,17 +17,17 @@ func TestShadowLevels(t *testing.T) {
 	}
 	last := 0.0
 	for level := 1; level <= maxShadowLevel; level++ {
-		clear, reach := 1.0, float32(0)
+		through, reach := 1.0, float32(0)
 		for i, l := range shadowLayers(level, 8) {
 			if l.alpha < .0025 || l.alpha > .05 || l.radius < 0 {
 				t.Errorf("level %d layer %d: %+v", level, i, l)
 			}
-			clear *= 1 - float64(l.alpha)
+			through *= 1 - float64(l.alpha)
 			reach = max(reach, l.spread+l.offsetY)
 		}
 		// Stronger and further with every level, and never a black slab.
-		if dark := (1 - clear) * float64(reach); dark <= last || 1-clear > .45 {
-			t.Errorf("level %d: opacity %.2f, reach %.1f", level, 1-clear, reach)
+		if dark := (1 - through) * float64(reach); dark <= last || 1-through > .45 {
+			t.Errorf("level %d: opacity %.2f, reach %.1f", level, 1-through, reach)
 		} else {
 			last = dark
 		}
@@ -48,7 +48,7 @@ func TestShadowMatchesGaussian(t *testing.T) {
 				return (math.Erf((size-v)/(sigma*math.Sqrt2)) + math.Erf(v/(sigma*math.Sqrt2))) / 2
 			}
 			at := func(x, y float64) float64 { // a point in a box of size, unshifted
-				clear := 1.0
+				through := 1.0
 				for _, l := range c.layers() {
 					s := float64(l.spread)
 					r := max(0, 1.5*float64(l.radius)+s)
@@ -57,10 +57,10 @@ func TestShadowMatchesGaussian(t *testing.T) {
 					qx, qy := math.Abs(x-size/2)-half+r, math.Abs(y-size/2)-half+r
 					d := math.Hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
 					if d < 0 {
-						clear *= 1 - float64(l.alpha)
+						through *= 1 - float64(l.alpha)
 					}
 				}
-				return 1 - clear
+				return 1 - through
 			}
 			for v := -2 * c.blur; v < 2*c.blur; v += .25 {
 				if got, want := at(v, size/2), c.alpha*share(v); math.Abs(got-want) > .011 {

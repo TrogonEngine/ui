@@ -79,8 +79,9 @@ func TestGallery(t *testing.T) {
 	}
 	kinds := []textfx.Antialias{textfx.Off, textfx.Normal, textfx.High}
 	for _, scale := range []float32{1, 2} {
-		var all, small []*image.RGBA
-		for _, l := range All() {
+		looks := All()
+		all, small := make([]*image.RGBA, 0, len(looks)), make([]*image.RGBA, 0, len(looks))
+		for _, l := range looks {
 			img := show(t, l, 100, scale, textfx.Normal)
 			all = append(all, img)
 			save(t, filepath.Join(dir, fmt.Sprintf("look-%s@%gx.png", strings.ToLower(l.Name), scale)), img)

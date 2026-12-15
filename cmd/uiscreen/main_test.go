@@ -87,17 +87,20 @@ func TestSaveDoesNotOverwriteOthers(t *testing.T) {
 	if err := ed.Set("gap", screen.NumberValue(2)); err != nil {
 		t.Fatal(err)
 	}
-	if save(); read() != ed.Text() || ed.Dirty() {
+	save()
+	if read() != ed.Text() || ed.Dirty() {
 		t.Fatalf("not saved: %s", read())
 	}
 	write(t, filepath.Dir(name), "a.screen", "Row {}\n")
 	if err := ed.Set("gap", screen.NumberValue(3)); err != nil {
 		t.Fatal(err)
 	}
-	if save(); read() != "Row {}\n" || ed.Message() == "" {
+	save()
+	if read() != "Row {}\n" || ed.Message() == "" {
 		t.Error("it replaced another change without asking")
 	}
-	if save(); read() != ed.Text() {
+	save()
+	if read() != ed.Text() {
 		t.Error("the second time does not save")
 	}
 }

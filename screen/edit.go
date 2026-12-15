@@ -66,11 +66,11 @@ func (n *Node) Unset(name string) {
 }
 
 // take removes an item and leaves the comments above it to the next one.
-func (n *Node) take(i int) *Item {
+func (n *Node) take(i int) {
 	it := n.Items[i]
 	n.Items = slices.Delete(n.Items, i, i+1)
 	if len(trimBlank(slices.Clone(it.Before))) == 0 {
-		return it
+		return
 	}
 	if i < len(n.Items) {
 		n.Items[i].Before = append(it.Before, n.Items[i].Before...)
@@ -78,7 +78,6 @@ func (n *Node) take(i int) *Item {
 		n.End = append(it.Before, n.End...)
 	}
 	it.Before = nil
-	return it
 }
 
 // at returns where in Items the child with an index stands, or should.

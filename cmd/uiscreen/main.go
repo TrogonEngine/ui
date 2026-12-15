@@ -110,7 +110,7 @@ func each(names []string, fn func(name string) error) error {
 		if name == "" {
 			name = "."
 		}
-		errs = append(errs, filepath.WalkDir(name, func(path string, d fs.DirEntry, err error) error {
+		errs = append(errs, filepath.WalkDir(name, func(path string, d fs.DirEntry, err error) error { //nolint:gosec // the user names the file
 			if err != nil || d.IsDir() || path != name && filepath.Ext(path) != screen.Ext {
 				return err
 			}
@@ -122,7 +122,7 @@ func each(names []string, fn func(name string) error) error {
 }
 
 func format(name string) error {
-	src, err := os.ReadFile(name)
+	src, err := os.ReadFile(name) //nolint:gosec // the user names the file
 	if err != nil {
 		return err
 	}
@@ -139,7 +139,7 @@ func format(name string) error {
 // replace writes a file so that a crash leaves the old one or the new one.
 func replace(name, text string) error {
 	mode := fs.FileMode(0o644)
-	if info, err := os.Stat(name); err == nil {
+	if info, err := os.Stat(name); err == nil { //nolint:gosec // the user names the file
 		mode = info.Mode().Perm()
 	}
 	f, err := os.CreateTemp(filepath.Dir(name), ".uiscreen-*")
@@ -149,10 +149,10 @@ func replace(name, text string) error {
 	_, err = f.WriteString(text)
 	err = errors.Join(err, f.Chmod(mode), f.Sync(), f.Close())
 	if err == nil {
-		err = os.Rename(f.Name(), name)
+		err = os.Rename(f.Name(), name) //nolint:gosec // the user names the file
 	}
 	if err != nil {
-		_ = os.Remove(f.Name())
+		_ = os.Remove(f.Name()) //nolint:gosec // the user names the file
 	}
 	return err
 }
@@ -166,7 +166,7 @@ type problem struct {
 	Message string `json:"message"`
 }
 
-func check(names []string, size string, game, asJSON bool, out io.Writer) error {
+func check(names []string, size string, forms, asJSON bool, out io.Writer) error {
 	window, err := parseSize(size)
 	if err != nil {
 		return err
@@ -186,12 +186,12 @@ func check(names []string, size string, game, asJSON bool, out io.Writer) error 
 		return err
 	}
 	err = each(names, func(name string) error {
-		ed, err := open(name, game)
+		ed, err := open(name, forms)
 		if err != nil {
 			return err
 		}
 		ed.SetSize(window)
-		if all := (screen.Errors)(nil); errors.As(ed.Err(), &all) {
+		if all := screen.Errors(nil); errors.As(ed.Err(), &all) {
 			for _, e := range all {
 				if err := report(problem{filepath.Join(filepath.Dir(name), e.File), e.Pos.Line, e.Pos.Column, "mistake", e.Msg}); err != nil {
 					return err
@@ -227,7 +227,7 @@ func options(name string, forms bool) screen.Options {
 	return screen.Options{Files: files}
 }
 
-func draw(name, size string, game bool, to string, scale float32) error {
+func draw(name, size string, forms bool, to string, scale float32) error {
 	window, err := parseSize(size)
 	if err != nil {
 		return err
@@ -235,7 +235,7 @@ func draw(name, size string, game bool, to string, scale float32) error {
 	if scale <= 0 || scale > 8 {
 		return errors.New("the scale must be from 0 to 8")
 	}
-	ed, err := open(name, game)
+	ed, err := open(name, forms)
 	if err != nil {
 		return err
 	}
@@ -243,21 +243,21 @@ func draw(name, size string, game bool, to string, scale float32) error {
 		return ed.Err()
 	}
 	ed.SetSize(window)
-	f, err := os.Create(to)
+	f, err := os.Create(to) //nolint:gosec // the user names the file
 	if err != nil {
 		return err
 	}
 	return errors.Join(png.Encode(f, ed.Picture(scale)), f.Close())
 }
 
-func edit(name, size string, game bool) error {
+func edit(name, size string, forms bool) error {
 	window, err := parseSize(size)
 	if err != nil {
 		return err
 	}
-	ed, err := open(name, game)
+	ed, err := open(name, forms)
 	if errors.Is(err, fs.ErrNotExist) {
-		ed, err = designer.NewEditor(filepath.Base(name), "", options(name, game)), nil
+		ed, err = designer.NewEditor(filepath.Base(name), "", options(name, forms)), nil
 	}
 	if err != nil {
 		return err
@@ -277,7 +277,7 @@ func edit(name, size string, game bool) error {
 func saver(ed *designer.Editor, name string) func() {
 	last, warned := ed.SavedText(), ""
 	return func() {
-		src, err := os.ReadFile(name)
+		src, err := os.ReadFile(name) //nolint:gosec // the user names the file
 		disk := string(src)
 		switch {
 		case err != nil && !errors.Is(err, fs.ErrNotExist):

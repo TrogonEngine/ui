@@ -2,6 +2,7 @@ package screen
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"text/scanner"
@@ -145,7 +146,7 @@ func Parse(name, src string) (*File, error) {
 		if !at.IsValid() {
 			at = s.Pos()
 		}
-		p.fail(Pos{at.Line, at.Column}, "%s", msg)
+		p.failf(Pos{at.Line, at.Column}, "%s", msg)
 	}
 	p.next()
 	f := &File{Before: p.above(true)}
@@ -154,7 +155,7 @@ func Parse(name, src string) (*File, error) {
 	f.Root = p.node(typ, pos)
 	f.After = p.beside()
 	if p.tok != scanner.EOF {
-		p.fail(p.pos, "a screen has one widget at the top, so %s must go inside %s", p.found(), typ)
+		p.failf(p.pos, "a screen has one widget at the top, so %s must go inside %s", p.found(), typ)
 	}
 	f.End = trimBlank(p.above(false))
 	if p.err != nil {
@@ -164,7 +165,7 @@ func Parse(name, src string) (*File, error) {
 	return f, nil
 }
 
-func (p *parser) fail(pos Pos, format string, args ...any) {
+func (p *parser) failf(pos Pos, format string, args ...any) {
 	if p.err == nil {
 		p.err = &Error{Pos: pos, Msg: fmt.Sprintf(format, args...)}
 	}
@@ -187,7 +188,7 @@ func (p *parser) next() {
 	end := p.line
 	for {
 		p.tok = p.s.Scan()
-		p.text, p.pos = p.s.TokenText(), Pos{p.s.Position.Line, p.s.Position.Column}
+		p.text, p.pos = p.s.TokenText(), Pos{p.s.Line, p.s.Column}
 		if p.tok == scanner.EOF {
 			at := p.s.Pos()
 			p.pos = Pos{at.Line, at.Column}
@@ -221,7 +222,7 @@ func (p *parser) beside() string {
 // above takes the comments before the current token. The first entry of a
 // block has no blank line before it.
 func (p *parser) above(first bool) []string {
-	c := append(p.same, p.own...)
+	c := slices.Concat(p.same, p.own)
 	p.same, p.own = nil, nil
 	for first && len(c) > 0 && c[0] == "" {
 		c = c[1:]
@@ -241,7 +242,7 @@ func trimBlank(c []string) []string {
 
 func (p *parser) want(tok rune, what string) bool {
 	if p.tok != tok {
-		p.fail(p.pos, "expected %s, found %s", what, p.found())
+		p.failf(p.pos, "expected %s, found %s", what, p.found())
 		return false
 	}
 	p.next()
@@ -249,8 +250,9 @@ func (p *parser) want(tok rune, what string) bool {
 }
 
 func (p *parser) deeper(pos Pos) bool {
-	if p.depth++; p.depth > maxDepth {
-		p.fail(pos, "nested more than %d deep", maxDepth)
+	p.depth++
+	if p.depth > maxDepth {
+		p.failf(pos, "nested more than %d deep", maxDepth)
 		return false
 	}
 	return true
@@ -267,7 +269,7 @@ func (p *parser) node(typ string, pos Pos) *Node {
 	}
 	for p.tok != '}' && p.err == nil {
 		if p.tok == scanner.EOF {
-			p.fail(pos, "%s has no closing }", typ)
+			p.failf(pos, "%s has no closing }", typ)
 			return n
 		}
 		n.Items = append(n.Items, p.item(len(n.Items) == 0))
@@ -294,7 +296,7 @@ func (p *parser) item(first bool) *Item {
 		line := p.pos.Line
 		p.next()
 		if p.pos.Line != line || p.tok == '}' || p.tok == ';' {
-			p.fail(it.Pos, "%s has no value", name)
+			p.failf(it.Pos, "%s has no value", name)
 			return it
 		}
 		it.Value = p.value()
@@ -303,7 +305,7 @@ func (p *parser) item(first bool) *Item {
 	case p.tok == '{':
 		it.Child = p.node(name, it.Pos)
 	default:
-		p.fail(p.pos, "expected : or { after %s, found %s", name, p.found())
+		p.failf(p.pos, "expected : or { after %s, found %s", name, p.found())
 		return it
 	}
 	it.After = p.beside()
@@ -315,7 +317,7 @@ func (p *parser) item(first bool) *Item {
 			it.After += " " + c
 		}
 	} else if p.pos.Line == p.line && p.tok != '}' && p.tok != scanner.EOF {
-		p.fail(p.pos, "expected ; or a new line, found %s", p.found())
+		p.failf(p.pos, "expected ; or a new line, found %s", p.found())
 	}
 	return it
 }
@@ -332,7 +334,7 @@ func (p *parser) value() Value {
 		p.next()
 		v.Text += p.text
 		if p.tok != scanner.Int && p.tok != scanner.Float {
-			p.fail(v.Pos, "expected a number after -, found %s", p.found())
+			p.failf(v.Pos, "expected a number after -, found %s", p.found())
 			break
 		}
 		p.number(v)
@@ -341,7 +343,7 @@ func (p *parser) value() Value {
 		v.Kind = String
 		s, err := strconv.Unquote(p.text)
 		if err != nil {
-			p.fail(p.pos, "%s is not a valid text", p.text)
+			p.failf(p.pos, "%s is not a valid text", p.text)
 		}
 		v.Text = s
 		p.next()
@@ -369,9 +371,9 @@ func (p *parser) value() Value {
 		p.want(']', ", or ]")
 		p.depth--
 	case '\'':
-		p.fail(p.pos, `write text in double quotes: "like this"`)
+		p.failf(p.pos, `write text in double quotes: "like this"`)
 	default:
-		p.fail(p.pos, "expected a value, found %s", p.found())
+		p.failf(p.pos, "expected a value, found %s", p.found())
 	}
 	return v
 }
@@ -380,7 +382,7 @@ func (p *parser) value() Value {
 // such as 0x1p4 and 1e999.
 func (p *parser) number(v Value) {
 	if strings.Trim(v.Text, "-.0123456789") != "" {
-		p.fail(v.Pos, "%s is not a plain number", v.Text)
+		p.failf(v.Pos, "%s is not a plain number", v.Text)
 	}
 }
 

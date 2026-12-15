@@ -102,7 +102,7 @@ func MeasureChild(child Widget, ctx Context, constraints geometry.Constraints) (
 		measureLookup(geometry.Constraints) (size geometry.Size, current, ok bool)
 	})
 	if ok {
-		if size, current, hit := m.measureLookup(constraints); hit && !(current && layoutDebugEnabled) {
+		if size, current, hit := m.measureLookup(constraints); hit && (!current || !layoutDebugEnabled) {
 			return size, current
 		}
 	}

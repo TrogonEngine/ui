@@ -166,8 +166,9 @@ func TestGallery(t *testing.T) {
 		t.Skip("TEXTFX_GALLERY names no folder")
 	}
 	for _, scale := range []float32{1, 2} {
-		var one []*image.RGBA
-		for _, l := range singles() {
+		all := singles()
+		one := make([]*image.RGBA, 0, len(all))
+		for _, l := range all {
 			one = append(one, l.show(t, scale))
 		}
 		save(t, filepath.Join(dir, fmt.Sprintf("singles@%gx.png", scale)), sheet(one, 6))

@@ -28,8 +28,9 @@ func all[T widget.Widget](w widget.Widget) (found []T) {
 }
 
 func texts(w widget.Widget) string {
-	var s []string
-	for _, t := range all[*primitives.TextWidget](w) {
+	found := all[*primitives.TextWidget](w)
+	s := make([]string, 0, len(found))
+	for _, t := range found {
 		s = append(s, t.Content())
 	}
 	return strings.Join(s, " ")

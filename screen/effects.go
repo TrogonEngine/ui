@@ -54,7 +54,7 @@ func (e effect) make(size float32) []textfx.Effect {
 	if e.t.look != nil {
 		scale := e.a.Number("scale", 1)
 		if scale < 0 {
-			e.a.Fail("scale", "scale cannot be less than 0")
+			e.a.Failf("scale", "scale cannot be less than 0")
 		}
 		if scale <= 0 {
 			return nil
@@ -75,7 +75,7 @@ func (b *builder) effects(of *Node, kids []*Node, s *scope) []effect {
 		case noRole:
 			b.node(n, s, false) // says why
 		case widgetRole:
-			b.fail(s, n.Pos, "%s takes only effects inside, such as Shadow, and %s is a widget", of.Type, n.Type)
+			b.failf(s, n.Pos, "%s takes only effects inside, such as Shadow, and %s is a widget", of.Type, n.Type)
 		case effectRole:
 			all = append(all, b.effect(n, s)...)
 		}
@@ -102,7 +102,7 @@ func (b *builder) effect(n *Node, s *scope) []effect {
 		return b.effects(n, a.kids, s)
 	}
 	if len(a.kids) > 0 {
-		b.fail(s, a.kids[0].Pos, "%s cannot have anything inside", n.Type)
+		b.failf(s, a.kids[0].Pos, "%s cannot have anything inside", n.Type)
 	}
 	if b.fails > before {
 		return nil
@@ -217,7 +217,7 @@ func (l *liveEffects) Get() []textfx.Effect {
 }
 
 func (l *liveEffects) SubscribeForever(fn func([]textfx.Effect)) state.Unsubscribe {
-	var all []state.Unsubscribe
+	all := make([]state.Unsubscribe, 0, len(l.values))
 	for _, v := range l.values {
 		all = append(all, v.follow(func() { fn(l.Get()) }))
 	}
@@ -238,6 +238,8 @@ const paintSolid = 3 // how many of paintProps every paint has
 
 // paintProps are the properties of a [textfx.Paint]. An effect that has an
 // angle or a speed of its own calls those of the colors differently.
+//
+//nolint:goconst // a table
 func paintProps(angle, speed string) []Prop {
 	return []Prop{
 		{Name: "color", Kind: KindColor, Live: true, Doc: "One color. The default is the color of the text, black for a Shadow and white for a Shine."},
@@ -254,12 +256,12 @@ func paintProps(angle, speed string) []Prop {
 // paint reads the paintProps.
 func paint(a *Args, angle, speed string) textfx.Paint {
 	p := textfx.Paint{
-		Colors: a.Colors("colors"), Stops: a.Numbers("stops"), Kind: textfx.Kind(a.Choice("kind", 0)),
+		Colors: a.Colors("colors"), Stops: a.Numbers("stops"), Kind: choice[textfx.Kind](a, "kind"),
 		Angle: a.Number(angle, 0), PerLetter: a.Bool("perLetter", false), Speed: a.Number(speed, 0),
 	}
 	if c, ok := a.Color("color"); ok {
 		if len(p.Colors) > 0 {
-			a.Fail("colors", "use color or colors, not both")
+			a.Failf("colors", "use color or colors, not both")
 		}
 		p.Colors = []widget.Color{c}
 	}
@@ -270,10 +272,10 @@ func paint(a *Args, angle, speed string) textfx.Paint {
 // checkStops reports stops that do not fit the colors of a paint.
 func checkStops(a *Args, prop string, p textfx.Paint) {
 	if a.Has(prop) && len(p.Stops) != len(p.Colors) {
-		a.Fail(prop, "%s needs a number for each of the colors, %d instead of %d", prop, len(p.Colors), len(p.Stops))
+		a.Failf(prop, "%s needs a number for each of the colors, %d instead of %d", prop, len(p.Colors), len(p.Stops))
 	}
 	if n := len(p.Stops); n > 0 && (p.Stops[0] < 0 || p.Stops[n-1] > 1 || !slices.IsSorted(p.Stops)) {
-		a.Fail(prop, "%s must go up, from 0 to 1", prop)
+		a.Failf(prop, "%s must go up, from 0 to 1", prop)
 	}
 }
 
@@ -292,14 +294,14 @@ func strength(a *Args, prop string) float32 {
 func seed(a *Args) uint32 {
 	v := float64(a.Number("seed", 0))
 	if v < 0 || v > 1<<24 || v != math.Trunc(v) {
-		a.Fail("seed", "seed must be a whole number from 0")
+		a.Failf("seed", "seed must be a whole number from 0")
 		return 0
 	}
 	return uint32(v)
 }
 
 // effectTypes are the effects of package textfx.
-func effectTypes() []Type {
+func effectTypes() []Type { //nolint:funlen // a table
 	number := func(name, doc string) Prop { return Prop{Name: name, Kind: KindNumber, Doc: doc} }
 	live := func(name, doc string) Prop { return Prop{Name: name, Kind: KindNumber, Live: true, Doc: doc} }
 	inner := func(doc string) Prop { return Prop{Name: "inner", Kind: KindBool, Doc: doc} }
@@ -390,7 +392,7 @@ func effectTypes() []Type {
 				number("speed", "How many repetitions it moves per second."),
 			}, paintProps("colorAngle", "colorSpeed")),
 			Effect: func(a *Args) textfx.Effect {
-				return textfx.Pattern{Figure: textfx.Figure(a.Choice("figure", 0)), Size: strength(a, "size"), Amount: strength(a, "amount"), Angle: a.Number("angle", 0),
+				return textfx.Pattern{Figure: choice[textfx.Figure](a, "figure"), Size: strength(a, "size"), Amount: strength(a, "amount"), Angle: a.Number("angle", 0),
 					Soft: a.Number("soft", 0), Speed: a.Number("speed", 0), Paint: paint(a, "colorAngle", "colorSpeed")}
 			}},
 		{Name: "Shine", Example: `Shine { every: 3; angle: 20; color: "#fff" }`, Doc: "A band of light across the letters.",
@@ -412,7 +414,7 @@ func effectTypes() []Type {
 				number("delay", "From one letter to the next, as a part of a turn. The default is 0.1."),
 			},
 			Effect: func(a *Args) textfx.Effect {
-				e := textfx.Move{Motion: textfx.Motion(a.Choice("motion", 0)), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a)}
+				e := textfx.Move{Motion: choice[textfx.Motion](a, "motion"), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a)}
 				if e.Speed == 0 {
 					return nil // stands still, which 0 does not mean in textfx
 				}
@@ -425,7 +427,7 @@ func effectTypes() []Type {
 				number("overlap", "How many letters appear at once."),
 			},
 			Effect: func(a *Args) textfx.Effect {
-				return textfx.Reveal{Entrance: textfx.Entrance(a.Choice("entrance", 0)), Amount: a.Number("amount", 1), Overlap: a.Number("overlap", 0)}
+				return textfx.Reveal{Entrance: choice[textfx.Entrance](a, "entrance"), Amount: a.Number("amount", 1), Overlap: a.Number("overlap", 0)}
 			}},
 		{Name: "Dissolve", Example: `Dissolve { amount: 0.3; edge: 3; color: "#f80" }`, Doc: "Eats holes into the text and the effects before it.",
 			Props: props([]Prop{

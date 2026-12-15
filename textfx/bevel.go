@@ -126,7 +126,7 @@ func (p *plan) mirror(c *canvas, y int, s *shader, at []float32, folds []rough) 
 }
 
 // carve works out the light on a bevel and what it mirrors, for every pixel.
-func (p *plan) carve(r *Renderer, e Bevel, data []float32, mirror bool) [][]rough {
+func (p *plan) carve(r *Renderer, e Bevel, data []float32, mirror bool) [][]rough { //nolint:gocognit // a loop over pixels, where calls cost too much
 	f, n := p.field, p.field.w*p.field.h
 	shape := relief{depth: e.Depth * p.scale, round: e.Round, side: 1, edge: 0.5}
 	if e.Sunken {
@@ -185,7 +185,7 @@ func (p *plan) carve(r *Renderer, e Bevel, data []float32, mirror bool) [][]roug
 					}
 					data[2*n+i] = (seen[0] + seen[1] + seen[2] + seen[3]) / 4
 					if max(seen[0], seen[1], seen[2], seen[3])-min(seen[0], seen[1], seen[2], seen[3]) > 0.03 {
-						folds[y] = append(folds[y], rough{int32(x), seen})
+						folds[y] = append(folds[y], rough{int32(x), seen}) //nolint:gosec // a field is far smaller
 					}
 				}
 			}

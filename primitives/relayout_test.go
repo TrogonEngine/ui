@@ -55,11 +55,13 @@ func TestSettersRelayout(t *testing.T) {
 	}
 	for _, s := range setters {
 		layout()
-		if s.call(); asked != 1 {
+		s.call()
+		if asked != 1 {
 			t.Errorf("%s: %d layouts asked for, want 1", s.name, asked)
 		}
 		layout()
-		if s.call(); asked != 0 {
+		s.call()
+		if asked != 0 {
 			t.Errorf("%s with the same value: %d layouts asked for, want 0", s.name, asked)
 		}
 	}
@@ -87,7 +89,8 @@ func TestPaintSettersRedraw(t *testing.T) {
 			text.ClearRedraw()
 			root.ClearRedraw()
 			root.ClearSceneDirty()
-			if call(); root.IsSceneDirty() == again {
+			call()
+			if root.IsSceneDirty() == again {
 				t.Errorf("%s (same value: %v): redraw = %v", name, again, again)
 			}
 		}

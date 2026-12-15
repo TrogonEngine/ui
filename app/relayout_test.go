@@ -13,7 +13,7 @@ import (
 )
 
 // square returns a box of one size, so that positions are easy to state.
-func square(side float32) *primitives.BoxWidget { return primitives.Box().Width(side).Height(side) }
+func square() *primitives.BoxWidget { return primitives.Box().Width(20).Height(20) }
 
 // minX returns where a widget starts in its parent.
 func minX(w widget.Widget) float32 {
@@ -24,8 +24,8 @@ func minX(w widget.Widget) float32 {
 // expects the next frame to have moved the widget after it.
 func TestRelayout(t *testing.T) {
 	gap := func(build func(row *primitives.BoxWidget) widget.Widget) (widget.Widget, func(), widget.Widget) {
-		after := square(20)
-		row := primitives.HBox(square(20), after)
+		after := square()
+		row := primitives.HBox(square(), after)
 		return build(row), func() { row.Gap(30) }, after
 	}
 	for _, tt := range []struct {
@@ -54,8 +54,8 @@ func TestRelayout(t *testing.T) {
 			})
 		}, 50},
 		{"direction signal", func() (widget.Widget, func(), widget.Widget) {
-			dir, after := state.NewSignal(primitives.DirectionVertical), square(20)
-			box := primitives.Box(square(20), after).DirectionSignal(dir)
+			dir, after := state.NewSignal(primitives.DirectionVertical), square()
+			box := primitives.Box(square(), after).DirectionSignal(dir)
 			return primitives.VBox(box), func() { dir.Set(primitives.DirectionHorizontal) }, after
 		}, 20},
 	} {
@@ -85,7 +85,7 @@ func TestRelayout(t *testing.T) {
 // TestRelayoutTextSignal: text that grows through a signal pushes what
 // follows it aside.
 func TestRelayoutTextSignal(t *testing.T) {
-	content, after := state.NewSignal("a"), square(20)
+	content, after := state.NewSignal("a"), square()
 	w := New().Window()
 	w.SetRoot(primitives.HBox(primitives.Text("").ContentSignal(content), after))
 	w.Frame()

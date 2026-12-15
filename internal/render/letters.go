@@ -363,7 +363,7 @@ func fillOutline(outline *text.GlyphOutline, at point, fine int) *image.Alpha {
 	for y := range box.Dy() {
 		for x := range box.Dx() {
 			_, _, _, a := img.At(x, y).RGBA()
-			mask.Pix[y*mask.Stride+x] = uint8(a >> 8) //nolint:gosec // a has 16 bits
+			mask.Pix[y*mask.Stride+x] = uint8(a >> 8)
 		}
 	}
 	return mask
@@ -384,7 +384,7 @@ func over(a, b *image.Alpha) *image.Alpha {
 	for y := b.Rect.Min.Y; y < b.Rect.Max.Y; y++ {
 		to := m.Pix[m.PixOffset(b.Rect.Min.X, y):][:b.Rect.Dx()]
 		for x, v := range b.Pix[b.PixOffset(b.Rect.Min.X, y):][:b.Rect.Dx()] {
-			to[x] = uint8(int(v) + int(to[x])*(255-int(v))/255) //nolint:gosec // at most 255
+			to[x] = uint8(int(v) + int(to[x])*(255-int(v))/255)
 		}
 	}
 	return m
@@ -431,7 +431,7 @@ func trim(m *image.Alpha) *image.Alpha {
 func letterGroups(runes []rune, own func(i int) bool) (group []int, count int) {
 	group = make([]int, len(runes))
 	for i := range runes {
-		if i > 0 && isGraphemeBoundary(runes, i) && own(i) && !(isJoined(runes[i-1]) && isJoined(runes[i])) {
+		if i > 0 && isGraphemeBoundary(runes, i) && own(i) && (!isJoined(runes[i-1]) || !isJoined(runes[i])) {
 			count++
 		}
 		group[i] = count

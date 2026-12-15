@@ -510,7 +510,7 @@ func (e Glow) strengthAt(now float64) float32 {
 func flicker(t float64) float32 {
 	beat := func(rate float64, seed uint32) (float32, float32, float32) {
 		i := math.Floor(t * rate)
-		n := uint32(int64(i))
+		n := low64(i)
 		return hashUnit(n, seed), hashUnit(n+1, seed), float32(t*rate - i)
 	}
 	a, b, at := beat(11, 1)
@@ -540,7 +540,7 @@ func lights(strength, heat float32) (table [lightSteps + 1][2]float32) {
 	return table
 }
 
-func (p *plan) glow(r *Renderer, e Glow, filled bool) step {
+func (p *plan) glow(r *Renderer, e Glow, filled bool) step { //nolint:gocognit // two loops over pixels, where calls cost too much
 	f, s := p.field, p.shader(e.Paint, false)
 	size := e.Size * p.scale
 	kind := glowLayer
@@ -554,7 +554,7 @@ func (p *plan) glow(r *Renderer, e Glow, filled bool) step {
 	var ready []pixel // the light for a solid paint
 	if s.solid {
 		ready = make([]pixel, len(table))
-		for i, l := range table {
+		for i, l := range &table {
 			ready[i] = glowing(&s.color, l)
 		}
 	}
@@ -791,16 +791,7 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 	dx, dy := direction(e.Angle)
 	// In repetitions, from the top left of the text.
 	m := affine{dx / size, dy / size, 0, -dy / size, dx / size, 0}
-	places := []affine{m}
-	if p.poses != nil {
-		places = make([]affine, len(p.poses))
-		for i := range places {
-			places[i] = m
-			if back, ok := p.poses[i].back(&p.letters.glyphs[i]); ok {
-				places[i] = m.before(back)
-			}
-		}
-	}
+	places := p.places(m)
 	draw := figure(e, p.now*float64(e.Speed), size, soft)
 	if f.hard && soft == 0 {
 		smooth := draw
@@ -848,6 +839,21 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 			}
 		}
 	}
+}
+
+// places returns m for each letter, as it moves with it, or once if none move.
+func (p *plan) places(m affine) []affine {
+	if p.poses == nil {
+		return []affine{m}
+	}
+	all := make([]affine, len(p.poses))
+	for i := range all {
+		all[i] = m
+		if back, ok := p.poses[i].back(&p.letters.glyphs[i]); ok {
+			all[i] = m.before(back)
+		}
+	}
+	return all
 }
 
 // figure returns how much of a pattern is at a place, in repetitions. size is
@@ -1087,7 +1093,7 @@ func (p *plan) dissolve(r *Renderer, e Dissolve) step {
 func (p *plan) glitch(e Glitch) step {
 	f := p.field
 	size := e.Size * p.scale
-	moment := uint32(int64(math.Floor(p.now * float64(e.Speed))))
+	moment := low64(math.Floor(p.now * float64(e.Speed)))
 	seed := hash(e.Seed, moment, 77)
 	force := float32(1)
 	if e.Speed > 0 {

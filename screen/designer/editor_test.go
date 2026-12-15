@@ -114,7 +114,7 @@ func TestStructure(t *testing.T) {
 }
 
 func outline(all []*screen.Node) string {
-	var s []string
+	s := make([]string, 0, len(all))
 	for _, n := range all {
 		in := ""
 		if kids := n.Kids(); len(kids) > 0 {

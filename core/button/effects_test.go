@@ -90,7 +90,8 @@ func TestEffects(t *testing.T) {
 	if e.calls != 1 {
 		t.Errorf("painted %d times", e.calls)
 	}
-	if w.Draw(); e.calls != 1 {
+	w.Draw()
+	if e.calls != 1 {
 		t.Error("painted again for nothing")
 	}
 	fx.Set([]textfx.Effect{textfx.Glow{Size: 45}})
@@ -135,7 +136,8 @@ func TestEffects_Animate(t *testing.T) {
 	w.Draw()
 	painted := e.calls
 	w.RequestRedraw()
-	if w.Draw(); e.calls != painted {
+	w.Draw()
+	if e.calls != painted {
 		t.Error("a hidden button is still painted")
 	}
 }

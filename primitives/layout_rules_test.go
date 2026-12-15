@@ -87,8 +87,9 @@ func newFillingControl(w, h float32) widget.Widget {
 }
 
 func problems(b *p.BoxWidget) string {
-	var out []string
-	for _, x := range widget.LayoutProblems(b) {
+	found := widget.LayoutProblems(b)
+	out := make([]string, 0, len(found))
+	for _, x := range found {
 		side := "high"
 		if x.Horizontal {
 			side = "wide"
@@ -245,8 +246,9 @@ func TestLayoutRules(t *testing.T) {
 func TestLayoutOrder(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(3, 4))
 	for n := range 4000 {
-		var makers []func() widget.Widget
-		for range 1 + rnd.IntN(5) {
+		count := 1 + rnd.IntN(5)
+		makers := make([]func() widget.Widget, 0, count)
+		for range count {
 			a, b := 1+rnd.IntN(20), float32(1+rnd.IntN(60))
 			makers = append(makers, []func() widget.Widget{
 				func() widget.Widget { return text(a) },

@@ -2,6 +2,7 @@ package screen
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -50,7 +51,7 @@ func TestMistakes(t *testing.T) {
 		{`Colum { }`, "a.screen:1:1: there is no widget Colum, did you mean Column?"},
 		{`Column { pading: 3 }`, "a.screen:1:10: Column has no property pading, did you mean padding?"},
 		{"Column {\n    gap: wide\n}", "a.screen:2:10: gap takes a number, not wide"},
-		{`Column { align: centre }`, "a.screen:1:17: align takes one of start, center, end, stretch, not centre, did you mean center?"},
+		{`Column { align: centre }`, "a.screen:1:17: align takes one of start, center, end, stretch, not centre, did you mean center?"}, //nolint:misspell // the mistake it finds
 		{`Column { gap: 1; gap: 2 }`, "a.screen:1:18: gap is set twice"},
 		{`Column { style: panl }`, "a.screen:1:17: there is no container style panl, did you mean panel?"},
 		{`Text { style: titel }`, "a.screen:1:15: there is no text style titel, did you mean title?"},
@@ -115,7 +116,8 @@ func TestMistakes(t *testing.T) {
 
 func TestAllMistakesAreReported(t *testing.T) {
 	_, err := Load("a.screen", Options{Files: folder("a.screen", "Column {\n gap: x\n Tex { }\n Text { size: \"a\" }\n}")})
-	if e, ok := err.(Errors); !ok || len(e) != 3 || e[0].Pos.Line != 2 || e[2].Pos.Line != 4 {
+	var e Errors
+	if !errors.As(err, &e) || len(e) != 3 || e[0].Pos.Line != 2 || e[2].Pos.Line != 4 {
 		t.Fatalf("got %v", err)
 	}
 }

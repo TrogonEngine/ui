@@ -112,6 +112,22 @@ type flexItem struct {
 	main, cross float32
 }
 
+// init sets what is known about a child before it is measured. stretch is
+// whether the box gives children its cross size.
+func (it *flexItem) init(w widget.Widget, a axis, stretch bool) {
+	it.w, it.ext = w, extentOf(w, bool(a), true)
+	it.flex = it.ext.flex(w, bool(a))
+	cross := extentOf(w, !bool(a), false)
+	it.hugs = cross.mode == extentAuto && hugs(w, !bool(a))
+	it.stretch = cross.mode == extentFill || stretch && cross.mode == extentAuto || it.hugs
+}
+
+// fill sets whether a child follows the cross size of a box that has none yet.
+func (it *flexItem) fill(a axis, hug bool) {
+	it.fills = extentOf(it.w, !bool(a), false).flex(it.w, !bool(a)) == widget.FlexFill
+	it.stretch = it.stretch || it.fills && hug
+}
+
 // flex is one layout pass over the children of a box. The rules:
 //
 //  1. Children with a size of their own are measured first, and the filling
@@ -152,16 +168,9 @@ func (b *BoxWidget) layoutFlex(ctx widget.Context, constraints geometry.Constrai
 	full := f.in.minCross >= f.in.maxCross // the parent has set the cross size
 	for i, w := range children {
 		f.items = f.items[:i+1]
-		it := &f.items[i]
-		it.w, it.ext = w, extentOf(w, bool(a), true)
-		it.flex = it.ext.flex(w, bool(a))
-		cross := extentOf(w, !bool(a), false)
-		it.stretch = cross.mode == extentFill || stretch && cross.mode == extentAuto
-		it.hugs = cross.mode == extentAuto && hugs(w, !bool(a))
-		it.stretch = it.stretch || it.hugs
+		f.items[i].init(w, a, stretch)
 		if !full {
-			it.fills = cross.flex(w, !bool(a)) == widget.FlexFill
-			it.stretch = it.stretch || it.fills && b.hug
+			f.items[i].fill(a, b.hug)
 		}
 	}
 
@@ -362,63 +371,16 @@ func (f *flex) measure(ctx widget.Context, b *BoxWidget) (used, floor float32) {
 // floor does not fit, the shrinking ones give way. It returns what all of
 // them take.
 func (f *flex) share(ctx widget.Context, b *BoxWidget, used, floor float32) float32 {
-	avail := f.in.maxMain
-	if f.hug {
-		avail = min(avail, max(f.in.minMain, used+floor))
-		if f.in.maxMain >= geometry.Infinity {
-			if used >= f.in.minMain {
-				return used // nothing to fill, and everything fits
-			}
-			avail = f.in.minMain
-		}
-		floor = 0
-		for i := range f.items {
-			if f.items[i].flex == widget.FlexFill {
-				floor += f.items[i].ext.min
-			}
-		}
+	if f.hug && f.in.maxMain >= geometry.Infinity && used >= f.in.minMain {
+		return used // nothing to fill, and everything fits
 	}
+	avail, floor := f.room(used, floor)
 	if over := used + floor - avail; over > tolerance {
 		used = f.shrink(ctx, used, over)
 	}
-
-	// Hand out the rest. Children at a limit drop out, and the others share
-	// what that changes.
-	var weights float32
-	left := avail - used
-	for i := range f.items {
-		if it := &f.items[i]; it.flex == widget.FlexFill {
-			it.main = -1
-			weights += it.ext.share()
-		}
-	}
-	if weights == 0 {
+	unit, fills := f.divide(avail - used)
+	if !fills {
 		return used
-	}
-	for again := true; again; {
-		again = false
-		unit := max(0, left) / weights
-		// Minimums first: they take from what maximums would give back.
-		for _, low := range [2]bool{true, false} {
-			for i := range f.items {
-				it := &f.items[i]
-				if it.flex != widget.FlexFill || it.main >= 0 {
-					continue
-				}
-				want := unit * it.ext.share()
-				if got := it.ext.clamp(want); low && got > want || !low && got < want {
-					it.main, again = got, true
-					left -= got
-					weights -= it.ext.share()
-				}
-			}
-			if again {
-				break
-			}
-		}
-		if weights <= 0 {
-			break
-		}
 	}
 	for i := range f.items {
 		it := &f.items[i]
@@ -427,29 +389,102 @@ func (f *flex) share(ctx widget.Context, b *BoxWidget, used, floor float32) floa
 		}
 		size := it.main
 		if size < 0 {
-			size = max(0, left) / weights * it.ext.share()
+			size = unit * it.ext.share()
 		}
-		l := f.across(it)
-		l.minMain, l.maxMain = size, size
-		f.try(ctx, it, l)
+		f.settle(ctx, b, it, size)
 		used += it.main
-		need := it.ext.min
-		if size <= tolerance && !isSpace(it.w) {
-			need = max(1, need)
-		}
-		if f.axis == horizontal && widget.LayoutFlexOf(content(it.w), true) == widget.FlexRigid {
-			// A button gets its share, but may need more for its label.
-			l := f.across(it)
-			l.maxMain = geometry.Infinity
-			own, current := widget.MeasureChild(it.w, ctx, f.constraints(l))
-			it.laidOut = it.laidOut && !current
-			need = max(need, own.Width)
-		}
-		if size < need-slack {
-			b.report(it.w, widget.ProblemSqueezed, bool(f.axis), need, size)
-		}
 	}
 	return used
+}
+
+// room returns the space there is along the main axis, and what the filling
+// children need of it at least. A box that hugs only takes what its children
+// want to have.
+func (f *flex) room(used, floor float32) (avail, least float32) {
+	if !f.hug {
+		return f.in.maxMain, floor
+	}
+	avail = min(f.in.maxMain, max(f.in.minMain, used+floor))
+	if f.in.maxMain >= geometry.Infinity {
+		avail = f.in.minMain
+	}
+	for i := range f.items {
+		if f.items[i].flex == widget.FlexFill {
+			least += f.items[i].ext.min
+		}
+	}
+	return avail, least
+}
+
+// divide hands out the space that is left. Filling children at a limit get
+// their size, and the others share what that changes: theirs stays negative,
+// and is unit for each of their shares. It reports whether any child fills.
+func (f *flex) divide(left float32) (unit float32, fills bool) {
+	var weights float32
+	for i := range f.items {
+		if it := &f.items[i]; it.flex == widget.FlexFill {
+			it.main = -1
+			weights += it.ext.share()
+		}
+	}
+	if weights == 0 {
+		return 0, false
+	}
+	for {
+		// Minimums first: they take from what maximums would give back.
+		rest, others := f.limit(left, weights, true)
+		if others == weights {
+			rest, others = f.limit(left, weights, false)
+		}
+		if others == weights {
+			return max(0, left) / weights, true
+		}
+		if left, weights = rest, others; weights <= 0 {
+			return 0, true
+		}
+	}
+}
+
+// limit gives those of the filling children their size that would be below
+// their minimum if all shared the space that is left, or else those above
+// their maximum. It returns the space and the weights without them.
+func (f *flex) limit(left, weights float32, low bool) (rest, others float32) {
+	unit := max(0, left) / weights
+	for i := range f.items {
+		it := &f.items[i]
+		if it.flex != widget.FlexFill || it.main >= 0 {
+			continue
+		}
+		want := unit * it.ext.share()
+		if got := it.ext.clamp(want); low && got > want || !low && got < want {
+			it.main = got
+			left -= got
+			weights -= it.ext.share()
+		}
+	}
+	return left, weights
+}
+
+// settle lays out a filling child with its size, and reports if it needs more.
+func (f *flex) settle(ctx widget.Context, b *BoxWidget, it *flexItem, size float32) {
+	l := f.across(it)
+	l.minMain, l.maxMain = size, size
+	f.try(ctx, it, l)
+	need := it.ext.min
+	if size <= tolerance && !isSpace(it.w) {
+		need = max(1, need)
+	}
+	if f.axis == horizontal && widget.LayoutFlexOf(content(it.w), true) == widget.FlexRigid {
+		// A button gets its share, but may need more for its label.
+		l := f.across(it)
+		l.maxMain = geometry.Infinity
+		own, current := widget.MeasureChild(it.w, ctx, f.constraints(l))
+		it.laidOut = it.laidOut && !current
+		need = max(need, own.Width)
+	}
+	if size < need-slack {
+		b.report(it.w, widget.ProblemSqueezed, bool(f.axis), need, size)
+	}
 }
 
 // tolerance is the rounding error that layout puts up with, in pixels.

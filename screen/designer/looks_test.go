@@ -55,7 +55,8 @@ func TestUnfoldLook(t *testing.T) {
 		if n := e.Selected(); n == nil || n.Type != "Outline" {
 			t.Errorf("%s: selected %v", c.name, n)
 		}
-		if e.Undo(); e.Text() != c.text {
+		e.Undo()
+		if e.Text() != c.text {
 			t.Errorf("%s: undo gives\n%s", c.name, e.Text())
 		}
 	}
@@ -75,7 +76,7 @@ func TestLookPanels(t *testing.T) {
 		size := palette.Layout(ctx, geometry.Tight(geometry.Sz(230, 2000)))
 		palette.(interface{ SetBounds(geometry.Rect) }).SetBounds(geometry.FromPointSize(geometry.Point{}, size))
 		palette.Draw(ctx, canvas)
-		var all []string
+		all := make([]string, 0, len(canvas.Texts))
 		for _, c := range canvas.Texts {
 			all = append(all, c.Text)
 		}
@@ -83,8 +84,9 @@ func TestLookPanels(t *testing.T) {
 	}
 	w.ed.Select(at(w.ed, 0, 0))
 	all := texts()
-	var order []int
-	for _, name := range []string{"Looks", "Brass", "Effects", "Glow", "Tin", "Widgets", "Slider"} {
+	names := []string{"Looks", "Brass", "Effects", "Glow", "Tin", "Widgets", "Slider"}
+	order := make([]int, 0, len(names))
+	for _, name := range names {
 		order = append(order, slices.Index(all, name))
 	}
 	// A form with the name of a look is one among the effects, once.

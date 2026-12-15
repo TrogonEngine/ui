@@ -291,13 +291,16 @@ func (c *Canvas) anchor(n *screen.Node) (x, y int) {
 	return -1, -1
 }
 
+// typeStack is the container whose children stand where their x and y say.
+const typeStack = "Stack"
+
 // free reports whether a widget stands where its x and y say.
 func (c *Canvas) free(n *screen.Node) bool {
 	parent, _ := c.ed.File().Parent(n)
 	if parent == nil {
 		return n.Get("anchor").Kind != screen.NoValue
 	}
-	return parent.Type == "Stack"
+	return parent.Type == typeStack
 }
 
 // Event edits the screen.
@@ -481,9 +484,8 @@ func (c *Canvas) target(n *screen.Node, p geometry.Point) (to *screen.Node, inde
 	if to == nil {
 		return nil, 0, mark
 	}
-	r := c.ed.Rect(to)
 	kids := to.Kids()
-	if to.Type == "Stack" {
+	if to.Type == typeStack {
 		return to, len(kids), geometry.NewRect(p.X, p.Y, 8/c.scale, 8/c.scale)
 	}
 	across := to.Type == "Row" || to.Type == "Grid" // the next one stands to the right
@@ -498,24 +500,29 @@ func (c *Canvas) target(n *screen.Node, p geometry.Point) (to *screen.Node, inde
 			break
 		}
 	}
+	return to, index, c.line(to, index, across)
+}
+
+// line returns where to show that a widget goes before the child of to with
+// the given index. across is whether the next one stands to the right.
+func (c *Canvas) line(to *screen.Node, index int, across bool) geometry.Rect {
+	r, kids := c.ed.Rect(to), to.Kids()
 	line := 3 / c.scale
 	switch {
 	case len(kids) == 0:
-		mark = geometry.NewRect(r.Min.X+4, r.Min.Y+4, max(line, r.Width()-8), line)
+		return geometry.NewRect(r.Min.X+4, r.Min.Y+4, max(line, r.Width()-8), line)
 	case across && index < len(kids):
 		k := c.ed.Rect(kids[index])
-		mark = geometry.NewRect(k.Min.X-line-1, k.Min.Y, line, k.Height())
+		return geometry.NewRect(k.Min.X-line-1, k.Min.Y, line, k.Height())
 	case across:
 		k := c.ed.Rect(kids[len(kids)-1])
-		mark = geometry.NewRect(k.Max.X+1, k.Min.Y, line, k.Height())
+		return geometry.NewRect(k.Max.X+1, k.Min.Y, line, k.Height())
 	case index < len(kids):
 		k := c.ed.Rect(kids[index])
-		mark = geometry.NewRect(r.Min.X, k.Min.Y-line-1, r.Width(), line)
-	default:
-		k := c.ed.Rect(kids[len(kids)-1])
-		mark = geometry.NewRect(r.Min.X, k.Max.Y+1, r.Width(), line)
+		return geometry.NewRect(r.Min.X, k.Min.Y-line-1, r.Width(), line)
 	}
-	return to, index, mark
+	k := c.ed.Rect(kids[len(kids)-1])
+	return geometry.NewRect(r.Min.X, k.Max.Y+1, r.Width(), line)
 }
 
 func (c *Canvas) release() {
@@ -523,8 +530,8 @@ func (c *Canvas) release() {
 	c.drag = nil
 	c.ed.EndMerge()
 	if n := c.ed.File().At(d.node); d.to != nil && n != nil {
-		if d.to.Type == "Stack" {
-			_ = c.drop(d, n) // Message has the error
+		if d.to.Type == typeStack {
+			_ = c.drop(d) // Message has the error
 		} else {
 			_ = c.ed.Move(n, d.to, d.index)
 		}
@@ -533,7 +540,7 @@ func (c *Canvas) release() {
 }
 
 // drop puts a widget into a stack, at the place it was let go.
-func (c *Canvas) drop(d *drag, n *screen.Node) error {
+func (c *Canvas) drop(d *drag) error {
 	stack := c.ed.Rect(d.to)
 	to, _ := c.ed.File().PathOf(d.to)
 	at := d.mark.Min.Sub(d.from).Add(d.rect.Min).Sub(stack.Min)
@@ -552,25 +559,7 @@ func (c *Canvas) drop(d *drag, n *screen.Node) error {
 func (c *Canvas) key(e *event.KeyEvent) bool {
 	ed := c.ed
 	if e.Modifiers().IsCtrl() || e.Modifiers().IsSuper() {
-		switch {
-		case e.Key == event.KeyZ && e.Modifiers().IsShift(), e.Key == event.KeyY:
-			ed.Redo()
-		case e.Key == event.KeyZ:
-			ed.Undo()
-		case e.Key == event.KeyS && c.OnSave != nil:
-			c.OnSave()
-		case e.Key == event.KeyC:
-			ed.Copy()
-		case e.Key == event.KeyX:
-			_ = ed.Cut() // Message has the error, here and below
-		case e.Key == event.KeyV:
-			_ = ed.Paste()
-		case e.Key == event.KeyD:
-			_ = ed.Duplicate()
-		default:
-			return false
-		}
-		return true
+		return c.shortcut(e)
 	}
 	step := map[event.Key]geometry.Point{
 		event.KeyLeft: geometry.Pt(-1, 0), event.KeyRight: geometry.Pt(1, 0), event.KeyUp: geometry.Pt(0, -1), event.KeyDown: geometry.Pt(0, 1),
@@ -588,6 +577,31 @@ func (c *Canvas) key(e *event.KeyEvent) bool {
 		ed.SelectParent()
 	case step != (geometry.Point{}) && ed.Selected() != nil:
 		c.nudge(step, e.Modifiers().IsShift())
+	default:
+		return false
+	}
+	return true
+}
+
+// shortcut runs a key with Ctrl or Command, and reports whether it means
+// something here.
+func (c *Canvas) shortcut(e *event.KeyEvent) bool {
+	ed := c.ed
+	switch {
+	case e.Key == event.KeyZ && e.Modifiers().IsShift(), e.Key == event.KeyY:
+		ed.Redo()
+	case e.Key == event.KeyZ:
+		ed.Undo()
+	case e.Key == event.KeyS && c.OnSave != nil:
+		c.OnSave()
+	case e.Key == event.KeyC:
+		ed.Copy()
+	case e.Key == event.KeyX:
+		_ = ed.Cut() // Message has the error, here and below
+	case e.Key == event.KeyV:
+		_ = ed.Paste()
+	case e.Key == event.KeyD:
+		_ = ed.Duplicate()
 	default:
 		return false
 	}

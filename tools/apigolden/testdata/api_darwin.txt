@@ -6122,7 +6122,7 @@ method (*Args) Choice(prop string, def int) int
 method (*Args) Color(prop string) (c github.com/trogonengine/ui/widget.Color, ok bool)
 method (*Args) Colors(prop string) []github.com/trogonengine/ui/widget.Color
 method (*Args) Effects(fontSize func() float32) github.com/trogonengine/ui/state.ReadonlySignal[[]github.com/trogonengine/ui/textfx.Effect]
-method (*Args) Fail(prop string, format string, args ...any)
+method (*Args) Failf(prop string, format string, args ...any)
 method (*Args) Files() io/fs.FS
 method (*Args) Has(prop string) bool
 method (*Args) LiveBool(prop string, def bool) github.com/trogonengine/ui/state.ReadonlySignal[bool]

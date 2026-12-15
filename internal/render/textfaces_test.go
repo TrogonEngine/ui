@@ -38,8 +38,9 @@ var testFonts = widget.TextFonts{Fallback: []string{"TestNotRegistered", "TestHe
 // describeRuns names the family of each run, "" for the default font.
 func describeRuns(f textFaces, s string) []string {
 	registry := GlobalFontRegistry()
-	var out []string
-	for _, run := range f.runs(s) {
+	runs := f.runs(s)
+	out := make([]string, 0, len(runs))
+	for _, run := range runs {
 		name := ""
 		for _, family := range f.fallback {
 			if registry.HasFamily(family) && run.face.Source() == registry.Resolve(family, f.weight, f.slant) {
@@ -73,8 +74,8 @@ func TestRunsPickAFaceForEveryCluster(t *testing.T) {
 		{"mark stays with its base", "לָa", testFonts, []string{"Hebrew:לָ", ":a"}},
 		{"cluster needs one face for all", "xཱ", testFonts, []string{"Mark:xཱ"}},
 		{"base decides if no face has the cluster", "שཱ", testFonts, []string{"Hebrew:שཱ"}},
-		{"direction marks need no glyph", "‏שלום‏", testFonts, []string{":‏", "Hebrew:שלום‏"}},
-		{"joiner before its base", "a‍ש", testFonts, []string{":a‍ש"}},
+		{"direction marks need no glyph", "\u200fשלום\u200f", testFonts, []string{":\u200f", "Hebrew:שלום\u200f"}},
+		{"joiner before its base", "a\u200dש", testFonts, []string{":a\u200dש"}},
 		{"embedded font by name", "aש", widget.TextFonts{Family: "TestHebrew", Fallback: []string{"Inter"}}, []string{"Inter:a", ":ש"}},
 		{"embedded font not implied", "aש", widget.TextFonts{Family: "TestHebrew", Fallback: []string{"TestKana"}}, []string{":aש"}},
 		{"missing everywhere", "aᚠb", testFonts, []string{":aᚠb"}},

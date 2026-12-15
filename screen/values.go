@@ -141,7 +141,7 @@ func colorSignal(v any) (state.ReadonlySignal[widget.Color], bool) {
 func parseColor(s string) (widget.Color, bool) {
 	hex, ok := strings.CutPrefix(s, "#")
 	if len(hex) == 3 || len(hex) == 4 {
-		var long []byte
+		long := make([]byte, 0, 2*len(hex))
 		for i := range len(hex) {
 			long = append(long, hex[i], hex[i])
 		}

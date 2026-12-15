@@ -68,7 +68,7 @@ type boundaryWidget interface {
 //
 // This is called from drawTreeRecursive when the widget is a boundary.
 // If no SceneRecorder factory is registered, falls back to normal draw.
-func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) { //nolint:gocyclo,cyclop // boundary recording is inherently complex (cache hit/miss, dirty callback, size change, screen origin, device scale)
+func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) { //nolint:gocyclo,cyclop,funlen // boundary recording is inherently complex (cache hit/miss, dirty callback, size change, screen origin, device scale)
 	bw, ok := w.(boundaryWidget)
 	if !ok || sceneRecorderFactory == nil {
 		// Fallback: draw normally without boundary caching.

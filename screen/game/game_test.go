@@ -50,10 +50,9 @@ const options = `Column {
 
 type world struct {
 	*UI
-	health float64
-	music  state.Signal[float64]
-	items  state.Signal[screen.Items]
-	log    string
+	music state.Signal[float64]
+	items state.Signal[screen.Items]
+	log   string
 }
 
 func start(t *testing.T) *world {

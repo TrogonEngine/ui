@@ -405,7 +405,7 @@ var grain = func() (g [64][64]float32) {
 // quantize writes a row that starts at x, y. It reports whether it has anything.
 func quantize(out []uint8, row []pixel, x0, y int) bool {
 	noise := &grain[y&63]
-	var any uint8
+	var seen uint8
 	out = out[:4*len(row)]
 	for x := range row {
 		p := &row[x]
@@ -419,7 +419,7 @@ func quantize(out []uint8, row []pixel, x0, y int) bool {
 		o[1] = uint8(min(p[1], a)*255 + n)
 		o[2] = uint8(min(p[2], a)*255 + n)
 		o[3] = uint8(a*255 + n)
-		any |= o[3]
+		seen |= o[3]
 	}
-	return any != 0
+	return seen != 0
 }

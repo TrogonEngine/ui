@@ -27,9 +27,10 @@ import (
 )
 
 var (
-	aligns    = []string{"start", "center", "end", "stretch"}
-	justifies = []string{"start", "center", "end", "between", "around", "evenly"}
+	aligns    = []string{"start", wordCenter, "end", "stretch"}
+	justifies = []string{"start", wordCenter, "end", "between", "around", "evenly"}
 	enabled   = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
+	//nolint:goconst // a table
 	textProps = []Prop{
 		{Name: "text", Kind: KindText, Live: true, Doc: "The text."},
 		{Name: "textKey", Kind: KindKey, Doc: "Key of the text in the user's language, instead of text."},
@@ -38,6 +39,7 @@ var (
 	}
 	antialias = Prop{Name: "antialias", Kind: KindChoice, Choices: []string{"normal", "high", "off"},
 		Doc: "How smooth the edges of the letters and their effects are. The default is what the program says, or else normal."}
+	//nolint:goconst // a table
 	boxProps = []Prop{
 		{Name: "style", Kind: KindBoxStyle, Doc: "A container style of the look, such as panel."},
 		{Name: "padding", Kind: KindSides, Doc: "Space inside the edges."},
@@ -63,6 +65,8 @@ func props(groups ...[]Prop) []Prop {
 }
 
 // NewLibrary returns a library with the widgets of this toolkit.
+//
+//nolint:funlen,goconst // a table
 func NewLibrary() *Library {
 	l := &Library{types: map[string]*Type{}}
 	for _, t := range []Type{
@@ -80,7 +84,7 @@ func NewLibrary() *Library {
 			New: func(a *Args) widget.Widget {
 				n := a.Number("columns", 2)
 				if n < 1 || n != float32(int(n)) {
-					a.Fail("columns", "columns must be a whole number from 1")
+					a.Failf("columns", "columns must be a whole number from 1")
 				}
 				return align(a, box(a, primitives.Grid(int(n), a.Children...)))
 			}},
@@ -95,7 +99,7 @@ func NewLibrary() *Library {
 			New: func(a *Args) widget.Widget {
 				m := a.Number("margin", .05)
 				if m < 0 || m > .5 {
-					a.Fail("margin", "margin must be from 0 to 0.5")
+					a.Failf("margin", "margin must be from 0 to 0.5")
 				}
 				s := &safeArea{BoxWidget: primitives.Stack(a.Children...), margin: m}
 				s.SetSelf(s)
@@ -104,7 +108,7 @@ func NewLibrary() *Library {
 		{Name: "Scroll", Example: `Scroll { height: 160; Column { gap: 8 } }`, Doc: "One child that can be larger than the space there is.", Children: OneChild,
 			Props: []Prop{{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "both"}, Doc: "The default is vertical."}},
 			New: func(a *Args) widget.Widget {
-				o := []scrollview.Option{scrollview.DirectionOpt(scrollview.ScrollDirection(a.Choice("direction", 0)))}
+				o := []scrollview.Option{scrollview.DirectionOpt(choice[scrollview.ScrollDirection](a, "direction"))}
 				if p := a.Look().ScrollView; p != nil {
 					o = append(o, scrollview.PainterOpt(p))
 				}
@@ -245,7 +249,7 @@ func label(a *Args) state.ReadonlySignal[string] {
 	}
 	format := a.String("format")
 	if !strings.Contains(format, "{}") {
-		a.Fail("format", "format needs {} where the value goes")
+		a.Failf("format", "format needs {} where the value goes")
 	}
 	return mapSignal(s, func(v string) string { return strings.ReplaceAll(format, "{}", v) })
 }
@@ -285,7 +289,7 @@ func newText(a *Args) widget.Widget {
 		t.EffectsSignal(fx)
 	}
 	if a.Has("antialias") {
-		t.Antialias(textfx.Antialias(a.Choice("antialias", 0)))
+		t.Antialias(choice[textfx.Antialias](a, "antialias"))
 	}
 	return t.Align([]widget.TextAlign{widget.TextAlignLeft, widget.TextAlignCenter, widget.TextAlignRight}[a.Choice("align", 0)]).
 		MaxLines(int(a.Number("maxLines", 0)))
@@ -302,7 +306,7 @@ func disabled(a *Args) func() bool {
 
 func newButton(a *Args) widget.Widget {
 	size := []button.Size{button.Small, button.Medium, button.Large}[a.Choice("size", 1)]
-	o := []button.Option{button.TextReadonlySignal(label(a)), button.VariantOpt(button.Variant(a.Choice("variant", 0))), button.SizeOpt(size)}
+	o := []button.Option{button.TextReadonlySignal(label(a)), button.VariantOpt(choice[button.Variant](a, "variant")), button.SizeOpt(size)}
 	if do := a.Action("action"); do != nil {
 		o = append(o, button.OnClick(do))
 	}
@@ -314,7 +318,7 @@ func newButton(a *Args) widget.Widget {
 		o = append(o, button.EffectsReadonlySignal(fx))
 	}
 	if a.Has("antialias") {
-		o = append(o, button.Antialias(textfx.Antialias(a.Choice("antialias", 0))))
+		o = append(o, button.Antialias(choice[textfx.Antialias](a, "antialias")))
 	}
 	if a.Has("enabled") {
 		o = append(o, button.DisabledReadonlySignal(mapSignal(a.LiveBool("enabled", true), func(v bool) bool { return !v })))
@@ -329,7 +333,7 @@ func newIcon(a *Args) widget.Widget {
 	name := a.String("name")
 	data, ok := icon.DefaultRegistry().Get(name)
 	if !ok {
-		a.Fail("name", "there is no icon %q%s", name, near(name, icon.DefaultRegistry().Names()))
+		a.Failf("name", "there is no icon %q%s", name, near(name, icon.DefaultRegistry().Names()))
 	}
 	c, ok := a.LiveColor("color")
 	if !ok {
@@ -357,7 +361,7 @@ func newImage(a *Args) widget.Widget {
 		return primitives.Box() // a form that was given no picture
 	}
 	if a.Files() == nil || source.Get() == "" && !live {
-		a.Fail("source", "an Image needs a source")
+		a.Failf("source", "an Image needs a source")
 		return show(nil)
 	}
 	if a.named("source") {
@@ -366,7 +370,7 @@ func newImage(a *Args) widget.Widget {
 	if !live {
 		src, err := load(source.Get())
 		if err != nil {
-			a.Fail("source", "cannot show %s: %v", source.Get(), err)
+			a.Failf("source", "cannot show %s: %v", source.Get(), err)
 		}
 		return show(src)
 	}
@@ -394,7 +398,7 @@ func readImage(a *Args, name string) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, _, err := image.Decode(f)
 	return img, err
 }
@@ -406,7 +410,7 @@ func set[T any](a *Args, prop string, s state.ReadonlySignal[T]) state.Signal[T]
 		return w
 	}
 	if _, ok := a.data(prop); ok {
-		a.Fail(prop, "%s cannot be changed, and %s would change it", a.values[prop].Text, prop)
+		a.Failf(prop, "%s cannot be changed, and %s would change it", a.values[prop].Text, prop)
 	}
 	return state.NewSignal(s.Get())
 }
@@ -425,7 +429,7 @@ func float32Signal(s state.Signal[float64]) state.Signal[float32] {
 func newSlider(a *Args) widget.Widget {
 	low, high := a.Number("min", 0), a.Number("max", 1)
 	if low >= high {
-		a.Fail("max", "max must be greater than min")
+		a.Failf("max", "max must be greater than min")
 	}
 	o := []slider.Option{
 		slider.Min(low), slider.Max(high),
@@ -509,8 +513,9 @@ func newDropdown(a *Args) widget.Widget {
 }
 
 func newRadio(a *Args) widget.Widget {
-	var items []radio.ItemDef
-	for _, s := range a.LiveTexts("items").Get() {
+	texts := a.LiveTexts("items").Get()
+	items := make([]radio.ItemDef, 0, len(texts))
+	for _, s := range texts {
 		items = append(items, radio.ItemDef{Value: s, Label: s})
 	}
 	o := []radio.GroupOption{

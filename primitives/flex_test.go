@@ -93,7 +93,7 @@ func TestFlexKeepsChildrenInside(t *testing.T) {
 			t.Fatalf("case %d: %v outside %v", n, size, c)
 		}
 		inner := geometry.FromPointSize(geometry.Pt(b.Style().Padding.Left, b.Style().Padding.Top), size.Sub(geometry.Sz(b.Style().Padding.Horizontal(), b.Style().Padding.Vertical()))).Expand(.01)
-		var seen []geometry.Rect
+		seen := make([]geometry.Rect, 0, len(children))
 		for _, child := range children {
 			r := child.(interface{ Bounds() geometry.Rect }).Bounds()
 			if r.Min.X < inner.Min.X || r.Min.Y < inner.Min.Y || r.Max.X > inner.Max.X || r.Max.Y > inner.Max.Y {
