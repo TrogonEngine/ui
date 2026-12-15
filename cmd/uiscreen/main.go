@@ -263,7 +263,7 @@ func edit(name, size string, game bool) error {
 		return err
 	}
 	ed.SetSize(window)
-	ed.WriteFile = writer(filepath.Dir(name))
+	ed.WriteFile = designer.Folder(filepath.Dir(name))
 	save := saver(ed, name)
 
 	win := gogpu.NewApp(gogpu.DefaultConfig().WithTitle(filepath.Base(name)+" - Screen editor").WithSize(1440, 900))
@@ -273,22 +273,14 @@ func edit(name, size string, game bool) error {
 	return desktop.Run(win, ui)
 }
 
-// writer returns what writes new files into a folder. It replaces none.
-func writer(dir string) func(name, text string) error {
-	return func(name, text string) error {
-		to := filepath.Join(dir, filepath.FromSlash(name))
-		if _, err := os.Lstat(to); err == nil {
-			return fmt.Errorf("there is already a file %s", name)
-		}
-		return replace(to, text)
-	}
-}
-
 // saver returns what the save button does. If somebody else has changed the
 // file, the first time only says so.
 func saver(ed *designer.Editor, name string) func() {
 	last, warned := ed.SavedText(), ""
 	return func() {
+		if ed.WriteLook() != nil { // it says why
+			return
+		}
 		src, err := os.ReadFile(name)
 		disk := string(src)
 		switch {
