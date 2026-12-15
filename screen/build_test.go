@@ -244,6 +244,8 @@ func TestEveryWidgetDraws(t *testing.T) {
 					value = "3"
 				case p.Name == "stops":
 					src += `color: "#fff"; `
+				case p.Name == "mirrorStops":
+					src += `mirror: ["#fff"]; `
 				case p.Name == "name":
 					value = `"close"`
 				case p.Name == "source":

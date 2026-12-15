@@ -21,6 +21,7 @@ import (
 	"github.com/gogpu/ui/icon"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -34,6 +35,8 @@ var (
 		{Name: "format", Kind: KindText, Doc: `Text around the value, which takes the place of {}, such as "{} gold".`},
 		{Name: "decimals", Kind: KindNumber, Doc: "Digits after the point if text is a number. The default is as many as it has."},
 	}
+	antialias = Prop{Name: "antialias", Kind: KindChoice, Choices: []string{"normal", "high", "off"},
+		Doc: "How smooth the edges of the letters and their effects are. The default is what the program says, or else normal."}
 	boxProps = []Prop{
 		{Name: "style", Kind: KindBoxStyle, Doc: "A container style of the look, such as panel."},
 		{Name: "padding", Kind: KindSides, Doc: "Space inside the edges."},
@@ -137,12 +140,13 @@ func NewLibrary() *Library {
 				{Name: "lineHeight", Kind: KindNumber, Doc: "Line height as a multiple of the font size."},
 				{Name: "maxLines", Kind: KindNumber, Doc: "The most lines to show. 1 turns wrapping off."},
 				{Name: "ellipsis", Kind: KindBool, Doc: "Whether text that is cut off ends in three dots."},
+				antialias,
 			}), New: newText},
 		{Name: "Button", Example: `Button { text: "Button" }`, Doc: "Runs an action. Effects inside it are those of its text.", Children: EffectChildren, Props: props(textProps, []Prop{
 			{Name: "action", Kind: KindAction, Doc: "What it does."},
 			{Name: "variant", Kind: KindChoice, Choices: []string{"filled", "outlined", "text", "tonal"}, Doc: "How much it stands out. The default is filled."},
 			{Name: "size", Kind: KindChoice, Choices: []string{"small", "medium", "large"}, Doc: "The default is medium."},
-			enabled,
+			antialias, enabled,
 		}), New: newButton},
 		{Name: "Icon", Example: `Icon { name: "gear" }`, Doc: "One of the built-in icons.", Props: []Prop{
 			{Name: "name", Kind: KindText, Doc: `Name of the icon, such as "play" or "settings".`},
@@ -276,6 +280,9 @@ func newText(a *Args) widget.Widget {
 	if fx := a.Effects(); fx != nil {
 		t.EffectsSignal(fx)
 	}
+	if a.Has("antialias") {
+		t.Antialias(textfx.Antialias(a.Choice("antialias", 0)))
+	}
 	return t.Align([]widget.TextAlign{widget.TextAlignLeft, widget.TextAlignCenter, widget.TextAlignRight}[a.Choice("align", 0)]).
 		MaxLines(int(a.Number("maxLines", 0)))
 }
@@ -299,6 +306,9 @@ func newButton(a *Args) widget.Widget {
 	}
 	if fx := a.Effects(); fx != nil {
 		o = append(o, button.EffectsReadonlySignal(fx))
+	}
+	if a.Has("antialias") {
+		o = append(o, button.Antialias(textfx.Antialias(a.Choice("antialias", 0))))
 	}
 	if a.Has("enabled") {
 		o = append(o, button.DisabledReadonlySignal(mapSignal(a.LiveBool("enabled", true), func(v bool) bool { return !v })))

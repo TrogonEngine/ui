@@ -1,11 +1,16 @@
 package screen
 
 import (
+	"fmt"
+	"image"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gogpu/ui/internal/render"
+	"github.com/gogpu/ui/offscreen"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/textfx"
@@ -32,8 +37,9 @@ func TestEffectProperties(t *testing.T) {
 		{"Shadow { x: 1; y: 2; blur: 3; spread: 4; inner: true; " + rest + " }", textfx.Shadow{X: 1, Y: 2, Blur: 3, Spread: 4, Inner: true, Paint: all}},
 		{"Glow { size: 1; strength: 2; heat: 0.3; inner: true; flicker: 0.4; pulse: 0.5; speed: 6; " + strings.Replace(rest, "speed", "colorSpeed", 1) + " }",
 			textfx.Glow{Size: 1, Strength: 2, Heat: .3, Inner: true, Flicker: .4, Pulse: .5, Speed: 6, Paint: all}},
-		{`Bevel { depth: 1; round: 0.2; light: 3; elevation: 4; shine: 0.5; sunken: true; highlight: "#112233"; shade: "#445566" }`,
-			textfx.Bevel{Depth: 1, Round: .2, Light: 3, Elevation: 4, Shine: .5, Sunken: true, Highlight: a, Shade: b}},
+		{`Bevel { depth: 1; round: 0.2; light: 3; elevation: 4; shine: 0.5; sunken: true; highlight: "#112233"; shade: "#445566"; soft: 6; mirror: ["#112233", "#445566"]; mirrorStops: [0.25, 0.5]; mirrorSpeed: 7 }`,
+			textfx.Bevel{Depth: 1, Round: .2, Light: 3, Elevation: 4, Shine: .5, Sunken: true, Highlight: a, Shade: b, Soft: 6,
+				Mirror: textfx.Paint{Colors: all.Colors, Stops: all.Stops, Speed: 7}}},
 		{"Extrude { depth: 1; angle: 2; shade: 0.3; spread: 4; speed: 2; " + colors + " }", textfx.Extrude{Depth: 1, Angle: 2, Shade: .3, Spread: 4, Paint: sides}},
 		{"Pattern { figure: checks; size: 1; amount: 0.2; angle: 3; soft: 4; speed: 5; " + strings.NewReplacer("speed", "colorSpeed", "angle", "colorAngle").Replace(rest) + " }",
 			textfx.Pattern{Figure: textfx.Checks, Size: 1, Amount: .2, Angle: 3, Soft: 4, Speed: 5, Paint: all}},
@@ -273,5 +279,40 @@ func TestOwnEffect(t *testing.T) {
 	}
 	if !strings.Contains(lib.Reference(), "### Plasma") {
 		t.Error("the reference lacks it")
+	}
+}
+
+// engine notes how smooth the texts are that it paints.
+type engine map[string]textfx.Antialias
+
+func (e engine) Draw(t *textfx.Text, _ []textfx.Effect, _ time.Duration) (*image.RGBA, image.Point) {
+	e[fmt.Sprint(len(t.Letters))] = t.Antialias
+	return nil, image.Point{}
+}
+
+func TestAntialias(t *testing.T) {
+	old := render.NewEffectRenderer
+	defer func() { render.NewEffectRenderer = old }()
+	e := engine{}
+	render.NewEffectRenderer = func() render.EffectRenderer { return e }
+	for _, tt := range []struct {
+		settings primitives.TextSettings
+		want     engine
+	}{
+		{primitives.TextSettings{}, engine{"1": textfx.High, "4": textfx.High}},
+		{primitives.TextSettings{Antialias: textfx.Off}, engine{"1": textfx.High, "3": textfx.Off, "4": textfx.High}},
+	} {
+		clear(e)
+		v := load(t, Options{}, "a.screen", `Column {
+			Text { text: "H"; antialias: high }
+			Text { text: "HH"; antialias: normal }
+			Text { text: "HHH" }
+			Button { text: "HHHH"; antialias: high }
+			Button { text: "HHHHH"; antialias: normal }
+		}`)
+		offscreen.NewRenderer(400, 300, offscreen.WithTextSettings(tt.settings)).Render(v.Root)
+		if !maps.Equal(e, tt.want) {
+			t.Errorf("%+v: painted %v, want %v", tt.settings, e, tt.want)
+		}
 	}
 }

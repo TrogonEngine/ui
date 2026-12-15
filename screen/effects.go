@@ -234,13 +234,18 @@ func paint(a *Args, angle, speed string) textfx.Paint {
 		}
 		p.Colors = []widget.Color{c}
 	}
-	if a.Has("stops") && len(p.Stops) != len(p.Colors) {
-		a.Fail("stops", "stops needs a number for each of the colors, %d instead of %d", len(p.Colors), len(p.Stops))
+	checkStops(a, "stops", p)
+	return p
+}
+
+// checkStops reports stops that do not fit the colors of a paint.
+func checkStops(a *Args, prop string, p textfx.Paint) {
+	if a.Has(prop) && len(p.Stops) != len(p.Colors) {
+		a.Fail(prop, "%s needs a number for each of the colors, %d instead of %d", prop, len(p.Colors), len(p.Stops))
 	}
 	if n := len(p.Stops); n > 0 && (p.Stops[0] < 0 || p.Stops[n-1] > 1 || !slices.IsSorted(p.Stops)) {
-		a.Fail("stops", "stops must go up, from 0 to 1")
+		a.Fail(prop, "%s must go up, from 0 to 1", prop)
 	}
-	return p
 }
 
 // strength reads a number of which 0 means the default in textfx, but none in
@@ -322,10 +327,16 @@ func effectTypes() []Type {
 				{Name: "sunken", Kind: KindBool, Doc: "Whether the letters are pressed in."},
 				{Name: "highlight", Kind: KindColor, Live: true, Doc: "Color of the light. The default is white."},
 				{Name: "shade", Kind: KindColor, Live: true, Doc: "Color of the shadow. The default is black."},
+				live("soft", "How round the folds are where the edges meet."),
+				{Name: "mirror", Kind: KindColors, Doc: "What the edges reflect, as metal does: colors from above the text to below it."},
+				{Name: "mirrorStops", Kind: KindNumbers, Doc: "Where each color of the mirror is, from 0 to 1."},
+				number("mirrorSpeed", "Moves the colors of the mirror, in runs per second."),
 			},
 			Effect: func(a *Args) textfx.Effect {
 				e := textfx.Bevel{Depth: a.Number("depth", 2), Round: a.Number("round", 0), Light: a.Number("light", 0), Elevation: strength(a, "elevation"),
-					Shine: a.Number("shine", 0), Sunken: a.Bool("sunken", false)}
+					Shine: a.Number("shine", 0), Sunken: a.Bool("sunken", false), Soft: a.Number("soft", 0),
+					Mirror: textfx.Paint{Colors: a.Colors("mirror"), Stops: a.Numbers("mirrorStops"), Speed: a.Number("mirrorSpeed", 0)}}
+				checkStops(a, "mirrorStops", e.Mirror)
 				e.Highlight, _ = a.Color("highlight")
 				e.Shade, _ = a.Color("shade")
 				return e
