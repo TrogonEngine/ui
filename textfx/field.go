@@ -499,6 +499,9 @@ func (f *field) crossings(x, y int, across bool, inside int) (middle, slope floa
 // the coverage must grow from nothing to all within a few pixels.
 func (f *field) crossing(i, step int) (float32, bool) {
 	const none, all, far = 0.003, 0.997, 4
+	if i < 0 || i >= len(f.cover) {
+		return 0, false
+	}
 	in := 0
 	for last := f.cover[i]; last < all; in++ {
 		j := i + (in+1)*step
