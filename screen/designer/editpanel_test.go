@@ -307,7 +307,24 @@ func TestEditPanel_LookInside(t *testing.T) {
 	if got := order(e); got != "Outline Fill Bevel" {
 		t.Errorf("it has %s", got)
 	}
-	w.push(t, "Cancel")
+	if !find[*effectList](w.App.Window().Root()).IsFocused() {
+		t.Error("the focus stays on the look that is gone")
+	}
+	// A menu does not stay when its look goes.
+	for _, gone := range []func() error{func() error { e.Redo(); return nil }, e.CancelLook} {
+		e.Undo()
+		w.look()
+		w.focus(p.look.card)
+		w.keys(event.KeyEnter)
+		if p.look.menu == nil {
+			t.Fatal("the menu does not open")
+		}
+		must(t, gone())
+		w.look()
+		if p.look.menu != nil || w.App.Window().HasOverlays() {
+			t.Error("the menu stays open")
+		}
+	}
 	if files["MyGold.screen"] != nil || e.Text() != inText("        Gold { shine: 1 }\n") {
 		t.Error("Cancel leaves something of the new look")
 	}
@@ -368,7 +385,10 @@ func TestLookMenu_Tools(t *testing.T) {
 	if len(m.tiles) != 0 || m.newLabel() != "New look NightSky2" {
 		t.Fatalf("it offers %s", m.newLabel())
 	}
-	w.click(m.add.Bounds().Center())
+	w.keys(event.KeyEnter)
+	if w.panel.naming == nil || find[*textfield.Widget](w.panel.save).Text() != "NightSky2" {
+		t.Fatal("Enter does not ask for the name")
+	}
 	w.keys(event.KeyEnter)
 	if e.look == nil || e.look.name != "NightSky2" {
 		t.Fatalf("it makes nothing: %s", w.panel.why.Get())

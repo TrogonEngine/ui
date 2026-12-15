@@ -917,7 +917,9 @@ func (m *lookMenu) key(ctx widget.Context, e *event.KeyEvent) bool {
 	case event.KeyDown, event.KeyUp, event.KeyLeft, event.KeyRight, event.KeyPageDown, event.KeyPageUp, event.KeyHome, event.KeyEnd:
 		m.move(e.Key)
 	case event.KeyEnter, event.KeyNumpadEnter:
-		if len(m.tiles) == 0 {
+		if len(m.tiles) == 0 && m.add != nil && m.newLabel() != "New look" {
+			m.add.act() // named after the search
+		} else if len(m.tiles) == 0 {
 			m.clear.act()
 		} else if m.marked >= 0 {
 			m.tiles[m.marked].act()

@@ -193,6 +193,9 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 	var edit *editPanel
 	content := s.scrollToFocus(follow(ed, lines(0, all, changePart), func() {
 		if ed.look != session {
+			if edit != nil {
+				edit.look.dropMenu()
+			}
 			session, edit = ed.look, nil
 			top.ClearChildren()
 			change.ClearChildren()

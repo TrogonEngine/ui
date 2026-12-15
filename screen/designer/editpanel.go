@@ -143,6 +143,11 @@ func (p *editPanel) update() {
 	p.lookPart.Show(isLook)
 	if isLook {
 		p.look.update()
+	} else {
+		p.look.dropMenu()
+		if p.look.card.IsFocused() { // it was split into effects
+			p.focus(p.list)
+		}
 	}
 	p.showProps(n, isLook)
 	p.showOptions()
