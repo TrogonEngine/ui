@@ -213,13 +213,17 @@ func cloneEffects(effects []textfx.Effect) []textfx.Effect {
 	for i, e := range effects {
 		all[i] = effectValue(e)
 		v := reflect.ValueOf(all[i])
-		if v.Kind() != reflect.Struct || !v.FieldByName("Paint").IsValid() {
+		if v.Kind() != reflect.Struct {
 			continue
 		}
 		c := reflect.New(v.Type()).Elem()
 		c.Set(v)
-		paint := c.FieldByName("Paint").Addr().Interface().(*textfx.Paint)
-		paint.Colors, paint.Stops = slices.Clone(paint.Colors), slices.Clone(paint.Stops)
+		for j := range v.NumField() {
+			if v.Field(j).Type() == reflect.TypeFor[textfx.Paint]() {
+				paint := c.Field(j).Addr().Interface().(*textfx.Paint)
+				paint.Colors, paint.Stops = slices.Clone(paint.Colors), slices.Clone(paint.Stops)
+			}
+		}
 		all[i] = c.Interface().(textfx.Effect)
 	}
 	return all

@@ -115,7 +115,7 @@ func TestEffectPainter_ChangedInPlace(t *testing.T) {
 	e := countEngine(t)
 	var p EffectPainter
 	fill := &textfx.Fill{Paint: textfx.Paint{Colors: []widget.Color{widget.ColorRed, widget.ColorBlue}, Stops: []float32{0, 1}}}
-	effects := []textfx.Effect{fill, textfx.Glow{Paint: textfx.Solid(widget.ColorRed)}}
+	effects := []textfx.Effect{fill, textfx.Glow{Paint: textfx.Solid(widget.ColorRed)}, textfx.Bevel{Mirror: textfx.Solid(widget.ColorRed)}}
 	draw := func() bool {
 		before := e.calls
 		box := geometry.NewRect(0, 0, 50, 30)
@@ -127,6 +127,7 @@ func TestEffectPainter_ChangedInPlace(t *testing.T) {
 		"color":       func() { fill.Paint.Colors[0] = widget.ColorGreen },
 		"stop":        func() { fill.Paint.Stops[0] = .5 },
 		"pointer":     func() { fill.Paint.Angle = 90 },
+		"mirror":      func() { effects[2].(textfx.Bevel).Mirror.Colors[0] = widget.ColorGreen },
 		"other value": func() { effects[1].(textfx.Glow).Paint.Colors[0] = widget.ColorGreen },
 	} {
 		if draw() {
