@@ -50,7 +50,7 @@ func TestUnfold(t *testing.T) {
 				t.Fatalf("%d effects, want %d", len(got), len(want))
 			}
 			for i := range want {
-				if !alike(reflect.ValueOf(got[i]), reflect.Indirect(reflect.ValueOf(want[i]))) {
+				if !alike(written(got[i]), written(want[i])) {
 					t.Errorf("%s\n got %+v\nwant %+v", nodes[i], got[i], want[i])
 				}
 			}
@@ -65,6 +65,34 @@ func TestUnfold(t *testing.T) {
 			t.Errorf("got %v, want %s", err, want)
 		}
 	}
+}
+
+// written returns an effect with what textfx takes for the same.
+func written(fx textfx.Effect) reflect.Value {
+	switch e := fx.(type) {
+	case *textfx.Fill:
+		fx = *e
+	case textfx.Glow:
+		if e.Speed == 0 { // once per second
+			e.Speed = 1
+		}
+		fx = e
+	case textfx.Move:
+		if e.Speed == 0 {
+			e.Speed = 1
+		}
+		if e.Delay == 0 {
+			e.Delay = .1
+		}
+		fx = e
+	case textfx.Extrude:
+		e.Paint.Kind, e.Paint.Angle = 0, 0 // mean nothing
+		fx = e
+	case textfx.Bevel:
+		e.Mirror.Kind, e.Mirror.Angle = 0, 0
+		fx = e
+	}
+	return reflect.ValueOf(fx)
 }
 
 // alike compares effects, up to the rounding of a file.
