@@ -147,12 +147,12 @@ func (s *Screen) show(v *View) {
 // typed or scrolled is still there when the size comes back.
 func (s *Screen) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
 	if size := geometry.Sz(c.MaxWidth, c.MaxHeight); size.Width >= 1 && size.Height >= 1 {
-		s.suit(size)
+		s.suit(ctx, size)
 	}
 	return s.BoxWidget.Layout(ctx, c)
 }
 
-func (s *Screen) suit(size geometry.Size) {
+func (s *Screen) suit(ctx widget.Context, size geometry.Size) {
 	// What has no end, as in a scroll view, changes nothing.
 	if size.Width >= geometry.Infinity {
 		size.Width = cmp.Or(s.options.Size.Width, defaultSize.Width)
@@ -171,6 +171,8 @@ func (s *Screen) suit(size geometry.Size) {
 			return // a form was changed since, and the next reload tells
 		}
 		i, s.views = len(s.views), append(s.views, v)
+	} else {
+		refill(ctx, s.views[i].Root)
 	}
 	s.show(s.views[i])
 	if s.OnLoad != nil {

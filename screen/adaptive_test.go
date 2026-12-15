@@ -179,3 +179,35 @@ func TestList_When(t *testing.T) {
 		t.Errorf("sizes are %v", v.Sizes())
 	}
 }
+
+// What was hidden shows the values of now, in the first picture.
+func TestScreen_AdaptsWithNewValues(t *testing.T) {
+	items, title := state.NewSignal(Items{{"name": "a"}}), state.NewSignal("one")
+	s := Open("a.screen", Options{Data: Data{Values: map[string]any{"rows": items, "title": title}}, Files: fstest.MapFS{"a.screen": {Data: []byte(
+		`Column { when width < 400 { gap: 1 }; Text { id: title; text: title }; List { id: rows; items: rows; Text { text: item.name } } }`)}}})
+	if s.Err() != nil {
+		t.Fatal(s.Err())
+	}
+	w := offscreen.NewWindow(s)
+	defer w.Close()
+	for i, width := range []int{900, 300, 900, 300, 900} {
+		names := Items{}
+		for n := range i + 1 {
+			names = append(names, map[string]any{"name": strings.Repeat("x", n+1)})
+		}
+		items.Set(names)
+		title.Set(strings.Repeat("y", i+1))
+		w.Resize(width, 300, 1)
+		w.Draw()
+		rows := s.Widget("rows").Children()
+		if len(rows) != i+1 {
+			t.Fatalf("step %d shows %d rows, want %d", i, len(rows), i+1)
+		}
+		if got := rows[i].(interface{ Bounds() geometry.Rect }).Bounds(); got.IsEmpty() {
+			t.Errorf("step %d: the last row has no place", i)
+		}
+		if got := s.Widget("title").(*primitives.TextWidget).Content(); len(got) != i+1 {
+			t.Errorf("step %d: the title is %q", i, got)
+		}
+	}
+}
