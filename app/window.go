@@ -173,6 +173,11 @@ type Window struct {
 	// window is the Flutter pattern (GestureBinding.gestureArena).
 	gestureArena *gesture.Arena
 
+	// gesturePointers holds the pointers a gesture recognizer took on
+	// PointerDown, until their PointerUp or PointerCancel. HandlePointerEvent
+	// reports those events as consumed.
+	gesturePointers map[int]bool
+
 	// ime keeps the platform input method in step with the focused widget
 	// (ime_bridge.go).
 	ime imeBridge
@@ -428,13 +433,20 @@ func (w *Window) setTheme(t *theme.Theme) {
 // key events are offered to the focus manager for Tab/Shift+Tab navigation
 // and registered shortcuts. Finally, unconsumed events are propagated to
 // the root widget.
-func (w *Window) HandleEvent(e event.Event) {
+//
+// HandleEvent reports whether the UI consumed the event: an overlay, the
+// focus manager or a widget handled it, or a modal overlay blocked it. A
+// host that shares input with other consumers (a game, an editor
+// viewport) passes on the events the UI did not consume. For keys that is
+// not enough on its own: a focused text field takes its text from
+// character and IME events, not from the key presses, so a host should
+// also hold back its shortcuts while [Window.TextInputFocused] is true.
+func (w *Window) HandleEvent(e event.Event) bool {
 	if w.root == nil || e == nil {
-		return
+		return false
 	}
 	if ie, ok := e.(*event.IMEEvent); ok {
-		w.HandleIMEEvent(ie)
-		return
+		return w.HandleIMEEvent(ie)
 	}
 	defer w.syncIME()
 
@@ -448,7 +460,7 @@ func (w *Window) HandleEvent(e event.Event) {
 
 	// Overlays get priority.
 	if w.overlays.HandleEvent(w.ctx, e) {
-		return
+		return true
 	}
 
 	// Let focus manager intercept Tab/Shift+Tab and shortcuts.
@@ -457,7 +469,7 @@ func (w *Window) HandleEvent(e event.Event) {
 
 		if w.focusMgr.HandleKeyEvent(ke) {
 			w.syncManagerFocusToContext()
-			return
+			return true
 		}
 	}
 
@@ -475,7 +487,7 @@ func (w *Window) HandleEvent(e event.Event) {
 				w.capturedWidget = nil
 			}
 			if consumed {
-				return
+				return true
 			}
 		}
 	}
@@ -497,7 +509,7 @@ func (w *Window) HandleEvent(e event.Event) {
 	}
 
 	// Dispatch event to root widget.
-	_ = w.root.Event(w.ctx, e)
+	consumed := w.root.Event(w.ctx, e)
 
 	// Sync cursor immediately after event dispatch so hover cursor
 	// changes are visible without waiting for the next Frame() tick.
@@ -511,6 +523,8 @@ func (w *Window) HandleEvent(e event.Event) {
 	if me, ok := e.(*event.MouseEvent); ok && me.MouseType == event.MousePress {
 		w.syncContextFocusToManager()
 	}
+
+	return consumed || e.Handled()
 }
 
 // trackMouseButtonOwnership records button state before any dispatch path can
@@ -1345,9 +1359,14 @@ func (w *Window) DndManager() *dnd.Manager {
 //
 // This replaces the previous dual-dispatch architecture where legacy mouse
 // callbacks and pointer events were dispatched independently.
-func (w *Window) HandlePointerEvent(ev *gesture.PointerEvent) {
+//
+// HandlePointerEvent reports whether the UI consumed the event: a gesture
+// recognizer took the pointer when it went down (the report holds for the
+// rest of that press, through PointerUp or PointerCancel), or the derived
+// mouse event was consumed as described in [Window.HandleEvent].
+func (w *Window) HandlePointerEvent(ev *gesture.PointerEvent) bool {
 	if w.root == nil || ev == nil {
-		return
+		return false
 	}
 
 	// Lazy arena creation.
@@ -1361,28 +1380,50 @@ func (w *Window) HandlePointerEvent(ev *gesture.PointerEvent) {
 		// Hit-test: find all GestureAware widgets under the pointer.
 		// Collect their recognizers and add them to the arena.
 		recognizers := w.hitTestGestureAware(ev.GlobalPosition)
+		tracked := false
 		for _, rec := range recognizers {
-			rec.AddPointer(ev, w.gestureArena)
+			if rec.AddPointer(ev, w.gestureArena) {
+				tracked = true
+			}
 		}
 		// Close the arena for this pointer — no more members can join.
 		w.gestureArena.Close(ev.PointerID)
+		w.setGesturePointer(ev.PointerID, tracked)
 
 	case gesture.PointerMove, gesture.PointerUp, gesture.PointerCancel:
 		// Route to all recognizers tracking this pointer.
 		w.gestureArena.Route(ev)
 	}
+	consumed := w.gesturePointers[ev.PointerID]
 
 	// Sweep after PointerUp: if no recognizer has claimed victory,
 	// the first remaining member wins by default.
 	if ev.EventType == gesture.PointerUp {
 		w.gestureArena.Sweep(ev.PointerID)
 	}
+	if ev.EventType == gesture.PointerUp || ev.EventType == gesture.PointerCancel {
+		w.setGesturePointer(ev.PointerID, false)
+	}
 
 	// --- Part 2: Derive MouseEvent for existing widget dispatch ---
 	derived := deriveMouseEvent(ev)
-	if derived != nil {
-		w.HandleEvent(derived)
+	if derived != nil && w.HandleEvent(derived) {
+		consumed = true
 	}
+	return consumed
+}
+
+// setGesturePointer records whether a gesture recognizer tracks the pointer
+// since it went down.
+func (w *Window) setGesturePointer(pointerID int, tracked bool) {
+	if !tracked {
+		delete(w.gesturePointers, pointerID)
+		return
+	}
+	if w.gesturePointers == nil {
+		w.gesturePointers = make(map[int]bool)
+	}
+	w.gesturePointers[pointerID] = true
 }
 
 // deriveMouseEvent synthesizes a legacy MouseEvent from a gesture.PointerEvent
