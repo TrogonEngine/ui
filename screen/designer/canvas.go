@@ -272,7 +272,7 @@ func (c *Canvas) anchor(n *screen.Node) (x, y int) {
 	if !c.free(n) {
 		return -1, -1
 	}
-	switch n.Get("anchor").Text {
+	switch c.ed.value(n, "anchor").Text {
 	case "top":
 		return 0, -1
 	case "topRight":
@@ -297,7 +297,7 @@ func (c *Canvas) anchor(n *screen.Node) (x, y int) {
 func (c *Canvas) free(n *screen.Node) bool {
 	parent, _ := c.ed.File().Parent(n)
 	if parent == nil {
-		return n.Get("anchor").Kind != screen.NoValue
+		return c.ed.value(n, "anchor").Kind != screen.NoValue
 	}
 	return parent.Type == "Stack"
 }
@@ -397,7 +397,7 @@ func (c *Canvas) press(e *event.MouseEvent) {
 	path, _ := c.ed.File().PathOf(n)
 	c.drag = &drag{
 		handle: h, node: path, from: c.toScreen(e.Position), rect: c.ed.Rect(n), merge: fmt.Sprint("drag ", drags),
-		x: float32(n.Get("x").Num()), y: float32(n.Get("y").Num()), global: e.Position.Sub(e.GlobalPosition),
+		x: float32(c.ed.value(n, "x").Num()), y: float32(c.ed.value(n, "y").Num()), global: e.Position.Sub(e.GlobalPosition),
 	}
 }
 
@@ -429,10 +429,10 @@ func (c *Canvas) move(p geometry.Point) {
 		w, h := size(d.handle.x, ax, d.rect.Width(), by.X), size(d.handle.y, ay, d.rect.Height(), by.Y)
 		c.set(d, func(n *screen.Node) {
 			if d.handle.x != 0 {
-				n.Set("width", screen.NumberValue(float64(w)))
+				c.ed.put(n, "width", screen.NumberValue(float64(w)))
 			}
 			if d.handle.y != 0 {
-				n.Set("height", screen.NumberValue(float64(h)))
+				c.ed.put(n, "height", screen.NumberValue(float64(h)))
 			}
 		})
 		return
@@ -450,8 +450,8 @@ func (c *Canvas) move(p geometry.Point) {
 		}
 		x, y := place(ax, d.x, by.X), place(ay, d.y, by.Y)
 		c.set(d, func(n *screen.Node) {
-			n.Set("x", screen.NumberValue(float64(x)))
-			n.Set("y", screen.NumberValue(float64(y)))
+			c.ed.put(n, "x", screen.NumberValue(float64(x)))
+			c.ed.put(n, "y", screen.NumberValue(float64(y)))
 		})
 		return
 	}
@@ -544,8 +544,8 @@ func (c *Canvas) drop(d *drag, n *screen.Node) error {
 		n := f.At(d.node)
 		f.Move(n, f.At(to), d.index)
 		n.Unset("anchor")
-		n.Set("x", screen.NumberValue(float64(x)))
-		n.Set("y", screen.NumberValue(float64(y)))
+		c.ed.put(n, "x", screen.NumberValue(float64(x)))
+		c.ed.put(n, "y", screen.NumberValue(float64(y)))
 		return n
 	})
 }
@@ -616,10 +616,10 @@ func (c *Canvas) nudge(by geometry.Point, far bool) {
 	}
 	_ = c.ed.edit("nudge", func(_ *screen.File, n *screen.Node) *screen.Node {
 		if by.X != 0 {
-			n.Set("x", screen.NumberValue(n.Get("x").Num()+float64(k*by.X)))
+			c.ed.put(n, "x", screen.NumberValue(c.ed.value(n, "x").Num()+float64(k*by.X)))
 		}
 		if by.Y != 0 {
-			n.Set("y", screen.NumberValue(n.Get("y").Num()+float64(k*by.Y)))
+			c.ed.put(n, "y", screen.NumberValue(c.ed.value(n, "y").Num()+float64(k*by.Y)))
 		}
 		return n
 	})

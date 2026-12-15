@@ -183,10 +183,12 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	var rows []row
 	of := "-" // what the rows are for
+	scope, updateScope := s.scopeMenu(ed)
+	scopePart := whole(scope).Show(false)
 	title, body := primitives.VBox(), primitives.VBox().Gap(2).CrossAlign(primitives.CrossAxisStretch)
 	look := newLookPanel(ed, s)
 	lookPart := whole(look)
-	all := whole(primitives.VBox(title, lookPart, body).Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch))
+	all := whole(primitives.VBox(title, lookPart, scopePart, body).Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch))
 	top, change := lines(0), lines(0)
 	topPart, changePart := whole(top).Show(false), whole(change).Show(false)
 	var session *lookEdit
@@ -219,6 +221,8 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 			return
 		}
 		n := ed.Selected()
+		scopePart.Show(n != nil)
+		updateScope()
 		var now string
 		var own, common []screen.Prop
 		if n != nil {
@@ -253,7 +257,8 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 			}
 		}
 		for _, r := range rows {
-			r.show(n.Get(r.prop.Name))
+			r.show(ed.value(n, r.prop.Name))
+			r.mark(ed.block(n, r.prop.Name) != nil)
 		}
 	}))
 	return primitives.VBox(topPart, primitives.Expanded(content)).CrossAlign(primitives.CrossAxisStretch)
@@ -262,7 +267,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 // applies reports whether a property means something for a node, so that the
 // inspector offers only those and what is set anyway.
 func (e *Editor) applies(n *screen.Node, prop string) bool {
-	if n.Get(prop).Kind != screen.NoValue {
+	if e.value(n, prop).Kind != screen.NoValue {
 		return true
 	}
 	parent, _ := e.file.Parent(n)
@@ -271,9 +276,9 @@ func (e *Editor) applies(n *screen.Node, prop string) bool {
 	case "anchor":
 		return placed
 	case "x", "y":
-		return placed && (parent != nil || n.Get("anchor").Kind != screen.NoValue)
+		return placed && (parent != nil || e.value(n, "anchor").Kind != screen.NoValue)
 	case "weight":
-		return n.Get("width").Text == "fill" || n.Get("height").Text == "fill"
+		return e.value(n, "width").Text == "fill" || e.value(n, "height").Text == "fill"
 	}
 	return true
 }
@@ -283,6 +288,7 @@ type row struct {
 	prop   screen.Prop
 	widget widget.Widget
 	show   func(v screen.Value)
+	mark   func(some bool) // whether the value is for some sizes only
 }
 
 const unset = "default"
@@ -291,7 +297,15 @@ const unset = "default"
 // is without a setting, if that is known.
 func (s Style) row(ed *Editor, p screen.Prop, def screen.Value, change func(v screen.Value) error) row {
 	r := row{prop: p}
-	label := s.label(p.Name)
+	name := s.text(p.Name, rowFont).MaxLines(1).Ellipsis()
+	label := s.named(name)
+	r.mark = func(some bool) {
+		if some {
+			name.Color(s.accent())
+		} else {
+			name.Color(s.color("onSurface"))
+		}
+	}
 	var choices []string
 	names := func(styles []string) []string { slices.Sort(styles); return styles }
 	switch {
@@ -334,7 +348,11 @@ func keys[V any](m map[string]V) []string {
 }
 
 func (s Style) label(text string) widget.Widget {
-	return primitives.Sized(s.text(text, rowFont).MaxLines(1).Ellipsis(), primitives.Fixed(labelWidth), primitives.Hug())
+	return s.named(s.text(text, rowFont).MaxLines(1).Ellipsis())
+}
+
+func (s Style) named(text *primitives.TextWidget) widget.Widget {
+	return primitives.Sized(text, primitives.Fixed(labelWidth), primitives.Hug())
 }
 
 // labelWidth is the width of the names before the controls.
@@ -501,7 +519,7 @@ var Sizes = []struct {
 }{
 	{"1280 × 720", geometry.Sz(1280, 720)}, {"1920 × 1080", geometry.Sz(1920, 1080)}, {"2560 × 1080 wide", geometry.Sz(2560, 1080)},
 	{"1280 × 800 handheld", geometry.Sz(1280, 800)}, {"1024 × 768", geometry.Sz(1024, 768)}, {"800 × 600", geometry.Sz(800, 600)},
-	{"480 × 640 panel", geometry.Sz(480, 640)}, {"390 × 844 phone", geometry.Sz(390, 844)},
+	{"480 × 640 panel", geometry.Sz(480, 640)}, {"390 × 844 phone", geometry.Sz(390, 844)}, {"844 × 390 phone", geometry.Sz(844, 390)},
 }
 
 // NewToolbar makes the row of commands. save is nil if the program has its

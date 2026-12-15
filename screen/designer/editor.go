@@ -47,6 +47,7 @@ type Editor struct {
 	view    *screen.View // nil as long as err is set
 	root    widget.Widget
 	size    geometry.Size
+	scope   string // the condition that changes are for, see [Editor.SetScope]
 	rects   map[*screen.Node]geometry.Rect
 	effects map[string]bool // whether a type is an effect, as far as known
 
@@ -454,6 +455,9 @@ func (e *Editor) SetSize(s geometry.Size) {
 		return
 	}
 	e.size, e.options.Size = s, s
+	if it, err := whenOf(e.scope); err != nil || !it.When.Holds(s) {
+		e.scope = ""
+	}
 	e.load(e.text)
 	e.notify()
 }
@@ -617,11 +621,12 @@ func (e *Editor) edit(merge string, fn func(f *screen.File, n *screen.Node) *scr
 	return e.Change(merge, func(f *screen.File) *screen.Node { return fn(f, f.At(path)) })
 }
 
-// Set sets a property of the selected widget. An empty value removes it.
+// Set sets a property of the selected widget. An empty value removes it. It is
+// for the sizes that [Editor.SetScope] says.
 // Setting the same property again is undone together.
 func (e *Editor) Set(prop string, v screen.Value) error {
 	return e.edit("set "+prop, func(_ *screen.File, n *screen.Node) *screen.Node {
-		set(n, prop, v)
+		e.put(n, prop, v)
 		return n
 	})
 }

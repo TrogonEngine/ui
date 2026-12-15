@@ -345,7 +345,7 @@ func TestInspector_WithoutLook(t *testing.T) {
 	}
 	e.Select(at(e, 0))
 	w.look()
-	if y := title(); y == 0 || y > 50 {
+	if y := title(); y == 0 || y > 80 {
 		t.Errorf("the properties of a Stack begin at %v", y)
 	}
 	e.Select(at(e, 1))
@@ -355,7 +355,7 @@ func TestInspector_WithoutLook(t *testing.T) {
 	}
 	e.Select(at(e, 0))
 	w.look()
-	if y := title(); y > 50 {
+	if y := title(); y > 80 {
 		t.Errorf("after a Text, those of a Stack begin at %v", y)
 	}
 }
