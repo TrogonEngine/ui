@@ -96,4 +96,5 @@ func MaterialLook(t *material3.Theme) *Look {
 	return l
 }
 
-func defaultLook() *Look { return MaterialLook(material3.NewDark(widget.Hex(0x6750A4))) }
+// DefaultLook is what screens without a look have: dark Material 3.
+func DefaultLook() *Look { return MaterialLook(material3.NewDark(widget.Hex(0x6750A4))) }

@@ -99,7 +99,7 @@ func Build(name string, f *File, o Options) (*View, error) {
 		o.Library = NewLibrary()
 	}
 	if o.Look == nil {
-		o.Look = defaultLook()
+		o.Look = DefaultLook()
 	}
 	b := &builder{Options: o, name: name, forms: map[string]*form{}, view: &View{
 		File: f, widgets: map[*Node]widget.Widget{}, nodes: map[widget.Widget]*Node{},

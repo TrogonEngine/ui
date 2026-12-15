@@ -325,3 +325,16 @@ func TestRenderText_PaintsWithinItsMeasuredSize(t *testing.T) {
 		}
 	}
 }
+
+// The picture has the pixels of the scale, and the layout does not change.
+func TestWithScaleDrawsMorePixels(t *testing.T) {
+	r := offscreen.NewRenderer(40, 20, offscreen.WithScale(2))
+	r.Render(primitives.Box().Width(10).Height(10).Background(widget.Hex(0xFF0000)))
+	img := r.Image()
+	if size := img.Bounds().Size(); size.X != 80 || size.Y != 40 {
+		t.Fatalf("the image is %v, want 80×40", size)
+	}
+	if img.RGBAAt(18, 18).R != 255 || img.RGBAAt(22, 18).A != 0 {
+		t.Error("the box is not 20 pixels wide")
+	}
+}

@@ -1,7 +1,9 @@
 package screen
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -214,4 +216,13 @@ func (f *File) Move(n, to *Node, index int) bool {
 	from.Items = slices.Delete(from.Items, at, at+1)
 	to.insert(index, it)
 	return true
+}
+
+// ParseValue reads one value, such as a number, a "text", a name or a list.
+func ParseValue(src string) (Value, error) {
+	f, err := Parse("", "X { v: "+src+"\n}")
+	if err != nil || len(f.Root.Items) != 1 || f.Root.Items[0].Value.Kind == NoValue || f.End != nil {
+		return Value{}, fmt.Errorf("%s is not a value", strconv.Quote(src))
+	}
+	return f.Root.Items[0].Value, nil
 }

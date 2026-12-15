@@ -27,12 +27,13 @@ const (
 	KindTexts     // ["a", "b"]
 	KindAction    // the name of an action
 	KindID        // a name
+	KindAny       // whatever a form does with it
 )
 
 func (k Kind) String() string {
 	return [...]string{
 		"a number", "a text", "a text key", "true or false", "a choice", `a color such as "#ff8800"`, "a text style", "a container style",
-		"a number, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "the name of an action", "a name",
+		"a number, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "the name of an action", "a name", "a value", "a value",
 	}[k]
 }
 
@@ -62,6 +63,9 @@ type Type struct {
 	Doc      string
 	Props    []Prop
 	Children Children
+	// Example is what an editor starts a new one with, such as
+	// `Text { text: "Text" }`. Empty is the type without properties.
+	Example string
 	// New makes the widget. The values in a have been checked.
 	New func(a *Args) widget.Widget
 }

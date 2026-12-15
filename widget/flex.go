@@ -1,5 +1,7 @@
 package widget
 
+import "fmt"
+
 // Flex says how a widget's size along one axis follows the space it gets.
 // Containers read it to share space: widgets that fill get what the others
 // leave, and when space runs short the shrinking ones give way.
@@ -55,6 +57,18 @@ type LayoutProblem struct {
 	Kind       LayoutProblemKind
 	Horizontal bool
 	Need, Have float32 // logical pixels
+}
+
+// String describes the problem for the author of a layout.
+func (p LayoutProblem) String() string {
+	side := "high"
+	if p.Horizontal {
+		side = "wide"
+	}
+	if p.Kind == ProblemEndless {
+		return "fills a space without end, so it only gets its own size"
+	}
+	return fmt.Sprintf("needs to be %.0f %s and has %.0f", p.Need, side, p.Have)
 }
 
 // LayoutProblemKind is what is wrong.

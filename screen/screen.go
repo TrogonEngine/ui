@@ -48,7 +48,7 @@ func Open(name string, o Options) *Screen {
 		o.Library = NewLibrary()
 	}
 	if o.Look == nil {
-		o.Look = defaultLook()
+		o.Look = DefaultLook()
 	}
 	s := &Screen{BoxWidget: primitives.Stack(), name: name, options: o}
 	s.SetSelf(s)

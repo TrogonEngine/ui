@@ -47,7 +47,8 @@ func WithTheme(tp widget.ThemeProvider) Option {
 }
 
 // WithScale sets the display scale factor for HiDPI rendering.
-// The default is 1.0. A value of 2.0 renders at Retina density.
+// The default is 1.0. A value of 2.0 renders at Retina density: the widget is
+// laid out at the size of the renderer, and the image is twice as large.
 func WithScale(s float32) Option {
 	return func(r *Renderer) {
 		if s > 0 {
@@ -142,7 +143,7 @@ func (r *Renderer) Render(w widget.Widget) {
 	constraints := geometry.Loose(geometry.Sz(float32(width), float32(height)))
 	w.Layout(ctx, constraints)
 
-	dc := gg.NewContext(width, height)
+	dc := gg.NewContext(width, height, gg.WithDeviceScale(float64(r.scale)))
 	canvas := render.NewCanvas(dc, width, height)
 	canvas.Clear(r.background)
 
