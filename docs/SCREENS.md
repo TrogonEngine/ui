@@ -92,7 +92,7 @@ Text {
 | `Outline` | A line around the letters | `width`, `offset`, `soft` |
 | `Shadow` | The shape of the letters behind them | `x`, `y`, `blur`, `spread`, `inner` |
 | `Glow` | Light around the letters | `size`, `strength`, `heat`, `inner`, `flicker`, `pulse`, `speed` |
-| `Bevel` | A raised edge | `depth`, `round`, `light`, `elevation`, `shine`, `sunken`, `highlight`, `shade` |
+| `Bevel` | A raised edge | `depth`, `round`, `light`, `elevation`, `shine`, `sunken`, `highlight`, `shade`, `soft`, `mirror`, `mirrorStops`, `mirrorSpeed` |
 | `Extrude` | Solid sides | `depth`, `angle`, `shade`, `spread` |
 | `Pattern` | Stripes, dots, checks or noise | `figure`, `size`, `amount`, `angle`, `soft`, `speed` |
 | `Shine` | A band of light that passes | `width`, `angle`, `every`, `at` |
@@ -119,6 +119,25 @@ Effects {
 
 `Text { text: "Level 3"; Lava { heat: 0.8 } }` uses it. A program adds effects with `Library.Register` and a `Type` that has `Effect`, for example one that returns a `textfx.Func`.
 
+### Looks
+
+A look is a ready-made list of effects that grows with the font size of its text. It stands among other effects, before and after it, and `scale` makes it stronger or finer:
+
+```qml
+Text {
+    text: "Level 3"
+    size: 64
+    Gold { scale: 1.2 }
+    Shine { every: 4 }
+}
+```
+
+`uiscreen docs` lists the looks, and the visual editor has them above the effects. Its button "Replace by its effects" writes the effects of a look into the file, to change each of them. A form with the name of a look takes its place, and can use the look itself to add to it. A program adds its own with `Library.RegisterLook`.
+
+### Smooth edges
+
+`antialias` of a `Text` or a `Button` is `normal`, `high` for finer edges that take about four times as long to paint, or `off` for hard pixels. Without it the window decides: see `TextSettings` below.
+
 ## Editing
 
 ```sh
@@ -138,6 +157,14 @@ Package `screen/game` shows screens over a game: a HUD, menus on top of each oth
 ui := game.New(game.Options{Menu: "pause", Options: screen.Options{Files: files, Data: data}})
 err := ui.Show("hud")
 ```
+
+`ui.SetTextSettings` is for the options menu of the game. It changes all texts at once, also in screens that are open: how smooth those are that do not say it, and whether texts have effects at all.
+
+```go
+ui.SetTextSettings(primitives.TextSettings{Antialias: textfx.High, NoEffects: player.Plain})
+```
+
+Programs with a window of their own have the same in `app.App`.
 
 It adds these forms, which a file of the game with the same name replaces: `Meter`, `Prompt`, `Subtitles`, `Slot`, `ItemGrid` and `PauseMenu`. Use `-game` to have them in `uiscreen`.
 
