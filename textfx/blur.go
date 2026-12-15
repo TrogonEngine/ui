@@ -136,8 +136,14 @@ func (r *Renderer) newBlur(src []float32, w, h int, sigma float32) blurred {
 			}
 		})
 	}
+	// The lower resolution and [blurred.row] blur a little too.
+	v := sigma * sigma
+	if step > 1 {
+		s := float32(step * step)
+		v = (v - (s-1)/12 - s/6) / s
+	}
 	tmp := r.floats(lw * lh)
-	blurWith(parallel, b.data, tmp, lw, lh, sigma/float32(step))
+	blurWith(parallel, b.data, tmp, lw, lh, float32(math.Sqrt(float64(v))))
 	r.free(tmp)
 	return b
 }

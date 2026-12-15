@@ -135,6 +135,10 @@ func moveReach(effects []Effect, size geometry.Size) geometry.Insets {
 			}
 		}
 	}
+	if left+up+down > 0 {
+		// Letters between two pixels have softer edges.
+		left, up, down = left+1, up+1, down+1
+	}
 	return geometry.Insets{Left: left, Right: left, Top: up, Bottom: down}
 }
 

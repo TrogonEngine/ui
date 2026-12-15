@@ -45,8 +45,7 @@ func (p *pixel) beside(c *pixel, cover, letters float32) {
 		p.over(c, cover*free)
 		return
 	}
-	k := 1 - c[3]*cover*max(p[3]-letters, 0)/(free*p[3]+1e-6)
-	p.scale(max(k, 0))
+	p.scale(1 - c[3]*cover*max(p[3]-letters, 0)/p[3])
 	cover *= free
 	for i := range p {
 		p[i] = min(p[i]+c[i]*cover, 1)
@@ -155,29 +154,9 @@ func place(p Paint, ink image.Rectangle) affine {
 // lay spreads colors from 0 to 1. Colors that repeat run from the last one to
 // the first.
 func lay(colors []widget.Color, stops []float32, repeat bool) []pixel {
-	n := len(colors)
-	at := make([]float32, n, n+2)
-	valid := len(stops) == n && !slices.ContainsFunc(stops, func(s float32) bool { return s != s })
-	loop := repeat && colors[0] != colors[n-1]
-	for i := range at {
-		switch {
-		case valid:
-			at[i] = min(max(stops[i], 0), 1)
-			if i > 0 {
-				at[i] = max(at[i], at[i-1])
-			}
-		case loop:
-			at[i] = float32(i) / float32(n)
-		default:
-			at[i] = float32(i) / float32(n-1)
-		}
-	}
+	loop := repeat && colors[0] != colors[len(colors)-1]
+	at := placeStops(len(colors), stops, loop)
 	if loop {
-		if room := float32(n-1) / float32(n); valid && at[n-1]-at[0] > room {
-			for i := range at {
-				at[i] = at[0] + (at[i]-at[0])*room
-			}
-		}
 		at = append(at, at[0]+1)
 		colors = append(slices.Clone(colors), colors[0])
 	}
@@ -210,6 +189,34 @@ func lay(colors []widget.Color, stops []float32, repeat bool) []pixel {
 		out[i] = fromMix(m)
 	}
 	return out
+}
+
+// placeStops returns where each of n colors is, from 0 to 1. In a loop it
+// leaves room for the way from the last color to the first.
+func placeStops(n int, stops []float32, loop bool) []float32 {
+	at := make([]float32, n, n+1)
+	if len(stops) != n || slices.ContainsFunc(stops, func(s float32) bool { return s != s }) {
+		last := float32(n - 1)
+		if loop {
+			last++
+		}
+		for i := range at {
+			at[i] = float32(i) / last
+		}
+		return at
+	}
+	for i := range at {
+		at[i] = min(max(stops[i], 0), 1)
+		if i > 0 {
+			at[i] = max(at[i], at[i-1])
+		}
+	}
+	if room := float32(n-1) / float32(n); loop && at[n-1]-at[0] > room {
+		for i := range at {
+			at[i] = at[0] + (at[i]-at[0])*room
+		}
+	}
+	return at
 }
 
 // toMix returns a color in Oklab with premultiplied alpha. Colors mix there as

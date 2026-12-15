@@ -53,9 +53,9 @@ func clouds(x, y, driftX, driftY float32, seed uint32) float32 {
 // spread turns clouds, which are mostly in the middle, into numbers that are
 // about as often near 0 as near 1.
 func spread(n float32) float32 {
-	const deviation = 0.29
+	const deviation = 0.247
 	// Close to the error function, but it reaches the ends.
-	const last = 2.6 * deviation * math.Sqrt2
+	const last = 3.3 * deviation
 	left := 1 - min(abs(n)/last, 1)
 	s := 0.5 - 0.5*left*left*left
 	if n < 0 {

@@ -206,9 +206,14 @@ func (f *field) ownerAround(x, y int) int32 {
 	return best
 }
 
+// How far a corner may be from the edges that meet there, in pixels.
+const (
+	cornerFar   = 2
+	cornerReach = 2.5
+)
+
 // joinCorners makes the edges at a corner longer, up to where they meet.
 func (f *field) joinCorners(r *Renderer, edges []edge) {
-	const far, reach = 2, 2.5
 	found := r.ints(f.w * f.h)
 	defer r.freeInts(found)
 	parallel(f.h, rowGrain(f.w), func(from, to int) {
@@ -223,65 +228,81 @@ func (f *field) joinCorners(r *Renderer, edges []edge) {
 	}
 	old := slices.Clone(edges)
 	parallel(len(edges), 512, func(from, to int) {
+		var around [(2*cornerFar + 1) * (2*cornerFar + 1)]*edge
 		for i := from; i < to; i++ {
 			e := &edges[i]
-			// A little longer than the pixel, so that a curve has no gaps.
-			const more = 0.15
-			dx, dy := (e.x1-e.x0)*more, (e.y1-e.y0)*more
-			if e.open&1 == 0 {
-				e.x0, e.y0 = e.x0-dx, e.y0-dy
-			}
-			if e.open&2 == 0 {
-				e.x1, e.y1 = e.x1+dx, e.y1+dy
-			}
+			e.stretch()
 			if e.open == 0 && !e.loose {
 				continue
 			}
-			// The corner nearest to each open end, or to the middle of a guess.
-			best := [2]float32{reach * reach, reach * reach}
-			mx, my := e.middle()
-			var around [(2*far + 1) * (2*far + 1)]*edge
 			n := 0
-			for y := max(int(e.y)-far, 0); y <= min(int(e.y)+far, f.h-1); y++ {
-				for x := max(int(e.x)-far, 0); x <= min(int(e.x)+far, f.w-1); x++ {
+			for y := max(int(e.y)-cornerFar, 0); y <= min(int(e.y)+cornerFar, f.h-1); y++ {
+				for x := max(int(e.x)-cornerFar, 0); x <= min(int(e.x)+cornerFar, f.w-1); x++ {
 					if j := found[y*f.w+x]; j >= 0 && old[j].open != 0 {
 						around[n] = &old[j]
 						n++
 					}
 				}
 			}
-			for a, p := range around[:n] {
-				if e.loose {
-					for _, q := range around[a+1 : n] {
-						if x, y, ok := corner(p, q); ok {
-							if d := square(x-mx) + square(y-my); d < best[0] {
-								best[0] = d
-								e.x0, e.y0, e.x1, e.y1 = x, y, x, y
-							}
-						}
-					}
-					continue
-				}
-				x, y, ok := corner(&old[i], p)
-				if !ok {
-					continue
-				}
-				if d := square(x-old[i].x0) + square(y-old[i].y0); e.open&1 != 0 && d < best[0] {
-					best[0], e.x0, e.y0 = d, x, y
-				}
-				if d := square(x-old[i].x1) + square(y-old[i].y1); e.open&2 != 0 && d < best[1] {
-					best[1], e.x1, e.y1 = d, x, y
-				}
+			if e.loose {
+				e.pointTo(around[:n])
+			} else {
+				e.reachFor(&old[i], around[:n])
 			}
 		}
 	})
+}
+
+// stretch makes an edge a little longer than its pixel, so that a curve has no
+// gaps.
+func (e *edge) stretch() {
+	const more = 0.15
+	dx, dy := (e.x1-e.x0)*more, (e.y1-e.y0)*more
+	if e.open&1 == 0 {
+		e.x0, e.y0 = e.x0-dx, e.y0-dy
+	}
+	if e.open&2 == 0 {
+		e.x1, e.y1 = e.x1+dx, e.y1+dy
+	}
+}
+
+// pointTo moves a guess to the nearest corner of the edges around it.
+func (e *edge) pointTo(around []*edge) {
+	mx, my := e.middle()
+	best := square(cornerReach)
+	for i, p := range around {
+		for _, q := range around[i+1:] {
+			x, y, ok := corner(p, q)
+			if d := square(x-mx) + square(y-my); ok && d < best {
+				best = d
+				e.x0, e.y0, e.x1, e.y1 = x, y, x, y
+			}
+		}
+	}
+}
+
+// reachFor makes the open ends of an edge reach the nearest corner. old is the
+// edge as it was found.
+func (e *edge) reachFor(old *edge, around []*edge) {
+	best := [2]float32{square(cornerReach), square(cornerReach)}
+	for _, p := range around {
+		x, y, ok := corner(old, p)
+		if !ok {
+			continue
+		}
+		if d := square(x-old.x0) + square(y-old.y0); e.open&1 != 0 && d < best[0] {
+			best[0], e.x0, e.y0 = d, x, y
+		}
+		if d := square(x-old.x1) + square(y-old.y1); e.open&2 != 0 && d < best[1] {
+			best[1], e.x1, e.y1 = d, x, y
+		}
+	}
 }
 
 func square(v float32) float32 { return v * v }
 
 // corner returns where two edges meet when both go on at their open end.
 func corner(a, b *edge) (x, y float32, ok bool) {
-	const reach = 2.5
 	ax, ay, bx, by := a.x1-a.x0, a.y1-a.y0, b.x1-b.x0, b.y1-b.y0
 	cross := ax*by - ay*bx
 	if abs(cross) < 0.25*float32(math.Sqrt(float64((ax*ax+ay*ay)*(bx*bx+by*by)))) {
@@ -289,18 +310,19 @@ func corner(a, b *edge) (x, y float32, ok bool) {
 	}
 	t := ((b.x0-a.x0)*by - (b.y0-a.y0)*bx) / cross
 	u := ((b.x0-a.x0)*ay - (b.y0-a.y0)*ax) / cross
-	return a.x0 + ax*t, a.y0 + ay*t, a.ends(t, reach) && b.ends(u, reach)
+	return a.x0 + ax*t, a.y0 + ay*t, a.ends(t) && b.ends(u)
 }
 
 // ends reports whether t, from 0 to 1 along the edge, is at an open end.
-func (e *edge) ends(t, reach float32) bool {
-	return t >= 0.5 && t < 1+reach && e.open&2 != 0 || t <= 0.5 && t > -reach && e.open&1 != 0
+func (e *edge) ends(t float32) bool {
+	return t >= 0.5 && t < 1+cornerReach && e.open&2 != 0 || t <= 0.5 && t > -cornerReach && e.open&1 != 0
 }
 
 // crossings returns where the outline crosses the line of pixels through x, y,
 // how far it moves from one line to the next, and which ends have no such line
 // next to them.
 func (f *field) crossings(x, y int, across bool, inside int) (middle, slope float32, open uint8, ok bool) {
+	const kink = 0.5
 	step, side, base := inside, f.w, x
 	if !across {
 		step, side, base = inside*f.w, 1, y
@@ -314,6 +336,16 @@ func (f *field) crossings(x, y int, across bool, inside int) (middle, slope floa
 	after, okAfter := f.crossing(i+side, step)
 	okBefore = okBefore && abs(before-here) < 1.5
 	okAfter = okAfter && abs(after-here) < 1.5
+	if okBefore && okAfter && abs(after+before-2*here) > kink {
+		// There is a corner close to here: follow the straight side.
+		first, ok1 := f.crossing(i-2*side, step)
+		last, ok2 := f.crossing(i+2*side, step)
+		ok1 = ok1 && abs(first+here-2*before) < kink/2
+		ok2 = ok2 && abs(last+here-2*after) < kink/2
+		if ok1 != ok2 {
+			okBefore, okAfter = ok1, ok2
+		}
+	}
 	switch {
 	case okBefore && okAfter:
 		slope = (after - before) / 2

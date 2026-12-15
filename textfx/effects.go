@@ -188,24 +188,19 @@ func (s *shader) color4(way float32) *pixel {
 // away from its middle, with a blur of soft pixels.
 func band(d, soft float32) float32 {
 	if soft <= 0 {
-		return min(max(d*0.9+0.5, 0), 1)
+		return min(max(d+0.5, 0), 1)
 	}
 	return smooth(d/(2*soft+1) + 0.5)
 }
 
 const everywhere = 1e6
 
-// outline paints a band. after are the effects that come later: where one of
-// them joins this band without a gap, the band goes on below it, so that
-// nothing shines through between the two.
-func (p *plan) outline(e Outline, after []Effect, filled bool) step {
+// joined returns where a band from lo to hi begins and ends. after are the
+// effects that come later: where one of them joins this band without a gap,
+// the band goes on below it, so that nothing shines through between the two.
+func (p *plan) joined(lo, hi float32, after []Effect) (start, end float32) {
 	const join = 1.5
-	lo, hi, soft := e.Offset*p.scale, (e.Offset+e.Width)*p.scale, e.Soft*p.scale
-	face := onFace(e)
-	start, end := lo, hi
-	if face && hi > -0.01 {
-		end = everywhere
-	}
+	start, end = lo, hi
 	for _, a := range after {
 		from, to := float32(0), float32(0)
 		switch a := a.(type) {
@@ -216,7 +211,7 @@ func (p *plan) outline(e Outline, after []Effect, filled bool) step {
 				from, to = a.Offset*p.scale, (a.Offset+a.Width)*p.scale
 			}
 		}
-		if from == to || soft > 0 || face || !opaque(paintOf(a), p.color) {
+		if from == to || !opaque(paintOf(a), p.color) {
 			continue
 		}
 		if from <= lo-join && to >= lo-0.01 {
@@ -226,28 +221,28 @@ func (p *plan) outline(e Outline, after []Effect, filled bool) step {
 			end = max(end, hi+join)
 		}
 	}
+	return start, end
+}
+
+// outline paints a band. after are the effects that come later.
+func (p *plan) outline(e Outline, after []Effect, filled bool) step {
+	lo, hi, soft := e.Offset*p.scale, (e.Offset+e.Width)*p.scale, e.Soft*p.scale
+	face := onFace(e)
+	start, end := lo, hi
+	switch {
+	case face && hi > -0.01:
+		end = everywhere
+	case !face && soft == 0:
+		start, end = p.joined(lo, hi, after)
+	}
+	// The coverage of the letters says better than the distance where a band
+	// right at their edge begins.
 	atEdge := soft == 0 && abs(lo) < 0.01 && start == lo
 	f, s := p.field, p.shader(e.Paint, true)
 	by := 1 / max(hi-lo, 1e-3)
 	return func(c *canvas, y int) {
-		dist, cover, near := f.dist[y*f.w:(y+1)*f.w], f.cover[y*f.w:(y+1)*f.w], f.near[y*f.w:(y+1)*f.w]
-		for x, d := range dist {
-			out := -d
-			spread := soft
-			if f.blur != nil {
-				spread += f.blur[near[x]]
-			}
-			a := float32(0)
-			if out < end+spread+1 && out > start-spread-1 {
-				a = band(end-out, spread)
-				if atEdge {
-					a *= 1 - cover[x]
-				} else {
-					a = max(a-band(start-out, spread), 0)
-				}
-			}
-			c.cover[x] = a
-		}
+		dist, cover := f.dist[y*f.w:(y+1)*f.w], f.cover[y*f.w:(y+1)*f.w]
+		f.bandRow(c.cover, y, start, end, soft, atEdge)
 		f.alphaRow(y, c.cover)
 		s.ways(c.way, f, 0, y, 0, 0, func(x int) float32 {
 			if hi <= 0 {
@@ -255,23 +250,43 @@ func (p *plan) outline(e Outline, after []Effect, filled bool) step {
 			}
 			return (-dist[x] - lo) * by
 		})
-		to := c.row
 		if face {
-			to = c.face
+			for x, a := range c.cover {
+				if a > 0 {
+					c.face[x].over(s.color4(c.way[x]), a)
+				}
+			}
+			return
 		}
 		for x, a := range c.cover {
 			switch {
 			case a <= 0:
-			case filled && lo > -0.01 && cover[x] > 0 && cover[x] < 1:
-				// The part that the letters cover is not in a any more.
-				if atEdge {
-					a /= 1 - cover[x]
-				}
-				to[x].beside(s.color4(c.way[x]), a, cover[x])
+			case atEdge || filled && lo > -0.01:
+				c.row[x].beside(s.color4(c.way[x]), a, cover[x])
 			default:
-				to[x].over(s.color4(c.way[x]), a)
+				c.row[x].over(s.color4(c.way[x]), a)
 			}
 		}
+	}
+}
+
+// bandRow writes how much of each pixel is in a band from start to end outside
+// of the letters. If it is atEdge, only the outer side counts.
+func (f *field) bandRow(out []float32, y int, start, end, soft float32, atEdge bool) {
+	dist, near := f.dist[y*f.w:(y+1)*f.w], f.near[y*f.w:(y+1)*f.w]
+	for x, d := range dist {
+		spread := soft
+		if f.blur != nil {
+			spread += f.blur[near[x]]
+		}
+		a := float32(0)
+		if -d < end+spread+1 && -d > start-spread-1 {
+			a = band(end+d, spread)
+			if !atEdge {
+				a = max(a-band(start+d, spread), 0)
+			}
+		}
+		out[x] = a
 	}
 }
 
@@ -464,7 +479,7 @@ func lights(strength, heat float32) (table [lightSteps + 1][2]float32) {
 		// Close to e while it is small, and never more than 1.
 		bright := e / float32(math.Sqrt(math.Sqrt(float64(1+e*e*e*e))))
 		over := e * e / (e*e + 14)
-		hot := heat * smooth((in-0.55)/0.9)
+		hot := heat * smooth((in-0.35)/0.8)
 		table[i] = [2]float32{bright, 1 - (1-over)*(1-hot)}
 	}
 	return table
@@ -650,6 +665,10 @@ func (p *plan) extrude(r *Renderer, e Extrude, light float32, filled bool) step 
 			if a <= 0 || filled && letters[x] >= 1 {
 				continue
 			}
+			if letters[x] < 0.999 {
+				// The side and the front often end at the same edge.
+				a = max(a-letters[x], 0) / (1 - letters[x])
+			}
 			color := *s.color4(way[x])
 			k := 1 - e.Shade*dark[x]
 			color[0] *= k
@@ -706,7 +725,7 @@ func (m *march) dist(t float32) float32 {
 // walk looks for the letters on the way. A letter that it only touches covers
 // a part of the pixel, and the walk goes on behind it.
 func (m *march) walk() {
-	const none, full = -0.56, 0.56 // where band is 0 and 1
+	const none, full = -0.5, 0.5 // where band is 0 and 1
 	m.cover, m.way, m.dark = 0, 0, 0
 	last := m.dist(0)
 	best, level, where := last, last, float32(0)
@@ -916,7 +935,7 @@ func (p *plan) dissolve(r *Renderer, e Dissolve) step {
 				}
 			})
 		})
-	width := e.Edge * p.scale
+	width := e.Edge * p.scale * smooth(e.Amount*4) // the fire starts small
 	return func(c *canvas, y int) {
 		row := data[y*f.w : (y+1)*f.w]
 		above, below := data[max(y-1, 0)*f.w:], data[min(y+1, f.h-1)*f.w:]

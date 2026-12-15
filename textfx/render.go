@@ -60,7 +60,7 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 	poses := l.poses(effects, seconds(now), size.Height/float32(l.lines), scale)
 
 	reach := reachOf(effects, size)
-	picture := limit(outset(l.ink, reach, scale).Intersect(area))
+	picture := limit(outset(l.ink, reach, scale).Intersect(area), l.ink)
 	if picture.Empty() {
 		return nil, image.Point{}
 	}
@@ -102,13 +102,16 @@ func outset(r image.Rectangle, by geometry.Insets, scale float32) image.Rectangl
 	return image.Rect(r.Min.X-up(by.Left), r.Min.Y-up(by.Top), r.Max.X+up(by.Right), r.Max.Y+up(by.Bottom))
 }
 
-// limit cuts a picture that is too large.
-func limit(r image.Rectangle) image.Rectangle {
-	r.Max.X = min(r.Max.X, r.Min.X+maxSide)
-	r.Max.Y = min(r.Max.Y, r.Min.Y+maxSide)
-	if r.Dx() > 0 {
-		r.Max.Y = min(r.Max.Y, r.Min.Y+maxArea/r.Dx())
+// limit cuts a picture that is too large, around the middle of the letters.
+func limit(r, ink image.Rectangle) image.Rectangle {
+	cut := func(from, to *int, middle, most int) {
+		if *to-*from > most {
+			*from = min(max(middle-most/2, *from), *to-most)
+			*to = *from + most
+		}
 	}
+	cut(&r.Min.X, &r.Max.X, (ink.Min.X+ink.Max.X)/2, maxSide)
+	cut(&r.Min.Y, &r.Max.Y, (ink.Min.Y+ink.Max.Y)/2, min(maxSide, maxArea/max(r.Dx(), 1)))
 	return r
 }
 
