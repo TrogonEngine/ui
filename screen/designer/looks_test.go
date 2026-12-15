@@ -20,7 +20,7 @@ func openLooks(t *testing.T, name, text string) *Editor {
 	t.Helper()
 	lib := screen.NewLibrary()
 	for _, name := range []string{"Brass", "Tin"} {
-		lib.RegisterLook(looks.Look{Name: name, Doc: "A test look.", Effects: func(size float32) []textfx.Effect {
+		lib.RegisterLook(looks.Look{Name: name, Doc: "A test look.", Make: func(size float32, _ looks.Settings) []textfx.Effect {
 			return []textfx.Effect{textfx.Outline{Width: size / 10}, textfx.Fill{Paint: textfx.Solid(widget.ColorRed)}}
 		}})
 	}

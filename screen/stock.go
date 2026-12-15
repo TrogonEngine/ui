@@ -181,6 +181,7 @@ func NewLibrary() *Library {
 			{Name: "items", Kind: KindTexts, Live: true, Doc: "The items."},
 			{Name: "selected", Kind: KindNumber, Live: true, Doc: "Position of the chosen item, from 0."},
 			{Name: "placeholder", Kind: KindText, Doc: "Shown while nothing is chosen."},
+			{Name: "searchable", Kind: KindBool, Doc: "Whether the menu has a field to search in."},
 			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
 		}, New: newDropdown},
 		{Name: "Radio", Example: `Radio { items: ["One", "Two"]; selected: "One" }`, Doc: "Chooses one of several items that are all visible.", Props: []Prop{
@@ -494,7 +495,7 @@ func newDropdown(a *Args) widget.Widget {
 	}
 	o := []dropdown.Option{
 		dropdown.ItemsReadonlySignal(a.LiveTexts("items")), dropdown.SelectedSignal(selected),
-		dropdown.Placeholder(a.String("placeholder")),
+		dropdown.Placeholder(a.String("placeholder")), dropdown.Searchable(a.Bool("searchable", false)),
 	}
 	if do := a.Action("onChange"); do != nil {
 		o = append(o, dropdown.OnChange(func(int, string) { do() }))

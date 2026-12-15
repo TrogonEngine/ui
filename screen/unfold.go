@@ -72,6 +72,8 @@ func effectNode(types map[string]*Type, fx textfx.Effect) (*Node, error) {
 			n.Set(p.Name, shortNumber(x))
 		case time.Duration:
 			n.Set(p.Name, shortNumber(float32(x.Seconds())))
+		case int:
+			n.Set(p.Name, NumberValue(float64(max(x, 0))))
 		case uint32:
 			n.Set(p.Name, NumberValue(float64(x)))
 		case bool:

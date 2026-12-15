@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Text effects** — `Effects`, `EffectsFn` and `EffectsSignal` of a `TextWidget` paint its text with the effects of package `textfx`: shadows, outlines, glows, bevels, gradients, moving letters and more. `button.Effects` does it for a button's label. In `.screen` files they are elements inside a `Text` or a `Button`, `Effects { ... }` makes a list of them for other files, and the visual editor adds, orders and edits them. The letters stand where they would without effects, up to the rounding of small plain text on a GPU, an unchanged text is painted once, and an animated one follows the window's clock.
 - **Antialiasing of text** — `TextWidget.Antialias`, `button.Antialias` and `antialias` in `.screen` files choose normal, high or no antialiasing. The letters stand in the same place with each, and plain text with the normal one is drawn as before.
 - **`primitives.TextSettings`** — how the texts of a window look: the antialiasing of those that do not choose their own, and whether they have effects. `App.SetTextSettings`, and that of `screen/game`, change it while the window is open. `offscreen.WithTextSettings` sets it for a picture.
-- **Looks in screen files** — every look of `textfx/looks` is an element inside a `Text` or a `Button`, such as `Gold { }`. The visual editor offers them, and replaces one by its effects. `Library.RegisterLook` adds those of a program.
+- **Looks in screen files** — every look of `textfx/looks` is an element inside a `Text` or a `Button`, such as `Gold { preset: rose; shine: 0.8 }`, with its options and presets as properties. `Library.RegisterLook` adds those of a program, and `Type.TextLook` returns them.
+- **More effects in screen files** — `Trace`, `Wipe`, `Liquid`, `Particles`, `Veil`, `Flame`, `Lightning`, `Echo`, `Rough` and `Pixelate`, with more motions for `Move` and entrances for `Reveal`.
+- **Dropdowns with a search** — `dropdown.Searchable` puts a search field at the top of the menu, and typing on the closed dropdown opens it. Case and accents do not matter, the start of a word counts more than its middle, and `ItemDef.Keywords` are found too. `ItemDef.Group` makes headings, `PaintItem` draws items with a height of their own, `OnHighlight` tells which one the pointer or the keys are on, and `NoMatches` and `SearchPlaceholder` set the words. A painter chooses the colors and sizes with `MenuStyler`. In `.screen` files it is `searchable: true`. Other dropdowns are as before.
 - **`widget.ValueProvider`** — a context carries settings of packages that `widget` does not know.
 - **`widget.PaintOverflower`** — a widget that paints outside its bounds says how far, so that repaint boundaries, damage and culling neither cut it off nor leave it behind.
 - **`widget.ScaledImageDrawer`** — an optional Canvas interface that reports the pixels of a point and draws a picture made for them, on whole pixels.
@@ -26,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Overlays in a window in memory** repaint when something in them changes, and a text field in an overlay keeps the focus when the window is laid out.
 - **A dropdown follows its signal** — an index that the application sets in the signal of `dropdown.SelectedSignal` shows, also after the dropdown was made.
 - **`offscreen.Window` rests after an animation** — it never cleared the wish for another frame, so it drew forever after the first one.
 - **Repaint boundaries in a window in memory** — a clean boundary was missing from its first frame, and at fractional scales boundaries and the pictures in them stood between pixels.

@@ -101,10 +101,22 @@ Text {
 | `Dissolve` | Burns holes into what is before it | `amount`, `size`, `edge`, `seed` |
 | `Glitch` | Tears what is before it | `size`, `speed`, `seed` |
 | `Reflection` | Mirrors what is before it | `height`, `gap`, `opacity` |
+| `Trace` | Draws the edge as a pen does, and shows what is before it where the pen has been | `amount`, `width` |
+| `Wipe` | Paints over the letters from one side, as the words of a song | `amount`, `angle`, `soft`, `byLine` |
+| `Liquid` | Fills the letters up to a level | `level`, `wave`, `speed`, `foam` |
+| `Particles` | Sparkles, sparks, snow, confetti, bubbles, dust or petals | `grain`, `amount`, `size`, `reach`, `speed`, `inner`, `seed` |
+| `Veil` | Hides what is before it behind shimmering dust | `amount`, `size`, `speed`, `seed` |
+| `Flame` | Fire that burns up from the letters | `height`, `heat`, `speed`, `seed` |
+| `Lightning` | Sparks that jump along and off the edge | `reach`, `width`, `amount`, `speed`, `seed` |
+| `Echo` | Fainter and fainter copies behind what is before it | `count`, `x`, `y`, `grow`, `fade`, `speed` |
+| `Rough` | Uneven edges, as of chalk | `size`, `scale`, `speed`, `seed` |
+| `Pixelate` | Turns what is before it into squares | `size` |
 
-Effects with a color take `color` (by default that of the text, black for `Shadow` and white for `Shine`), or `colors` with `stops`, `kind` (`linear`, `radial`, `sweep` or `contour`), `angle`, `perLetter` and `speed`. Where the effect has an angle or a speed of its own, those of the colors are `colorAngle` and `colorSpeed`. `Extrude` lays its colors from front to back, so it has only `color`, `colors`, `stops` and `speed`. With a `spread` as wide as an `Outline` after it, the outline stands on the sides.
+Effects with a color take `color` (by default that of the text, black for `Shadow` and white for `Shine`), or `colors` with `stops`, `kind` (`linear`, `radial`, `sweep` or `contour`), `angle`, `perLetter` and `speed`. Where the effect has an angle or a speed of its own, those of the colors are `colorAngle` and `colorSpeed`. `Particles` takes only `color` or `colors`, one for each grain. `Extrude` lays its colors from front to back, so it has only `color`, `colors`, `stops` and `speed`. With a `spread` as wide as an `Outline` after it, the outline stands on the sides.
 
 A value of the program can drive most of the numbers, such as `Reveal { amount: intro.progress }`. `uiscreen docs` marks them.
+
+An unfinished effect is a good transition: `Trace`, `Wipe`, `Veil`, `Reveal` and `Dissolve` go from 0 to 1 with their `amount`, and `Liquid` with its `level`, so `Liquid { level: player.mana }` is a bar.
 
 A form keeps a style for other files: a `Text` of its own, or only the effects.
 
@@ -132,7 +144,28 @@ Text {
 }
 ```
 
-`uiscreen docs` lists the looks, and the visual editor has them above the effects. Its button "Replace by its effects" writes the effects of a look into the file, to change each of them. A form with the name of a look takes its place, and can use the look itself to add to it. A program adds its own with `Library.RegisterLook`.
+Many looks have options of their own, and presets, which are settings with a name. What the file sets wins over the preset:
+
+```qml
+Gold { preset: rose; shine: 0.8 }
+```
+
+`uiscreen docs` lists the looks with their presets and options. Numbers and colors follow a value of the program if the file names one; such a number is kept within the limits of the option, while a number in the file that is outside of them is a mistake.
+
+A form with the name of a look takes its place, and can use the look itself to add to it. A form can also be a look with settings of its own, such as `Gold { property tint: "#ffd700"; preset: rose; color: tint }`.
+
+A program adds its own with `Library.RegisterLook`. Its options need names that a file can have, and not `preset` or `scale`:
+
+```go
+lib.RegisterLook(looks.Look{
+	Name: "Tin", Doc: "Dull grey metal.", Group: "Metal", Tags: []string{"grey"},
+	Options: []looks.Option{{Name: "shine", Doc: "How bright it is.", Kind: looks.Number, Max: 1, Default: float32(.3)}},
+	Presets: []looks.Preset{{Name: "dull"}, {Name: "polished", Settings: looks.Settings{"shine": float32(.9)}}},
+	Make: func(size float32, s looks.Settings) []textfx.Effect {
+		return []textfx.Effect{textfx.Fill{Paint: textfx.Solid(grey)}, textfx.Bevel{Depth: size / 20, Shine: s["shine"].(float32)}}
+	},
+})
+```
 
 ### Smooth edges
 
