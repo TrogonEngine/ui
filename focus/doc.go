@@ -1,8 +1,8 @@
 // Package focus provides keyboard focus management for a widget tree.
 //
-// The focus package handles tab navigation, focus tracking, keyboard
-// shortcuts, and focus ring drawing. It works with any widget tree
-// built from [widget.Widget] and [widget.Focusable] interfaces.
+// The focus package handles tab and directional navigation, focus
+// tracking, keyboard shortcuts, and focus ring drawing. It works with any
+// widget tree built from [widget.Widget] and [widget.Focusable] interfaces.
 //
 // # Focus Manager
 //
@@ -21,6 +21,30 @@
 // Tab order is determined by depth-first traversal of the widget tree.
 // Widgets that are not visible, not enabled, or not focusable are skipped.
 // Navigation wraps around when reaching the end or beginning of the list.
+//
+// # Directional Navigation
+//
+// [Manager.Move] moves focus to the nearest focusable widget up, down, left
+// or right of the focused one, for arrow keys and gamepad D-pads:
+//
+//	fm.Move(focus.Down)
+//
+// Arrow keys drive it once [Manager.SetDirectionalNavigation] is on. A
+// window then offers the arrow keys no widget consumed to
+// [Manager.HandleDirectionalKey], so text fields, sliders and lists keep
+// the arrows they use.
+//
+// # Focus Scopes
+//
+// A [Scope] groups a subtree such as a dialog, panel, menu or game screen.
+// It remembers its last focused widget and restores it when focus comes
+// back through [Manager.EnterScope] or a directional move. A trapping
+// scope keeps Tab and directional moves inside it:
+//
+//	fm.SetScope(dialogBody, focus.Scope{Trap: true})
+//	fm.EnterScope(dialogBody) // remembered widget, or the first one
+//	...
+//	fm.RemoveScope(dialogBody) // when the dialog is gone for good
 //
 // # Keyboard Shortcuts
 //
