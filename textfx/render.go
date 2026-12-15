@@ -211,7 +211,7 @@ type step func(c *canvas, y int)
 // canvas has the memory to paint a row.
 type canvas struct {
 	row   []pixel // what is painted so far
-	face  []pixel // the surface of the letters, as if it had no edges
+	face  []surface
 	copy  []pixel
 	cover []float32
 	way   []float32
@@ -220,7 +220,7 @@ type canvas struct {
 
 func newCanvas(w int) *canvas {
 	return &canvas{
-		row: make([]pixel, w), face: make([]pixel, w), copy: make([]pixel, w),
+		row: make([]pixel, w), face: make([]surface, w), copy: make([]pixel, w),
 		cover: make([]float32, w), way: make([]float32, w),
 	}
 }

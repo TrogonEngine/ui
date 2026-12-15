@@ -3,6 +3,8 @@ package textfx
 import (
 	"image"
 	"testing"
+
+	"github.com/gogpu/ui/widget"
 )
 
 // twoBoxes is a text of two letters, 30 x 40 pixels each, that stand at 10 and
@@ -123,6 +125,27 @@ func TestPatternGrows(t *testing.T) {
 						}
 						last[i] = v
 					}
+				}
+			}
+		}
+	}
+}
+
+// Light adds to what the letters show, also if something else came between.
+func TestLightAddsUp(t *testing.T) {
+	text := boxText(20, 10, 80, 70)
+	red, blue := Fill{Paint: solid(0xff0000)}, solid(0x0000ff)
+	line := Outline{Width: 3, Paint: solid(0x00ff00)}
+	for _, e := range []Effect{
+		Shine{Width: 60, At: 0.4, Paint: blue}, Glow{Inner: true, Size: 20, Paint: blue},
+		Bevel{Depth: 12, Highlight: widget.RGBA8(0, 0, 255, 255)},
+	} {
+		want, at := paint(t, text, 0, line, red, e)
+		for i, effects := range [][]Effect{{red, line, e}, {red, Func{Color: func(p Pixel) widget.Color { return p.Below }}, e}} {
+			got, to := paint(t, text, 0, effects...)
+			for x := 21; x < 79; x++ {
+				if a, b := pixelAt(want, at, x, 25), pixelAt(got, to, x, 25); !near(a, b, 2) {
+					t.Fatalf("%T, list %d: pixel %d = %v, want %v", e, i, x, b, a)
 				}
 			}
 		}

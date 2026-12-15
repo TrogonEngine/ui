@@ -16,7 +16,7 @@ func (r *Renderer) plan(l *layout, effects []Effect, scale float32) *plan {
 		face := onFace(e)
 		if face != open {
 			if face {
-				s = func(c *canvas, y int) { clear(c.face) }
+				s = p.openFace
 			} else {
 				s = p.joinFace
 			}
@@ -130,6 +130,15 @@ func lightOf(effects []Effect) float32 {
 	return -90
 }
 
+// openFace begins a surface on which nothing is painted yet.
+func (p *plan) openFace(c *canvas, y int) {
+	for _, s := range p.field.spans[y] {
+		for x := s.from; x < s.to; x++ {
+			c.face[x] = surface{under: pixel{1, 1, 1, 1}}
+		}
+	}
+}
+
 // joinFace puts the surface of the letters on the row, with their edges.
 func (p *plan) joinFace(c *canvas, y int) {
 	f := p.field
@@ -143,7 +152,7 @@ func (p *plan) joinFace(c *canvas, y int) {
 			if f.alpha != nil {
 				a *= f.alpha[near[x]]
 			}
-			c.row[x].over(&c.face[x], a)
+			c.face[x].join(&c.row[x], a)
 		}
 	}
 }
@@ -164,7 +173,7 @@ func (p *plan) fill(r *Renderer, e Fill) step {
 			face, way := c.face[sp.from:sp.to], c.way[sp.from:sp.to]
 			if s.solid && s.opaque {
 				for x := range face {
-					face[x] = s.color
+					face[x] = surface{color: s.color}
 				}
 				continue
 			}
@@ -509,43 +518,47 @@ func (p *plan) glow(r *Renderer, e Glow, filled bool) step {
 		}
 	}
 	by := 1 / size
-	row := func(c *canvas, out []pixel, light, letters []float32, from, y int) {
-		dist := f.dist[y*f.w : (y+1)*f.w]
-		s.ways(c.way[from:from+len(out)], f, from, y, 0, 0, func(x int) float32 { return abs(dist[x]) * by })
-		way := c.way[from:]
-		for x := range out {
-			i := int(light[x]*index + 0.5)
+	// at returns the light of a paint with colors. It writes to l.
+	at := func(l *pixel, i int, way float32) *pixel {
+		*l = glowing(s.at(way), table[i])
+		return l
+	}
+	return func(c *canvas, y int) {
+		dist, light, letters := f.dist[y*f.w:(y+1)*f.w], data[y*f.w:(y+1)*f.w], f.cover[y*f.w:(y+1)*f.w]
+		depth := func(x int) float32 { return abs(dist[x]) * by }
+		var l pixel
+		if e.Inner {
+			for _, sp := range f.spans[y] {
+				s.ways(c.way[sp.from:sp.to], f, sp.from, y, 0, 0, depth)
+				for x := sp.from; x < sp.to; x++ {
+					i := min(int(light[x]*index+0.5), lightSteps)
+					if ready != nil {
+						c.face[x].light(&ready[i], 1)
+					} else {
+						c.face[x].light(at(&l, i, c.way[x]), 1)
+					}
+				}
+			}
+			return
+		}
+		s.ways(c.way, f, 0, y, 0, 0, depth)
+		for x, v := range light {
+			i := min(int(v*index+0.5), lightSteps)
 			if i <= 0 {
 				continue
 			}
-			i = min(i, lightSteps)
 			cover := float32(1)
-			if letters != nil {
+			if filled {
 				if cover = 1 - letters[x]; cover <= 0 {
 					continue
 				}
 			}
 			if ready != nil {
-				out[x].light(&ready[i], cover)
-				continue
+				c.row[x].light(&ready[i], cover)
+			} else {
+				c.row[x].light(at(&l, i, c.way[x]), cover)
 			}
-			l := glowing(s.at(way[x]), table[i])
-			out[x].light(&l, cover)
 		}
-	}
-	return func(c *canvas, y int) {
-		light := data[y*f.w : (y+1)*f.w]
-		if e.Inner {
-			for _, sp := range f.spans[y] {
-				row(c, c.face[sp.from:sp.to], light[sp.from:], nil, sp.from, y)
-			}
-			return
-		}
-		var letters []float32
-		if filled {
-			letters = f.cover[y*f.w : (y+1)*f.w]
-		}
-		row(c, c.row, light, letters, 0, y)
 	}
 }
 

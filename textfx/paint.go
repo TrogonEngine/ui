@@ -52,6 +52,31 @@ func (p *pixel) beside(c *pixel, cover, letters float32) {
 	}
 }
 
+// surface is the inside of the letters, as if it had no edges: what is painted
+// on it, and how much of what is below still shows through, for each channel.
+// So light that falls on it also adds to what is below.
+type surface struct{ color, under pixel }
+
+func (s *surface) over(c *pixel, cover float32) {
+	s.color.over(c, cover)
+	s.under.scale(1 - c[3]*cover)
+}
+
+func (s *surface) light(c *pixel, cover float32) {
+	s.color.light(c, cover)
+	s.under[0] *= 1 - c[0]*cover
+	s.under[1] *= 1 - c[1]*cover
+	s.under[2] *= 1 - c[2]*cover
+	s.under[3] *= 1 - c[3]*cover
+}
+
+// join puts the surface on a pixel that it covers in part.
+func (s *surface) join(p *pixel, cover float32) {
+	for i := range p {
+		p[i] = p[i]*(1-cover*(1-s.under[i])) + s.color[i]*cover
+	}
+}
+
 func premultiply(c widget.Color) pixel { return pixel{c.R * c.A, c.G * c.A, c.B * c.A, c.A} }
 
 // laidColors is how many colors a paint has along its way from 0 to 1.
