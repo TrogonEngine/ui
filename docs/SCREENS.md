@@ -227,10 +227,36 @@ Select a text, a button or a look in them, and the inspector has the section "Lo
 - It shows the look on a word of the text. The arrows on both sides, or the left and the right key, go to the one before and after. Many steps are undone as one.
 - A click, Enter or typing opens all looks, with the forms of effects in the folder and the looks of the program. Type to search in names, groups and tags, and choose a group below the field, with Tab and the arrows or the pointer. The canvas shows the look that the keys or the pointer are on, and Escape brings back the old one. "None" takes the look away. Other effects stay in each case.
 - Below are the presets as small pictures, and a control for each option. Only what differs from the preset is written to the file. The arrow at an option takes its setting back, and "Reset all options" does it for all.
-- "Save as a look" writes the look with its settings into a file of the folder, such as `MyGold.screen`, which is under "Saved" then. A program allows it with `Editor.WriteFile`.
+- "New look" in the list makes a look of what the text has, or a simple one if it has nothing. A name that nothing is called is taken from the search.
+- "Save as a look" writes all effects and looks of the text, in their order, into a file of the folder such as `MyGold.screen`. The text uses that form then, and it is under "Saved". A value that is bound to a property of the screen becomes an option of the look.
+- The pencil edits a saved look. At a look of the engine it is "Customize", and makes a copy first. "Duplicate the look" copies a saved one. The tile that is marked in the list has the same, with Ctrl+Enter and Ctrl+D, and Ctrl+Delete deletes a saved look after a question. That is refused while a file of the folder uses it, or cannot be read. Screens that a program builds in code are not checked.
 - "Split into effects" writes the effects of the look into the file, to change each of them.
 
 If a text has several looks, the section is for the selected one, or else for the first.
+
+### Editing a look
+
+While a look is edited, the inspector shows its effects in the order in which they are painted, and the canvas shows each change in all texts that use it. The line at the top says how many those are.
+
+| Key in the list | |
+| --- | --- |
+| Up, Down, Home, End | selects an effect |
+| Alt+Up, Alt+Down | moves it, as dragging does |
+| Space | hides it on the canvas, as the eye does |
+| Ctrl+D, Delete | duplicates or deletes it |
+
+- Hidden effects are only not shown. "Done" writes them too.
+- The button after a property makes it an option of the look, with a name and a default. Each text can set it then, under "Look". The bin after an option takes it away again, and puts its default where it was used.
+- "Done" writes the file, and "Cancel" drops the changes since the last save. A look that was made only now goes with "Cancel". Undo and redo are for the look until then.
+- If something else has changed the file, "Done" says so, and only the next one writes over it.
+
+In a program, `Editor.WriteFile` allows all this, and without it none of it is shown. `designer.Folder` writes into a folder of the disk:
+
+```go
+ed.WriteFile = designer.Folder("ui")
+```
+
+Call `Editor.WriteLook` when the user saves, as the open look is a file of its own. `Editor.LookDraft` and `ResumeLook` are for programs that keep what is not saved yet, to open it again after a crash. `uiscreen edit` does not keep it.
 
 ## Games
 
