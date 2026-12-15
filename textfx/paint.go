@@ -303,9 +303,12 @@ func (s *shader) ways(out []float32, f *field, x0, y int, shiftX, shiftY float32
 		}
 		return
 	}
-	near := f.near[y*f.w+x0:]
+	// The letter is the one whose shifted pixel this is.
+	byX, byY := floor(shiftX+0.5), floor(shiftY+0.5)
+	near := f.near[min(max(y-byY, 0), f.h-1)*f.w:][:f.w]
 	for i := range out {
-		u, v := s.places[near[i]].at(px+float32(i), py)
+		letter := near[min(max(x0+i-byX, 0), f.w-1)]
+		u, v := s.places[letter].at(px+float32(i), py)
 		if s.kind == Linear {
 			out[i] = u
 		} else {

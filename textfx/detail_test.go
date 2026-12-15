@@ -6,6 +6,24 @@ import (
 
 )
 
+// twoBoxes is a text of two letters, 30 x 40 pixels each, that stand at 10 and
+// at 50. Their pixels have the coverage cover.
+func twoBoxes(cover uint8) *Text {
+	t := boxText(10, 20, 40, 60)
+	s := boxText(10, 20, 40, 60).Letters[0]
+	s.Mask.Rect = s.Mask.Rect.Add(image.Pt(40, 0))
+	s.Baseline.X += 40
+	t.Letters = append(t.Letters, s)
+	for _, l := range t.Letters {
+		for i, v := range l.Mask.Pix {
+			if v != 0 {
+				l.Mask.Pix[i] = cover
+			}
+		}
+	}
+	return t
+}
+
 // near reports whether two colors are the same but for a few steps.
 func near(a, b [4]uint8, steps int) bool {
 	for i := range a {
@@ -33,6 +51,21 @@ func TestInnerEffectsFade(t *testing.T) {
 			if got := pixelAt(half, at, p.X, p.Y); !near(got, want, 2) {
 				t.Errorf("%+v at %v: %v, want %v", e, p, got, want)
 			}
+		}
+	}
+}
+
+// A shadow keeps the colors of its letter wherever it falls.
+func TestPerLetterShadow(t *testing.T) {
+	p := colors(Linear, 0, 0xff0000, 0x0000ff)
+	p.PerLetter = true
+	text := twoBoxes(255)
+	img, at := paint(t, text, 0, Shadow{Y: 50, Paint: p})
+	moved, to := paint(t, text, 0, Shadow{X: 20, Y: 50, Paint: p})
+	for _, x := range []int{12, 25, 38, 52, 65, 78} {
+		want := pixelAt(img, at, x, 90)
+		if got := pixelAt(moved, to, x+20, 90); want[3] != 255 || !near(got, want, 1) {
+			t.Errorf("shadow of %d = %v, want %v", x, got, want)
 		}
 	}
 }
