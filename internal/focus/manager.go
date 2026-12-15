@@ -18,6 +18,9 @@ type Manager struct {
 	focused   widget.Focusable
 	ctx       *widget.ContextImpl
 	shortcuts []shortcutEntry
+
+	// directional enables arrow-key navigation (HandleDirectionalKey).
+	directional bool
 }
 
 // New creates a new focus Manager for the given widget tree root.
@@ -108,6 +111,16 @@ func (m *Manager) Focused() widget.Focusable {
 	return m.focused
 }
 
+// current returns the focused widget for traversal. A manager bound to a
+// context first takes up focus moved through it, such as by a click or a
+// widget's RequestFocus, so traversal starts where focus really is.
+func (m *Manager) current() widget.Focusable {
+	if m.ctx != nil {
+		m.focused, _ = m.ctx.FocusedWidget().(widget.Focusable)
+	}
+	return m.focused
+}
+
 // Next moves focus to the next focusable widget in tab order.
 //
 // Tab order is determined by depth-first traversal of the widget tree.
@@ -120,12 +133,13 @@ func (m *Manager) Next() {
 		return
 	}
 
-	if m.focused == nil {
+	cur := m.current()
+	if cur == nil {
 		m.Focus(focusable[0])
 		return
 	}
 
-	idx := indexOf(focusable, m.focused)
+	idx := indexOf(focusable, cur)
 	if idx < 0 {
 		m.Focus(focusable[0])
 		return
@@ -146,12 +160,13 @@ func (m *Manager) Previous() {
 		return
 	}
 
-	if m.focused == nil {
+	cur := m.current()
+	if cur == nil {
 		m.Focus(focusable[len(focusable)-1])
 		return
 	}
 
-	idx := indexOf(focusable, m.focused)
+	idx := indexOf(focusable, cur)
 	if idx < 0 {
 		m.Focus(focusable[len(focusable)-1])
 		return
