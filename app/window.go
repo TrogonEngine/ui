@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -1092,8 +1093,16 @@ func (w *Window) layout() {
 
 	// Refresh focus manager's root after layout so the focusable
 	// widget list reflects any tree changes (widgets added/removed,
-	// visibility/enabled state changes).
-	w.focusMgr.SetRoot(w.root)
+	// visibility/enabled state changes). It does not know the widgets in
+	// overlays, such as the search field of a menu, which keep the focus.
+	if f := w.ctx.FocusedWidget(); f == nil || !slices.ContainsFunc(w.OverlayContentWidgets(), func(o widget.Widget) bool { return inTree(o, f) }) {
+		w.focusMgr.SetRoot(w.root)
+	}
+}
+
+// inTree reports whether x is root or below it.
+func inTree(root, x widget.Widget) bool {
+	return root == x || slices.ContainsFunc(root.Children(), func(c widget.Widget) bool { return inTree(c, x) })
 }
 
 // draw performs the draw pass on the widget tree in headless mode.

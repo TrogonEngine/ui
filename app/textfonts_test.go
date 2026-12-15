@@ -173,6 +173,7 @@ func TestSetThemeLaysTextOutInTheNewFonts(t *testing.T) {
 	probe.check(t, "boundary", want)
 	popup.check(t, "overlay", want)
 	popup.painted = widget.TextFonts{}
+	popup.InvalidateScene()
 	a.Window().DrawOverlays(render.NewCanvas(gg.NewContext(200, 200), 200, 200))
 	popup.check(t, "overlay on a canvas", want)
 

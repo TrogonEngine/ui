@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gogpu/ui/core/button"
+	"github.com/gogpu/ui/core/dropdown"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/offscreen"
@@ -83,5 +84,24 @@ func TestWindowDrawsChangeOnce(t *testing.T) {
 		if w.Changed() {
 			t.Errorf("%q needs more than one frame", s)
 		}
+	}
+}
+
+// Every change of an open menu shows, not only the first one.
+func TestWindow_OverlayChanges(t *testing.T) {
+	dd := dropdown.New(dropdown.Items("a", "b", "c", "d"))
+	w := offscreen.NewWindow(primitives.VBox(dd).CrossAlign(primitives.CrossAxisStart))
+	defer w.Close()
+	w.Resize(300, 300, 1)
+	w.Draw()
+	dd.Open(w.App.Window().Context())
+	w.Draw()
+	for i := range 4 {
+		at := geometry.Pt(50, 50+float32(i)*40+20)
+		w.App.Window().HandleEvent(event.NewMouseEvent(event.MouseMove, event.ButtonNone, 0, at, at, 0))
+		if !w.Changed() {
+			t.Errorf("item %d is not highlighted", i)
+		}
+		w.Draw()
 	}
 }

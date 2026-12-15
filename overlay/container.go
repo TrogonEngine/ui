@@ -85,7 +85,9 @@ func (c *Container) Draw(ctx widget.Context, canvas widget.Canvas) {
 		canvas.DrawRect(c.Bounds(), scrim)
 	}
 	if content := c.Content(); content != nil {
-		content.Draw(ctx, canvas)
+		// A content that is a repaint boundary asks for a frame when it
+		// changes only if it was drawn as one.
+		widget.DrawChild(content, ctx, canvas)
 	}
 }
 
