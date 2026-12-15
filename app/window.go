@@ -2154,6 +2154,7 @@ func (w *Window) HasDirtyBoundariesOrNeedsRedraw() bool {
 // Stopped when animation completes (3 consecutive idle frames).
 type animPumper struct {
 	stop chan struct{}
+	once sync.Once
 }
 
 // defaultAnimPumpInterval controls the animation frame pump rate.
@@ -2183,9 +2184,4 @@ func newAnimPumperWithInterval(wp gpucontext.WindowProvider, interval time.Durat
 	return p
 }
 
-func (p *animPumper) Stop() {
-	select {
-	case p.stop <- struct{}{}:
-	default:
-	}
-}
+func (p *animPumper) Stop() { p.once.Do(func() { close(p.stop) }) }

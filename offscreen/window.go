@@ -74,6 +74,7 @@ func (w *Window) Draw() (img *image.RGBA, changed bool) {
 	}
 	w.dirty.Store(false)
 	w.Frame()
+	w.Window().ClearAnimationFrame() // what is animated asks for the next one
 	size := image.Pt(int(math.Round(float64(w.width)*w.scale)), int(math.Round(float64(w.height)*w.scale)))
 	if w.img == nil || w.img.Rect.Max != size {
 		w.img = image.NewRGBA(image.Rectangle{Max: size})
