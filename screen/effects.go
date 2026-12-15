@@ -302,11 +302,15 @@ func effectTypes() []Type {
 				inner("Whether it shines into the letters instead."),
 				live("flicker", "How much it flickers, from 0 to 1."),
 				live("pulse", "How much it swells and fades, from 0 to 1."),
-				number("speed", "How often it swells per second. The default is 1."),
+				number("speed", "How often it swells per second. The default is 1, and 0 stands still."),
 			}, paintProps("angle", "colorSpeed")),
 			Effect: func(a *Args) textfx.Effect {
-				return textfx.Glow{Size: a.Number("size", 8), Strength: strength(a, "strength"), Heat: a.Number("heat", 0), Inner: a.Bool("inner", false),
-					Flicker: a.Number("flicker", 0), Pulse: a.Number("pulse", 0), Speed: a.Number("speed", 0), Paint: paint(a, "angle", "colorSpeed")}
+				e := textfx.Glow{Size: a.Number("size", 8), Strength: strength(a, "strength"), Heat: a.Number("heat", 0), Inner: a.Bool("inner", false),
+					Flicker: a.Number("flicker", 0), Pulse: a.Number("pulse", 0), Speed: a.Number("speed", 1), Paint: paint(a, "angle", "colorSpeed")}
+				if e.Speed <= 0 { // stands still
+					e.Flicker, e.Pulse = 0, 0
+				}
+				return e
 			}},
 		{Name: "Bevel", Example: `Bevel { depth: 3; light: 225 }`, Doc: "A raised edge that light falls on.",
 			Props: []Prop{
@@ -364,11 +368,15 @@ func effectTypes() []Type {
 			Props: []Prop{
 				{Name: "motion", Kind: KindChoice, Choices: []string{"wave", "shake", "swing", "bounce", "breathe"}, Doc: "The default is wave."},
 				live("size", "How far: in pixels, in degrees for swing, and in percent for breathe. The default is 4."),
-				number("speed", "Times per second. The default is 1."),
+				number("speed", "Times per second. The default is 1, and 0 stands still."),
 				number("delay", "From one letter to the next, as a part of a turn. The default is 0.1."),
 			},
 			Effect: func(a *Args) textfx.Effect {
-				return textfx.Move{Motion: textfx.Motion(a.Choice("motion", 0)), Size: a.Number("size", 4), Speed: a.Number("speed", 0), Delay: delay(a)}
+				e := textfx.Move{Motion: textfx.Motion(a.Choice("motion", 0)), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a)}
+				if e.Speed == 0 {
+					return nil // stands still, which 0 does not mean in textfx
+				}
+				return e
 			}},
 		{Name: "Reveal", Example: `Reveal { entrance: rise; amount: 1 }`, Doc: "Shows the letters one after the other.",
 			Props: []Prop{

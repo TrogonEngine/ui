@@ -114,6 +114,21 @@ func TestEffectDefaults(t *testing.T) {
 	}
 }
 
+// A speed of 0 stands still, and lets the window rest.
+func TestEffects_SpeedZero(t *testing.T) {
+	for source, animated := range map[string]bool{
+		`Glow { pulse: 1; flicker: 1; speed: 0 }`: false,
+		`Glow { pulse: 1 }`:                       true,
+		`Move { speed: 0 }`:                       false,
+		`Move { }`:                                true,
+	} {
+		v := load(t, Options{}, "a.screen", "Text { id: t; "+source+" }")
+		if got := textfx.Animated(effectsOf(v, "t")); got != animated {
+			t.Errorf("%s: animated is %v", source, got)
+		}
+	}
+}
+
 // A signal changes the effects, and without one changing they are the same
 // list, so that the text need not be painted again.
 func TestLiveEffects(t *testing.T) {
