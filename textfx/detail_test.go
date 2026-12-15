@@ -151,3 +151,25 @@ func TestLightAddsUp(t *testing.T) {
 		}
 	}
 }
+
+// The front of a board looks at the eye, so it has no shade.
+func TestFrontHasNoShade(t *testing.T) {
+	text := boxText(30, 20, 60, 60)
+	for _, fill := range []Effect{clear0, Fill{}} {
+		for _, angle := range []float32{90, 0} {
+			img, at := paint(t, text, 0, Extrude{Depth: 8, Angle: angle, Spread: 6, Shade: 1, Paint: solid(0xff0000)}, fill)
+			for _, p := range []image.Point{{45, 16}, {26, 40}, {45, 63}, {63, 40}, {28, 18}} {
+				if got := pixelAt(img, at, p.X, p.Y); got != [4]uint8{255, 0, 0, 255} {
+					t.Errorf("angle %g: the front at %v is %v", angle, p, got)
+				}
+			}
+		}
+		// The side below is in the dark, from its first pixel on.
+		img, at := paint(t, text, 0, Extrude{Depth: 8, Angle: 90, Shade: 1, Paint: solid(0xff0000)}, fill)
+		for y := 60; y < 68; y++ {
+			if got := pixelAt(img, at, 45, y); got[0] > 2 || got[3] != 255 {
+				t.Errorf("the side at %d is %v", y, got)
+			}
+		}
+	}
+}
