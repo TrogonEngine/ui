@@ -25,21 +25,25 @@ import (
 //	)
 //
 // Multiple Expanded children in the same BoxWidget split the remaining space
-// equally:
+// by their [ExpandedWidget.Flex] weight, equally by default:
 //
 //	primitives.HBox(
-//	    primitives.Expanded(left),     // 50% of remaining
-//	    primitives.Expanded(right),    // 50% of remaining
+//	    primitives.Expanded(list),             // a third of remaining
+//	    primitives.Expanded(detail).Flex(2),   // two thirds of remaining
 //	)
+//
+// Where the box has no limit in its layout direction, such as inside a
+// scroll view, nothing remains to fill and the child keeps its own size.
 type ExpandedWidget struct {
 	widget.WidgetBase
-	child widget.Widget
+	child  widget.Widget
+	weight float32
 }
 
 // Expanded wraps a widget to mark it as filling remaining space in a BoxWidget.
 // The child must not be nil.
 func Expanded(child widget.Widget) *ExpandedWidget {
-	e := &ExpandedWidget{child: child}
+	e := &ExpandedWidget{child: child, weight: 1}
 	e.SetVisible(true)
 	e.SetEnabled(true)
 	// ADR-028: parent chain for upward dirty propagation.
@@ -52,11 +56,29 @@ func Expanded(child widget.Widget) *ExpandedWidget {
 	return e
 }
 
+// Flex sets the child's share of the remaining space, relative to the other
+// Expanded children. The default is 1. Weights of zero or less are 1.
+//
+// Flutter equivalent: Expanded.flex.
+func (e *ExpandedWidget) Flex(weight float32) *ExpandedWidget {
+	if !(weight > 0) {
+		weight = 1
+	}
+	e.weight = weight
+	return e
+}
+
+// Spacer is an empty widget that takes remaining space in a [BoxWidget] and
+// pushes its siblings apart.
+//
+//	primitives.HBox(title, primitives.Spacer(), closeButton)
+func Spacer() *ExpandedWidget { return Expanded(Box()) }
+
 // IsExpanded returns true. Public API for querying expanded state.
 func (e *ExpandedWidget) IsExpanded() bool { return true }
 
-// isLayoutExpander implements the private [layoutExpander] marker interface.
-func (e *ExpandedWidget) isLayoutExpander() {}
+// layoutWeight implements the private [layoutExpander] interface.
+func (e *ExpandedWidget) layoutWeight() float32 { return e.weight }
 
 // Child returns the wrapped widget.
 func (e *ExpandedWidget) Child() widget.Widget { return e.child }
@@ -168,7 +190,7 @@ func (e *ExpandedWidget) AccessibilityActions() []a11y.Action {
 }
 
 // layoutExpander is a private marker interface for widgets that participate
-// in flex layout distribution (Expanded, future Flex, Spacer).
+// in flex layout distribution.
 // The unexported method prevents external types from accidentally satisfying
 // this interface — avoiding the duck-typing collision that broke Collapsible
 // (BUG-UI-GALLERY-001: collapsible.IsExpanded() matched the old IsExpanded() check).
@@ -177,13 +199,16 @@ func (e *ExpandedWidget) AccessibilityActions() []a11y.Action {
 // SwiftUI uses concrete Spacer type. We use a private marker interface
 // for extensibility without name collision risk.
 type layoutExpander interface {
-	isLayoutExpander() // unexported — only primitives package can implement
+	layoutWeight() float32 // unexported — only primitives package can implement
 }
 
-// isExpanded checks if a widget is a flex layout participant (Expanded, Flex, Spacer).
-func isExpanded(w widget.Widget) bool {
-	_, ok := w.(layoutExpander)
-	return ok
+// flexWeight returns a widget's share of the remaining space, or 0 if it
+// keeps its own size.
+func flexWeight(w widget.Widget) float32 {
+	if e, ok := w.(layoutExpander); ok {
+		return e.layoutWeight()
+	}
+	return 0
 }
 
 // Compile-time interface checks.
