@@ -406,21 +406,18 @@ func (b *BoxWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 }
 
-// drawShadow renders multi-layer concentric rounded rectangles that
-// approximate a Gaussian blur shadow. Each layer is slightly larger and
-// more offset than the previous one, with decreasing alpha, creating
-// a soft gradient falloff that looks like a real elevation shadow.
+// drawShadow draws the shadow's layers, the largest first. Their alphas
+// add up to the falloff of a blurred box; see [shadowLayers]. Those an opaque
+// box would cover are left out.
 func (b *BoxWidget) drawShadow(canvas widget.Canvas, bounds geometry.Rect) {
-	layers := shadowLayers(b.style.Shadow.Level)
-	for _, layer := range layers {
-		r := bounds.Expand(layer.spread).TranslateXY(layer.offsetX, layer.offsetY)
-		color := widget.RGBA(0, 0, 0, layer.alpha)
-		radius := b.style.Radius + layer.radiusExtra
-		if radius > 0 {
-			canvas.DrawRoundRect(r, color, radius)
-		} else {
-			canvas.DrawRect(r, color)
+	opaque := b.style.Background.A >= 1
+	for _, layer := range shadowLayers(b.style.Shadow.Level, b.style.Radius) {
+		r := bounds.Expand(layer.spread).TranslateXY(0, layer.offsetY)
+		if r.Width() <= 0 || r.Height() <= 0 || opaque && bounds.Union(r) == bounds {
+			continue
 		}
+		radius := min(layer.radius, r.Width()/2, r.Height()/2)
+		canvas.DrawRoundRect(r, widget.RGBA(0, 0, 0, layer.alpha), radius)
 	}
 }
 

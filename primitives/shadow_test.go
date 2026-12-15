@@ -1,108 +1,100 @@
 package primitives
 
-import "testing"
+import (
+	"math"
+	"testing"
 
-// TestShadowLayersLevelZero verifies that level 0 produces no shadow layers.
-func TestShadowLayersLevelZero(t *testing.T) {
-	layers := shadowLayers(0)
-	if layers != nil {
-		t.Errorf("level 0 should return nil, got %d layers", len(layers))
-	}
-}
+	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/widget"
+)
 
-// TestShadowLayersNegativeLevel verifies that negative levels produce no layers.
-func TestShadowLayersNegativeLevel(t *testing.T) {
-	layers := shadowLayers(-5)
-	if layers != nil {
-		t.Errorf("negative level should return nil, got %d layers", len(layers))
+func TestShadowLevels(t *testing.T) {
+	if shadowLayers(0, 8) != nil || shadowLayers(-5, 8) != nil {
+		t.Error("levels without elevation have a shadow")
 	}
-}
-
-// TestShadowLayersCountPerLevel verifies the expected number of layers at
-// each elevation level.
-func TestShadowLayersCountPerLevel(t *testing.T) {
-	tests := []struct {
-		name  string
-		level int
-		want  int
-	}{
-		{"level 1 has 2 layers", 1, 2},
-		{"level 2 has 3 layers", 2, 3},
-		{"level 3 has 3 layers", 3, 3},
-		{"level 4 has 4 layers", 4, 4},
-		{"level 5 has 4 layers", 5, 4},
+	if got, want := len(shadowLayers(99, 8)), len(shadowLayers(maxShadowLevel, 8)); got != want {
+		t.Errorf("level 99 has %d layers, the last level %d", got, want)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			layers := shadowLayers(tt.level)
-			if len(layers) != tt.want {
-				t.Errorf("shadowLayers(%d) returned %d layers, want %d", tt.level, len(layers), tt.want)
-			}
-		})
-	}
-}
-
-// TestShadowLayersOverflowClamped verifies that levels beyond maxShadowLevel
-// are clamped to level 5.
-func TestShadowLayersOverflowClamped(t *testing.T) {
-	layers := shadowLayers(99)
-	expected := shadowLayers(maxShadowLevel)
-	if len(layers) != len(expected) {
-		t.Errorf("overflow level should clamp to %d, got %d layers (want %d)",
-			maxShadowLevel, len(layers), len(expected))
-	}
-}
-
-// TestShadowLayersProgressiveElevation verifies that higher levels have
-// larger total alpha (more visible shadow) and larger total spread.
-func TestShadowLayersProgressiveElevation(t *testing.T) {
-	var prevAlpha, prevSpread float32
+	last := 0.0
 	for level := 1; level <= maxShadowLevel; level++ {
-		layers := shadowLayers(level)
-
-		var totalAlpha, totalSpread float32
-		for _, l := range layers {
-			totalAlpha += l.alpha
-			totalSpread += l.spread
-		}
-
-		if level > 1 {
-			if totalAlpha < prevAlpha {
-				t.Errorf("level %d total alpha (%.3f) < level %d (%.3f): shadow should grow",
-					level, totalAlpha, level-1, prevAlpha)
+		clear, reach := 1.0, float32(0)
+		for i, l := range shadowLayers(level, 8) {
+			if l.alpha < .0025 || l.alpha > .05 || l.radius < 0 {
+				t.Errorf("level %d layer %d: %+v", level, i, l)
 			}
-			if totalSpread < prevSpread {
-				t.Errorf("level %d total spread (%.1f) < level %d (%.1f): shadow should grow",
-					level, totalSpread, level-1, prevSpread)
-			}
+			clear *= 1 - float64(l.alpha)
+			reach = max(reach, l.spread+l.offsetY)
 		}
-		prevAlpha = totalAlpha
-		prevSpread = totalSpread
+		// Stronger and further with every level, and never a black slab.
+		if dark := (1 - clear) * float64(reach); dark <= last || 1-clear > .45 {
+			t.Errorf("level %d: opacity %.2f, reach %.1f", level, 1-clear, reach)
+		} else {
+			last = dark
+		}
+		if n := len(shadowLayers(level, 8)); n > 48 {
+			t.Errorf("level %d draws %d rectangles", level, n)
+		}
 	}
 }
 
-// TestShadowLayersAlphaRange verifies that all alpha values are within
-// the valid range (0, 1].
-func TestShadowLayersAlphaRange(t *testing.T) {
-	for level := 1; level <= maxShadowLevel; level++ {
-		for i, l := range shadowLayers(level) {
-			if l.alpha <= 0 || l.alpha > 1 {
-				t.Errorf("level %d layer %d: alpha %.3f out of range (0, 1]", level, i, l.alpha)
+// TestShadowMatchesGaussian compares the layers with the exact blur of a
+// box, along an edge and out from a corner.
+func TestShadowMatchesGaussian(t *testing.T) {
+	const size = 200.0
+	for level, pair := range casts {
+		for _, c := range pair {
+			sigma := c.blur / 2
+			share := func(v float64) float64 {
+				return (math.Erf((size-v)/(sigma*math.Sqrt2)) + math.Erf(v/(sigma*math.Sqrt2))) / 2
+			}
+			at := func(x, y float64) float64 { // a point in a box of size, unshifted
+				clear := 1.0
+				for _, l := range c.layers() {
+					s := float64(l.spread)
+					r := max(0, 1.5*float64(l.radius)+s)
+					// Signed distance to the layer's rounded rectangle.
+					half := size/2 + s
+					qx, qy := math.Abs(x-size/2)-half+r, math.Abs(y-size/2)-half+r
+					d := math.Hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
+					if d < 0 {
+						clear *= 1 - float64(l.alpha)
+					}
+				}
+				return 1 - clear
+			}
+			for v := -2 * c.blur; v < 2*c.blur; v += .25 {
+				if got, want := at(v, size/2), c.alpha*share(v); math.Abs(got-want) > .011 {
+					t.Errorf("level %d, %.2f from the edge: %.3f, a blur has %.3f", level+1, v, got, want)
+				}
+				if got, want := at(v, v), c.alpha*share(v)*share(v); math.Abs(got-want) > .035 {
+					t.Errorf("level %d, %.2f from the corner: %.3f, a blur has %.3f", level+1, v, got, want)
+				}
 			}
 		}
 	}
 }
 
-// TestShadowLayersOutermostFirst verifies that layers are ordered with the
-// outermost (largest spread) first and innermost (smallest spread) last.
-func TestShadowLayersOutermostFirst(t *testing.T) {
-	for level := 1; level <= maxShadowLevel; level++ {
-		layers := shadowLayers(level)
-		for i := 1; i < len(layers); i++ {
-			if layers[i].spread > layers[i-1].spread {
-				t.Errorf("level %d: layer %d spread (%.1f) > layer %d spread (%.1f): should decrease",
-					level, i, layers[i].spread, i-1, layers[i-1].spread)
-			}
+type rectCanvas struct {
+	widget.Canvas
+	rects []geometry.Rect
+	radii []float32
+}
+
+func (c *rectCanvas) DrawRoundRect(r geometry.Rect, _ widget.Color, radius float32) {
+	c.rects, c.radii = append(c.rects, r), append(c.radii, radius)
+}
+
+// A box smaller than its blur casts only the layers that still have a size.
+func TestShadowOfTinyBox(t *testing.T) {
+	c := &rectCanvas{}
+	b := Box().ShadowLevel(5).Rounded(40)
+	b.drawShadow(c, geometry.NewRect(10, 10, 6, 4))
+	if len(c.rects) == 0 {
+		t.Fatal("no shadow")
+	}
+	for i, r := range c.rects {
+		if r.Width() <= 0 || r.Height() <= 0 || c.radii[i] > min(r.Width(), r.Height())/2 {
+			t.Errorf("rectangle %v with radius %v", r, c.radii[i])
 		}
 	}
 }
