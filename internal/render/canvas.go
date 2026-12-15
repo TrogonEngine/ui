@@ -597,10 +597,18 @@ func (c *Canvas) imageBuf(img image.Image) *gg.ImageBuf {
 	return gg.ImageBufFromImage(img)
 }
 
-// straightAlpha returns a copy of premultiplied pixels with straight alpha.
+// straightAlpha returns premultiplied pixels with straight alpha: a copy, or
+// the same ones if none is translucent.
 func straightAlpha(pix []byte) []byte {
+	first := 3
+	for first < len(pix) && (pix[first] == 0 || pix[first] == 255) {
+		first += 4
+	}
+	if first >= len(pix) {
+		return pix
+	}
 	out := slices.Clone(pix)
-	for i := 3; i < len(out); i += 4 {
+	for i := first; i < len(out); i += 4 {
 		if a := uint32(out[i]); a != 0 && a != 255 {
 			p := out[i-3 : i : i]
 			for j, v := range p {
