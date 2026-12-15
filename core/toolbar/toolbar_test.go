@@ -1431,3 +1431,15 @@ func (c *mockCanvas) TransformOffset() geometry.Point              { return geom
 func (c *mockCanvas) ScreenOriginBase() geometry.Point             { return geometry.Point{} }
 func (c *mockCanvas) ClipBounds() geometry.Rect                    { return geometry.NewRect(0, 0, 10000, 10000) }
 func (c *mockCanvas) ReplayScene(_ widget.SceneCache)              {}
+
+func TestLayout_MeasuresLabel(t *testing.T) {
+	width := func(label string) float32 {
+		tb := New(Items(TextIconButton(label, icon.Menu, nil)))
+		tb.Layout(widget.NewContext(), geometry.Loose(geometry.Sz(1000, 40)))
+		return tb.itemStates[0].bounds.Width()
+	}
+	narrow, wide := width("iiiiiiiiiiii"), width("WWWWWWWWWWWW")
+	if wide < narrow+60 {
+		t.Errorf("wide label = %v, narrow label = %v: want glyph advances, not a per-rune estimate", wide, narrow)
+	}
+}

@@ -663,3 +663,12 @@ func TestKeyboard_RepeatEventIgnored(t *testing.T) {
 		t.Error("key repeat event should not be consumed")
 	}
 }
+
+func TestLayout_MeasuresLabel(t *testing.T) {
+	width := func(label string) float32 {
+		return uitest.LayoutWidget(chip.New(chip.Label(label)), 1000, 100).Width
+	}
+	if narrow, wide := width("iiiiii"), width("WWWWWW"); wide < narrow+40 {
+		t.Errorf("WWWWWW = %v, iiiiii = %v: want glyph advances, not a per-rune estimate", wide, narrow)
+	}
+}

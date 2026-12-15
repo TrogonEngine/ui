@@ -291,3 +291,37 @@ func isBlank(img *image.RGBA) bool {
 	}
 	return true
 }
+
+// inkBounds returns the smallest rectangle holding every painted pixel.
+func inkBounds(img *image.RGBA) image.Rectangle {
+	var ink image.Rectangle
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if img.RGBAAt(x, y).A != 0 {
+				ink = ink.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return ink
+}
+
+// The size a label reports must be the size of the text it paints.
+func TestRenderText_PaintsWithinItsMeasuredSize(t *testing.T) {
+	for _, s := range []string{"Hello, World!", "WWWWWWWW", "illicit", "AV Wave To Ty", "Größe"} {
+		label := primitives.Text(s).FontSize(24)
+		r := offscreen.NewRenderer(400, 60)
+		r.Render(label)
+
+		size, ink := label.Bounds().Size(), inkBounds(r.Image())
+		if over := float32(ink.Max.X) - size.Width; over > 1 {
+			t.Errorf("%q: ink reaches x=%d, measured width %v", s, ink.Max.X, size.Width)
+		}
+		if slack := size.Width - float32(ink.Max.X); slack > 10 {
+			t.Errorf("%q: ink ends at x=%d, %v px short of the measured width", s, ink.Max.X, slack)
+		}
+		if float32(ink.Max.Y) > size.Height {
+			t.Errorf("%q: ink reaches y=%d, measured height %v", s, ink.Max.Y, size.Height)
+		}
+	}
+}

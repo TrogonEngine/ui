@@ -3,13 +3,19 @@ package primitives_test
 import (
 	"fmt"
 	"image"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/gogpu/gg"
+	"github.com/gogpu/gg/scene"
 	"github.com/gogpu/ui/a11y"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/uitest"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -251,17 +257,17 @@ func TestTextLayoutSingleLine(t *testing.T) {
 	ctx := widget.NewContext()
 	size := tw.Layout(ctx, geometry.Loose(geometry.Sz(500, 500)))
 
-	// 5 chars * 0.6 * 14 = 42, height = 14 * 1.2 = 16.8
-	if size.Width < 40 || size.Width > 50 {
+	// "Hello" is 33.74 px wide in Inter at 14 px, and its line box 17 px tall.
+	if size.Width < 33 || size.Width > 35 {
 		t.Errorf("unexpected single-line width: %f", size.Width)
 	}
-	if size.Height < 15 || size.Height > 20 {
+	if size.Height != 17 {
 		t.Errorf("unexpected single-line height: %f", size.Height)
 	}
 }
 
 func TestTextLayoutWraps(t *testing.T) {
-	// 20 chars * 0.6 * 14 = 168 natural width, constrain to 100
+	// About 140 px wide, constrained to 100
 	tw := primitives.Text("Hello World 12345678").FontSize(14)
 	ctx := widget.NewContext()
 	size := tw.Layout(ctx, geometry.Loose(geometry.Sz(100, 500)))
@@ -280,7 +286,7 @@ func TestTextLayoutMaxLinesTruncates(t *testing.T) {
 	ctx := widget.NewContext()
 	size := tw.Layout(ctx, geometry.Loose(geometry.Sz(100, 500)))
 
-	maxHeight := float32(2) * 14 * 1.2
+	maxHeight := float32(2 * 17)
 	if size.Height > maxHeight+0.1 {
 		t.Errorf("max lines should limit height: got %f, want <= %f", size.Height, maxHeight)
 	}
@@ -292,12 +298,57 @@ func TestTextLayoutUnbounded(t *testing.T) {
 	size := tw.Layout(ctx, geometry.Expand())
 
 	// Should be a single line with computed width
-	if size.Width < 40 {
+	if size.Width < 33 {
 		t.Errorf("unbounded width too small: %f", size.Width)
 	}
 	lineH := float32(14 * 1.2)
 	if size.Height < lineH-1 || size.Height > lineH+1 {
 		t.Errorf("unbounded should be single line: height=%f", size.Height)
+	}
+}
+
+// Equal rune counts used to get equal widths.
+func TestTextLayoutUsesGlyphAdvances(t *testing.T) {
+	ctx := widget.NewContext()
+	layout := func(tw *primitives.TextWidget) geometry.Size {
+		return tw.Layout(ctx, geometry.Expand())
+	}
+	narrow, wide := layout(primitives.Text("iiii")), layout(primitives.Text("WWWW"))
+	if wide.Width < 3*narrow.Width {
+		t.Errorf("WWWW = %v, iiii = %v: want glyph advances, not a per-rune estimate", wide.Width, narrow.Width)
+	}
+	if bold := layout(primitives.Text("Wave").Bold()); bold.Width <= layout(primitives.Text("Wave")).Width {
+		t.Error("bold text should be wider than regular")
+	}
+}
+
+func TestTextLayoutLineHeight(t *testing.T) {
+	ctx := widget.NewContext()
+	for _, tt := range []struct {
+		name string
+		tw   *primitives.TextWidget
+		want float32
+	}{
+		{"font metrics", primitives.Text("Hello").FontSize(14), 17},
+		{"larger font", primitives.Text("Hello").FontSize(24), 29},
+		{"explicit", primitives.Text("Hello").FontSize(14).LineHeight(1.5), 21},
+		{"unset size", primitives.Text("Hello").FontSize(0), 17},
+	} {
+		if got := tt.tw.Layout(ctx, geometry.Expand()).Height; got != tt.want {
+			t.Errorf("%s: height = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+// A parent that rounds its size down hands the text up to half a pixel less
+// than it asked for. That must not push it onto a second line.
+func TestTextLayoutToleratesParentRounding(t *testing.T) {
+	ctx := widget.NewContext()
+	tw := primitives.Text("Hello")
+	natural := tw.Layout(ctx, geometry.Expand())
+	got := tw.Layout(ctx, geometry.Loose(geometry.Sz(natural.Width-0.49, 100)))
+	if got.Height != natural.Height {
+		t.Errorf("height = %v, want one line of %v", got.Height, natural.Height)
 	}
 }
 
@@ -834,5 +885,205 @@ func TestTextFontFamily_Draw_PassesBoldFlag(t *testing.T) {
 	}
 	if !canvas.lastStyle.Bold {
 		t.Error("Bold should be passed through TextStyle")
+	}
+}
+
+// --- Wrapping ---
+
+const paragraph = "The quick brown fox jumps over the lazy dog, then naps in the sun."
+
+// layoutAndDraw lays tw out, draws it and returns its size and painted lines.
+func layoutAndDraw(tw *primitives.TextWidget, c geometry.Constraints) (geometry.Size, []uitest.DrawTextCall) {
+	ctx := widget.NewContext()
+	canvas := &uitest.MockCanvas{}
+	size := tw.Layout(ctx, c)
+	tw.Draw(ctx, canvas)
+	return size, canvas.Texts
+}
+
+func lineTexts(calls []uitest.DrawTextCall) []string {
+	texts := make([]string, len(calls))
+	for i, c := range calls {
+		texts[i] = c.Text
+	}
+	return texts
+}
+
+func TestTextWrapsAndGrows(t *testing.T) {
+	size, lines := layoutAndDraw(primitives.Text(paragraph), geometry.Loose(geometry.Sz(150, 1000)))
+	if len(lines) < 3 {
+		t.Fatalf("painted %q, want several lines", lineTexts(lines))
+	}
+	if want := float32(17 * len(lines)); size.Height != want {
+		t.Errorf("height = %v for %d lines, want %v", size.Height, len(lines), want)
+	}
+	if size.Width != 150 {
+		t.Errorf("width = %v, want the width it wrapped to", size.Width)
+	}
+	if got := strings.Join(lineTexts(lines), " "); got != paragraph {
+		t.Errorf("painted %q, want %q", got, paragraph)
+	}
+	for i, l := range lines {
+		if want := geometry.NewRect(0, float32(17*i), 150, 17); l.Bounds != want {
+			t.Errorf("line %d bounds = %v, want %v", i, l.Bounds, want)
+		}
+	}
+}
+
+// Every painted line must fit the width it was laid out in, on both canvases.
+func TestTextWrapPaintMeasureAgreement(t *testing.T) {
+	dc := gg.NewContext(400, 400)
+	defer func() { _ = dc.Close() }()
+	canvases := map[string]widget.Canvas{
+		"direct":   render.NewCanvas(dc, 400, 400),
+		"recorded": render.NewSceneCanvas(scene.NewScene(), 400, 400),
+	}
+	for _, s := range []string{
+		paragraph,
+		"AV Wave To Ty AVAVAVAVAVAVAVAVAVAVAVAVAVAVAVAV",
+		"السلام عليكم ورحمة الله وبركاته يا أصدقائي",
+		"Trogon 12 כתב 34 and العربية with English",
+	} {
+		for _, width := range []float32{40, 97.3, 180} {
+			size, lines := layoutAndDraw(primitives.Text(s), geometry.Loose(geometry.Sz(width, geometry.Infinity)))
+			for _, l := range lines {
+				for name, c := range canvases {
+					if w := c.MeasureText(l.Text, l.FontSize, l.Bold); w > size.Width+0.5 {
+						t.Errorf("%s canvas paints %q %v wide in a box of %v", name, l.Text, w, size.Width)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestTextNewlines(t *testing.T) {
+	size, lines := layoutAndDraw(primitives.Text("one\n\nthree"), geometry.Expand())
+	if got := lineTexts(lines); !slices.Equal(got, []string{"one", "", "three"}) {
+		t.Errorf("painted %q", got)
+	}
+	if size.Height != 3*17 {
+		t.Errorf("height = %v, want three lines", size.Height)
+	}
+	if one := primitives.Text("three").Layout(widget.NewContext(), geometry.Expand()); size.Width != one.Width {
+		t.Errorf("width = %v, want the widest line's %v", size.Width, one.Width)
+	}
+}
+
+// Labels that were a single line must stay one: in a row of fixed height, with
+// MaxLines(1), or when the available width is unbounded or zero.
+func TestTextSingleLineStaysSingle(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		tw   *primitives.TextWidget
+		c    geometry.Constraints
+		want geometry.Size
+	}{
+		{"fixed row", primitives.Text(paragraph), geometry.Loose(geometry.Sz(100, 24)), geometry.Sz(100, 17)},
+		{"low row", primitives.Text(paragraph), geometry.Loose(geometry.Sz(100, 10)), geometry.Sz(100, 10)},
+		{"max lines", primitives.Text(paragraph).MaxLines(1), geometry.Loose(geometry.Sz(100, 500)), geometry.Sz(100, 17)},
+	} {
+		size, lines := layoutAndDraw(tt.tw, tt.c)
+		if size != tt.want {
+			t.Errorf("%s: size = %v, want %v", tt.name, size, tt.want)
+		}
+		if got := lineTexts(lines); !slices.Equal(got, []string{paragraph}) {
+			t.Errorf("%s: painted %q, want one line", tt.name, got)
+		}
+	}
+
+	ctx := widget.NewContext()
+	if size := primitives.Text(paragraph).Layout(ctx, geometry.Expand()); size.Height != 17 {
+		t.Errorf("unbounded: size = %v, want one line", size)
+	}
+	if size := primitives.Text(paragraph).Layout(ctx, geometry.Loose(geometry.Sz(0, 100))); size != geometry.Sz(0, 17) {
+		t.Errorf("zero width: size = %v, want 0x17", size)
+	}
+	// Scroll views offer heights that are huge without being Infinity.
+	c := geometry.Loose(geometry.Sz(100, 1e30))
+	if size := primitives.Text(paragraph).Layout(ctx, c); size.Height <= 17 {
+		t.Errorf("huge height: size = %v, want wrapped text", size)
+	}
+}
+
+func TestTextLineLimits(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		tw    *primitives.TextWidget
+		c     geometry.Constraints
+		lines int
+		dots  bool
+	}{
+		{"max lines", primitives.Text(paragraph).MaxLines(2), geometry.Loose(geometry.Sz(150, 500)), 2, false},
+		{"max lines with ellipsis", primitives.Text(paragraph).MaxLines(2).Ellipsis(), geometry.Loose(geometry.Sz(150, 500)), 2, true},
+		{"bounded height", primitives.Text(paragraph).Ellipsis(), geometry.Loose(geometry.Sz(150, 40)), 2, true},
+		{"one line with ellipsis", primitives.Text(paragraph).MaxLines(1).Ellipsis(), geometry.Loose(geometry.Sz(150, 500)), 1, true},
+		{"ellipsis not needed", primitives.Text("Short").MaxLines(1).Ellipsis(), geometry.Loose(geometry.Sz(150, 500)), 1, false},
+	} {
+		size, lines := layoutAndDraw(tt.tw, tt.c)
+		if len(lines) != tt.lines || size.Height != float32(17*tt.lines) {
+			t.Errorf("%s: painted %q in %v, want %d lines", tt.name, lineTexts(lines), size, tt.lines)
+			continue
+		}
+		last := lines[len(lines)-1].Text
+		if strings.HasSuffix(last, "...") != tt.dots {
+			t.Errorf("%s: last line %q, want ellipsis %v", tt.name, last, tt.dots)
+		}
+		if w := render.TextWidth(last, 14, false); tt.dots && w > 150.5 {
+			t.Errorf("%s: last line %q is %v wide", tt.name, last, w)
+		}
+	}
+}
+
+func TestTextWrapPushesSiblingsDown(t *testing.T) {
+	body, footer := primitives.Text(paragraph), primitives.Text("footer")
+	box := primitives.VBox(body, footer).Width(150)
+	box.Layout(widget.NewContext(), geometry.Loose(geometry.Sz(800, 600)))
+	if h := body.Bounds().Height(); h < 3*17 || footer.Bounds().Min.Y != h {
+		t.Errorf("body is %v tall, footer starts at %v", h, footer.Bounds().Min.Y)
+	}
+}
+
+// TextFn content may change between Layout and Draw.
+func TestTextDrawFitsChangedContent(t *testing.T) {
+	content := paragraph
+	tw := primitives.TextFn(func() string { return content })
+	ctx := widget.NewContext()
+	size := tw.Layout(ctx, geometry.Loose(geometry.Sz(150, 500)))
+
+	content = strings.Repeat(paragraph+" ", 3)
+	canvas := &uitest.MockCanvas{}
+	tw.Draw(ctx, canvas)
+	if got, want := len(canvas.Texts), int(size.Height/17); got != want {
+		t.Errorf("painted %d lines in a box for %d", got, want)
+	}
+
+	content = "Short"
+	canvas.Texts = nil
+	tw.Draw(ctx, canvas)
+	if got := lineTexts(canvas.Texts); !slices.Equal(got, []string{"Short"}) || canvas.Texts[0].Bounds != tw.Bounds() {
+		t.Errorf("painted %q in %v, want one line in the whole box", got, canvas.Texts)
+	}
+}
+
+// Bounds taller than the text center the lines, as they do a single line.
+func TestTextWrapCentersInTallBounds(t *testing.T) {
+	_, lines := layoutAndDraw(primitives.Text("a\nb"), geometry.Tight(geometry.Sz(100, 54)))
+	if len(lines) != 2 || lines[0].Bounds.Min.Y != 10 || lines[1].Bounds.Min.Y != 27 {
+		t.Errorf("painted %v, want lines at y=10 and y=27", lines)
+	}
+}
+
+func TestTextWrapStyled(t *testing.T) {
+	ctx := widget.NewContext()
+	canvas := &uitest.MockCanvas{}
+	tw := primitives.Text(paragraph).Italic().LineHeight(1.5).Align(primitives.TextAlignEnd)
+	size := tw.Layout(ctx, geometry.Loose(geometry.Sz(150, 500)))
+	tw.Draw(ctx, canvas)
+	if n := len(canvas.StyledTexts); n < 3 || size.Height != float32(21*n) {
+		t.Fatalf("painted %d styled lines in %v", n, size)
+	}
+	if got := canvas.StyledTexts[1].Style; got.Align != primitives.TextAlignEnd || !got.Italic {
+		t.Errorf("style = %+v", got)
 	}
 }
