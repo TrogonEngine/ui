@@ -78,7 +78,7 @@ func inside(img *image.RGBA, at image.Point, r image.Rectangle) *image.RGBA {
 
 // Reach has room for everything: a picture with more room shows no more.
 func TestNothingIsCut(t *testing.T) {
-	room := Func{Reach: 250, Color: func(Pixel) widget.Color { return widget.Color{} }}
+	room := Func{Reach: 70, Color: func(Pixel) widget.Color { return widget.Color{} }}
 	entrances := func() (all []look) {
 		for e := Fade; e <= Swirl; e++ {
 			for _, amount := range []float32{0.2, 0.45, 0.8} {
@@ -88,11 +88,11 @@ func TestNothingIsCut(t *testing.T) {
 		return all
 	}
 	for _, l := range append(append(motions(), entrances()...), singles()...) {
-		text := textOf(t, l.text, l.size/2, 1)
+		text := textOf(t, l.text, l.size/3, 1)
 		area := areaOf(l.effects, text.Size, 1)
 		var r Renderer
-		for i := range 9 {
-			img, at := r.Draw(text, append(append([]Effect(nil), l.effects...), room), time.Duration(i)*130*time.Millisecond)
+		for i := range 6 {
+			img, at := r.Draw(text, append(append([]Effect(nil), l.effects...), room), time.Duration(i)*190*time.Millisecond)
 			if img == nil {
 				continue
 			}

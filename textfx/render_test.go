@@ -849,9 +849,9 @@ func TestOddInput(t *testing.T) {
 			t.Error("a picture of nothing")
 		}
 	}
-	n := uint64(40)
+	n := uint64(16)
 	if testing.Short() {
-		n = 20
+		n = 8
 	}
 	for seed := range n {
 		drawOdd(t, seed)

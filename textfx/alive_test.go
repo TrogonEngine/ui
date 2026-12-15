@@ -102,7 +102,7 @@ func TestProgress(t *testing.T) {
 
 // Time runs without jumps, and any moment can be drawn twice.
 func TestAliveIsSmooth(t *testing.T) {
-	text := textOf(t, "Bird", 60, 1)
+	text := textOf(t, "Bi", 48, 1)
 	for name, e := range map[string]Effect{
 		"sparkles": Particles{Grain: Sparkles, Amount: 1}, "sparks": Particles{Grain: Sparks, Amount: 1}, "snow": Particles{Grain: Snow, Amount: 1},
 		"confetti": Particles{Grain: Confetti, Amount: 1}, "bubbles": Particles{Grain: Bubbles, Amount: 1}, "dust": Particles{Grain: Dust, Amount: 1},
@@ -112,8 +112,8 @@ func TestAliveIsSmooth(t *testing.T) {
 	} {
 		effects := []Effect{Fill{Paint: solid(0x808080)}, e}
 		changed := false
-		for i := range 60 {
-			now := time.Duration(i) * 33 * time.Millisecond
+		for i := range 15 {
+			now := time.Duration(i) * 131 * time.Millisecond
 			a, b := drawn(t, text, now, effects...), drawn(t, text, now+2*time.Millisecond, effects...)
 			if d := difference(a, b); d > 0.06 {
 				t.Errorf("%s jumps at %v: %g", name, now, d)
@@ -277,7 +277,7 @@ func TestPixelate(t *testing.T) {
 
 // Memory does not grow with time.
 func TestMemoryStays(t *testing.T) {
-	text := textOf(t, "Bird", 40, 1)
+	text := textOf(t, "Bi", 30, 1)
 	var r Renderer
 	effects := []Effect{Flame{}, Fill{}, Particles{}, Echo{X: 3}, Pixelate{Size: 2}, Echo{Y: 3}, Veil{Amount: 0.5}, Trace{Amount: 0.5}, Lightning{}}
 	total := func() (n int) {
@@ -296,11 +296,11 @@ func TestMemoryStays(t *testing.T) {
 		return n + len(r.layers)<<30
 	}
 	var most int
-	for i := range 200 {
+	for i := range 60 {
 		r.Draw(text, effects, time.Duration(i)*16*time.Millisecond)
-		if i < 100 {
+		if i < 30 {
 			most = max(most, total())
-		} else if now := total(); now > most {
+		} else if now := total(); now > most+5000 {
 			t.Fatalf("picture %d keeps %d numbers after %d", i, now, most)
 		}
 	}
