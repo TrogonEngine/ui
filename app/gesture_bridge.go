@@ -63,13 +63,15 @@ func convertPointerEvent(pev gpucontext.PointerEvent) (gesture.PointerEvent, boo
 //
 // The synthesized event uses PointerID=1 (mouse is always a single pointer),
 // PointerTypeMouse, default pressure (0.5 when pressed, 0.0 otherwise), and
-// time.Now() as timestamp (since legacy callbacks do not provide timestamps).
+// now, the window clock's time, as timestamp (legacy callbacks do not provide
+// timestamps).
 func synthesizePointerEvent(
 	mouseType event.MouseEventType,
 	btn event.Button,
 	buttons event.ButtonState,
 	pos geometry.Point,
 	mods event.Modifiers,
+	now time.Time,
 ) gesture.PointerEvent {
 	var evType gesture.PointerEventType
 	switch mouseType {
@@ -102,7 +104,7 @@ func synthesizePointerEvent(
 		ContactHeight:  1.0,
 		Button:         btn,
 		Buttons:        buttons,
-		Timestamp:      time.Duration(time.Now().UnixNano()),
+		Timestamp:      time.Duration(now.UnixNano()),
 	}
 }
 

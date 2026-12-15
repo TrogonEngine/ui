@@ -176,6 +176,9 @@ type Window struct {
 	// ime keeps the platform input method in step with the focused widget
 	// (ime_bridge.go).
 	ime imeBridge
+
+	// clock is the source of UI time (clock.go); nil means time.Now.
+	clock func() time.Time
 }
 
 // newWindow creates a Window with the given providers.
@@ -436,7 +439,7 @@ func (w *Window) HandleEvent(e event.Event) {
 	defer w.syncIME()
 
 	// Update context time for event processing.
-	w.ctx.SetNow(time.Now())
+	w.ctx.SetNow(w.now())
 
 	// Drop stale capture/hover references to widgets removed from the tree.
 	w.clearStalePointerRefs()
@@ -688,8 +691,10 @@ func (w *Window) Frame() {
 	frameStart := time.Now()
 	didLayout := w.needsLayout
 
-	// Begin frame timing. DeltaTime = time since last BeginFrame.
-	w.ctx.BeginFrame(frameStart)
+	// Begin frame timing on the window's clock. DeltaTime = time since
+	// last BeginFrame. frameStart stays on the wall clock: it measures
+	// the frame's cost for FrameStats, not UI time.
+	w.ctx.BeginFrame(w.now())
 
 	// Cursor is managed in Event handlers (updateHover resets on target
 	// change, widgets set Pointer in MouseEnter/Default in MouseLeave).
