@@ -292,7 +292,7 @@ func (e *Editor) Problems() []Problem { return e.problems }
 // Picture draws the screen, with scale pixels for each pixel of the layout.
 // It returns nil for a file with mistakes.
 func (e *Editor) Picture(scale float32) *image.RGBA {
-	img, _ := e.PictureAt(scale, time.Time{})
+	img, _ := e.PictureAt(scale, time.Now())
 	return img
 }
 

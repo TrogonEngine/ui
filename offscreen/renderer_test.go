@@ -6,10 +6,12 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gogpu/ui/offscreen"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/theme/material3"
+	"github.com/gogpu/ui/transition"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -336,5 +338,26 @@ func TestWithScaleDrawsMorePixels(t *testing.T) {
 	}
 	if img.RGBAAt(18, 18).R != 255 || img.RGBAAt(22, 18).A != 0 {
 		t.Error("the box is not 20 pixels wide")
+	}
+}
+
+// Without WithNow, animations follow the clock.
+func TestRender_Fade(t *testing.T) {
+	box := primitives.Box().Width(50).Height(50).Background(widget.ColorBlack)
+	fade := transition.NewFade(box, transition.FadeDuration(20*time.Millisecond))
+	fade.FadeIn()
+	r := offscreen.NewRenderer(50, 50, offscreen.WithBackground(widget.ColorWhite))
+	r.Render(fade)
+	if !r.Animated() {
+		t.Error("a fade that began is not animated")
+	}
+	time.Sleep(30 * time.Millisecond)
+	r.Render(fade)
+	if got := r.Image().RGBAAt(25, 25).R; got != 0 {
+		t.Errorf("after the fade the box is %d, want 0", got)
+	}
+	r.Render(fade)
+	if r.Animated() {
+		t.Error("a fade that is over is still animated")
 	}
 }
