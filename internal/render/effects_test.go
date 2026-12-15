@@ -109,3 +109,41 @@ func TestEffectPainter_OutOfView(t *testing.T) {
 		}
 	}
 }
+
+// A list that is changed in place is painted again.
+func TestEffectPainter_ChangedInPlace(t *testing.T) {
+	e := countEngine(t)
+	var p EffectPainter
+	fill := &textfx.Fill{Paint: textfx.Paint{Colors: []widget.Color{widget.ColorRed, widget.ColorBlue}, Stops: []float32{0, 1}}}
+	effects := []textfx.Effect{fill, textfx.Glow{Paint: textfx.Solid(widget.ColorRed)}}
+	draw := func() bool {
+		before := e.calls
+		box := geometry.NewRect(0, 0, 50, 30)
+		p.Draw(nil, NewSceneCanvas(scene.NewScene(), 100, 100), box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, effects)
+		return e.calls != before
+	}
+	draw()
+	for name, change := range map[string]func(){
+		"color":       func() { fill.Paint.Colors[0] = widget.ColorGreen },
+		"stop":        func() { fill.Paint.Stops[0] = .5 },
+		"pointer":     func() { fill.Paint.Angle = 90 },
+		"other value": func() { effects[1].(textfx.Glow).Paint.Colors[0] = widget.ColorGreen },
+	} {
+		if draw() {
+			t.Errorf("before %s: painted again for nothing", name)
+		}
+		if change(); !draw() {
+			t.Errorf("%s: not painted again", name)
+		}
+	}
+}
+
+func TestEffectPainter_PlainFrees(t *testing.T) {
+	countEngine(t)
+	var p EffectPainter
+	box := geometry.NewRect(0, 0, 50, 30)
+	p.Draw(nil, NewSceneCanvas(scene.NewScene(), 100, 100), box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, []textfx.Effect{textfx.Fill{}})
+	if p.Plain(); len(p.kept) != 0 {
+		t.Error("pictures are kept for a text without effects")
+	}
+}
