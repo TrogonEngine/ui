@@ -32,7 +32,23 @@ type Text struct {
 	Scale float32
 	// Color fills the letters where no [Fill] does.
 	Color widget.Color
+	// Antialias is how smooth the edges are. With [High] the masks and
+	// baselines of the letters are twice as fine as the display: they have two
+	// pixels for each of its pixels, both ways. Scale and the picture that
+	// [Renderer.Draw] returns are in those of the display all the same.
+	Antialias Antialias
 }
+
+// Antialias is how smooth edges are: those of the letters, and those that
+// effects make, such as outlines, patterns and the folds of a [Bevel].
+type Antialias uint8
+
+// Kinds of antialiasing.
+const (
+	Normal Antialias = iota // every edge is smoothed on its own
+	High                    // four samples for each pixel, which takes about four times as long
+	Off                     // hard pixels. What is blurred stays so
+)
 
 // Letter is one grapheme cluster, or the glyphs that can only be drawn
 // together, such as a ligature or a word of a joined script.
@@ -147,6 +163,13 @@ type Bevel struct {
 	// Highlight and Shade are the colors of light and shadow. The default is
 	// white and black.
 	Highlight, Shade widget.Color
+	// Soft rounds the folds where the edges meet, in points.
+	Soft float32
+	// Mirror is what polished letters reflect, as metal does: its colors run
+	// from what is above the text to what is below it, whatever their Kind,
+	// and each part of the edge shows those that it faces. Without colors
+	// nothing is reflected.
+	Mirror Paint
 }
 
 // Extrude gives the letters solid sides, as if they were cut out of a board.
