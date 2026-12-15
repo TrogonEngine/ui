@@ -182,6 +182,15 @@ go run ./cmd/uiscreen docs                      # every widget and property
 
 Package `screen/designer` is that editor as a widget, for other programs. It keeps comments and the order of properties.
 
+Select a text, a button or a look in them, and the inspector has the section "Look":
+
+- The menu shows every look on a word of the text, with the forms of effects in the folder and the looks of the program. Type to search in names, groups and tags. The canvas shows the look that the keys or the pointer are on, and Escape brings back the old one. "None" takes the look away. Other effects stay in each case.
+- Below are the presets, and a control for each option. Only what differs from the preset is written to the file. The arrow beside an option takes its setting back, and "Reset all" does it for all options.
+- "Save as a look" writes the look with its settings into a file of the folder, such as `MyGold.screen`, which is in the menu then. A program allows it with `Editor.WriteFile`.
+- "Replace by its effects" writes the effects of the look into the file, to change each of them.
+
+If a text has several looks, the section is for the selected one, or else for the first.
+
 ## Games
 
 Package `screen/game` shows screens over a game: a HUD, menus on top of each other, and focus by keyboard, gamepad or pointer. It draws into an image, so it works with any renderer.

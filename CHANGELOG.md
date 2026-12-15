@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Antialiasing of text** — `TextWidget.Antialias`, `button.Antialias` and `antialias` in `.screen` files choose normal, high or no antialiasing. The letters stand in the same place with each, and plain text with the normal one is drawn as before.
 - **`primitives.TextSettings`** — how the texts of a window look: the antialiasing of those that do not choose their own, and whether they have effects. `App.SetTextSettings`, and that of `screen/game`, change it while the window is open. `offscreen.WithTextSettings` sets it for a picture.
 - **Looks in screen files** — every look of `textfx/looks` is an element inside a `Text` or a `Button`, such as `Gold { preset: rose; shine: 0.8 }`, with its options and presets as properties. `Library.RegisterLook` adds those of a program, and `Type.TextLook` returns them.
+- **A look picker in the visual editor** — the inspector of a text or a button has a menu of all looks with previews and a search, shows the highlighted one on the canvas, and has the presets and a control for each option. "Save as a look" writes the settings as a form, if the program sets `designer.Editor.WriteFile`. `Editor.Look`, `SetLook` and `SaveLook` do the same from code. The list of what can be added has a search too, and no looks any more.
+- **`screen.ColorValue`** — a color as a screen file has it.
 - **More effects in screen files** — `Trace`, `Wipe`, `Liquid`, `Particles`, `Veil`, `Flame`, `Lightning`, `Echo`, `Rough` and `Pixelate`, with more motions for `Move` and entrances for `Reveal`.
 - **Dropdowns with a search** — `dropdown.Searchable` puts a search field at the top of the menu, and typing on the closed dropdown opens it. Case and accents do not matter, the start of a word counts more than its middle, and `ItemDef.Keywords` are found too. `ItemDef.Group` makes headings, `PaintItem` draws items with a height of their own, `OnHighlight` tells which one the pointer or the keys are on, and `NoMatches` and `SearchPlaceholder` set the words. A painter chooses the colors and sizes with `MenuStyler`. In `.screen` files it is `searchable: true`. Other dropdowns are as before.
 - **`widget.ValueProvider`** — a context carries settings of packages that `widget` does not know.
@@ -28,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A slider inside other widgets** follows the pointer while it is dragged. It took the window's coordinates for its own, and jumped by the place of what is around it.
+- **The inspector of the visual editor scrolls** to the control that Tab reaches.
 - **Overlays in a window in memory** repaint when something in them changes, and a text field in an overlay keeps the focus when the window is laid out.
 - **A dropdown follows its signal** — an index that the application sets in the signal of `dropdown.SelectedSignal` shows, also after the dropdown was made.
 - **`offscreen.Window` rests after an animation** — it never cleared the wish for another frame, so it drew forever after the first one.
