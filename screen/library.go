@@ -26,7 +26,7 @@ const (
 	KindColor     // "#rrggbb", "#rrggbbaa" or a color of the look
 	KindTextStyle // a text style of the look
 	KindBoxStyle  // a container style of the look
-	KindSize      // a number, fill or hug
+	KindSize      // a number, a percentage, fill or hug
 	KindSides     // a number, [horizontal, vertical] or [left, top, right, bottom]
 	KindTexts     // ["a", "b"]
 	KindNumbers   // [0, 0.5, 1]
@@ -40,7 +40,7 @@ const (
 func (k Kind) String() string {
 	return [...]string{
 		"a number", "a text", "a text key", "true or false", "a choice", `a color such as "#ff8800"`, "a text style", "a container style",
-		"a number, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "a list of numbers", "a list of colors", "the name of an action", "the name of a list of items", "a name", "a value", "a value",
+		"a number, a percentage such as 50%, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "a list of numbers", "a list of colors", "the name of an action", "the name of a list of items", "a name", "a value", "a value",
 	}[k]
 }
 
@@ -147,7 +147,7 @@ var anchors = []string{"topLeft", "top", "topRight", "left", "center", "right", 
 // commonProps are the properties that every widget has.
 var commonProps = []Prop{
 	{Name: "id", Kind: KindID, Doc: "Name of the widget in the program and in messages."},
-	{Name: "width", Kind: KindSize, Doc: "A fixed width, fill for a share of the space that is left, or hug for the width of the content."},
+	{Name: "width", Kind: KindSize, Doc: "A fixed width, 50% for a part of the container, fill for a share of the space that is left, or hug for the width of the content."},
 	{Name: "height", Kind: KindSize, Doc: "Like width."},
 	{Name: "minWidth", Kind: KindNumber, Doc: "The least width."},
 	{Name: "maxWidth", Kind: KindNumber, Doc: "The greatest width."},

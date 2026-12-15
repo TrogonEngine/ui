@@ -102,7 +102,10 @@ func NewEditor(name, text string, o screen.Options) *Editor {
 	if o.Look == nil {
 		o.Look = screen.DefaultLook()
 	}
-	e := &Editor{name: name, options: o, size: geometry.Sz(1280, 720), saved: text}
+	if o.Size.Width < 1 || o.Size.Height < 1 {
+		o.Size = geometry.Sz(1280, 720)
+	}
+	e := &Editor{name: name, options: o, size: o.Size, saved: text}
 	if strings.TrimSpace(text) == "" {
 		text = "Column {\n    padding: 24\n    gap: 12\n}\n"
 	}
@@ -404,9 +407,18 @@ func (e *Editor) SetSize(s geometry.Size) {
 	if s.Width < 1 || s.Height < 1 || s == e.size {
 		return
 	}
-	e.size = s
+	e.size, e.options.Size = s, s
 	e.load(e.text)
 	e.notify()
+}
+
+// Sizes returns the size of the canvas, and others at which when blocks of the
+// file change the layout, for [Editor.SetSize]. See [screen.View.Sizes].
+func (e *Editor) Sizes() []geometry.Size {
+	if e.view == nil {
+		return []geometry.Size{e.size}
+	}
+	return e.view.Sizes()
 }
 
 // Selected returns the selected node of [Editor.File], or nil.

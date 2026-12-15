@@ -612,9 +612,11 @@ func effectTypes() []Type {
 				return textfx.Rough{Size: strength(a, "size"), Scale: strength(a, "scale"), Speed: a.Number("speed", 0), Seed: seed(a)}
 			}},
 		{Name: "Pixelate", Example: `Pixelate { size: 6 }`, Doc: "Turns the text and the effects before it into squares.",
-			Props:  []Prop{live("size", "Size of a square. The default is 6."),
+			Props: []Prop{live("size", "Size of a square. The default is 6."),
 				{Name: "hard", Doc: "Squares are whole or not there, as in an old game.", Kind: KindBool}},
-			Effect: func(a *Args) textfx.Effect { return textfx.Pixelate{Size: strength(a, "size"), Hard: a.Bool("hard", false)} }},
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Pixelate{Size: strength(a, "size"), Hard: a.Bool("hard", false)}
+			}},
 	}
 }
 

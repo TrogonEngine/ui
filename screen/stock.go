@@ -27,10 +27,11 @@ import (
 )
 
 var (
-	aligns    = []string{"start", "center", "end", "stretch"}
-	justifies = []string{"start", "center", "end", "between", "around", "evenly"}
-	enabled   = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
-	textProps = []Prop{
+	directions = []string{"vertical", "horizontal"}
+	aligns     = []string{"start", "center", "end", "stretch"}
+	justifies  = []string{"start", "center", "end", "between", "around", "evenly"}
+	enabled    = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
+	textProps  = []Prop{
 		{Name: "text", Kind: KindText, Live: true, Doc: "The text."},
 		{Name: "textKey", Kind: KindKey, Doc: "Key of the text in the user's language, instead of text."},
 		{Name: "format", Kind: KindText, Doc: `Text around the value, which takes the place of {}, such as "{} gold".`},
@@ -49,6 +50,7 @@ var (
 		{Name: "shadow", Kind: KindNumber, Doc: "Height above the background, from 0 to 5."},
 	}
 	lineProps = []Prop{
+		{Name: "direction", Kind: KindChoice, Choices: directions, Doc: "Where the next child stands: vertical is below, as in a Column, and horizontal beside, as in a Row."},
 		{Name: "align", Kind: KindChoice, Choices: aligns, Doc: "Where children stand across the direction. stretch makes them as large as the largest."},
 		{Name: "justify", Kind: KindChoice, Choices: justifies, Doc: "Where children stand along the direction, or how the space that is left is shared out."},
 	}
@@ -76,7 +78,7 @@ func NewLibrary() *Library {
 		{Name: "Stack", Group: "Layout", Example: `Stack { width: 200; height: 120 }`, Doc: "Children over each other, the last one on top. Each stands at its anchor.", Children: ManyChildren, Props: boxProps,
 			New: func(a *Args) widget.Widget { return box(a, primitives.Stack(a.Children...)) }},
 		{Name: "Grid", Group: "Layout", Example: `Grid { columns: 3; padding: 8; gap: 8 }`, Doc: "Children in equal columns, row by row.", Children: ManyChildren,
-			Props: props(boxProps, lineProps[:1], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
+			Props: props(boxProps, lineProps[1:2], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
 			New: func(a *Args) widget.Widget {
 				n := a.Number("columns", 2)
 				if n < 1 || n != float32(int(n)) {
@@ -89,7 +91,7 @@ func NewLibrary() *Library {
 				{Name: "items", Kind: KindItems, Live: true, Doc: "The items. In the widget inside, item.name is a value of one."},
 				{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal"}, Doc: "The default is vertical."},
 				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, for a grid. The default is 1."},
-			}, boxProps, lineProps[:1]), New: newList},
+			}, boxProps, lineProps[1:2]), New: newList},
 		{Name: "SafeArea", Group: "Layout", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
 			Props: []Prop{{Name: "margin", Kind: KindNumber, Doc: "The part of the width and the height that stays free at each edge. The default is 0.05."}},
 			New: func(a *Args) widget.Widget {
@@ -134,6 +136,7 @@ func NewLibrary() *Library {
 			Props: props(textProps, []Prop{
 				{Name: "style", Kind: KindTextStyle, Doc: "A text style of the look, such as title."},
 				{Name: "size", Kind: KindNumber, Doc: "Font size."},
+				{Name: "minSize", Kind: KindNumber, Doc: "How small the font may get before the text is cut off or a word is split. Without it the size stays."},
 				{Name: "color", Kind: KindColor, Doc: "Text color."},
 				{Name: "bold", Kind: KindBool}, {Name: "italic", Kind: KindBool},
 				{Name: "font", Kind: KindText, Doc: "Font family."},
@@ -235,6 +238,9 @@ func align(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 }
 
 func line(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
+	if a.Has("direction") {
+		b.SetDirection([]primitives.Direction{primitives.DirectionVertical, primitives.DirectionHorizontal}[a.Choice("direction", 0)])
+	}
 	return align(a, box(a, b)).MainAlign(primitives.MainAxisAlignment(a.Choice("justify", 0)))
 }
 
@@ -260,6 +266,7 @@ func newText(a *Args) widget.Widget {
 	if size := a.Number("size", s.Size); size > 0 {
 		t.FontSize(size)
 	}
+	t.MinFontSize(a.Number("minSize", 0))
 	if h := a.Number("lineHeight", s.LineHeight); h > 0 {
 		t.LineHeight(h)
 	}
@@ -282,7 +289,7 @@ func newText(a *Args) widget.Widget {
 	if a.Bool("ellipsis", false) {
 		t.Ellipsis()
 	}
-	if fx := a.Effects(func() float32 { return t.Style().FontSize }); fx != nil {
+	if fx := a.Effects(func() float32 { return t.FittedFontSize() }); fx != nil {
 		t.EffectsSignal(fx)
 	}
 	if a.Has("antialias") {

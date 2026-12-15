@@ -191,6 +191,7 @@ func check(names []string, size string, game, asJSON bool, out io.Writer) error 
 			return err
 		}
 		ed.SetSize(window)
+		known := map[screen.Pos]string{}
 		if all := (screen.Errors)(nil); errors.As(ed.Err(), &all) {
 			for _, e := range all {
 				if err := report(problem{filepath.Join(filepath.Dir(name), e.File), e.Pos.Line, e.Pos.Column, "mistake", e.Msg}); err != nil {
@@ -202,9 +203,21 @@ func check(names []string, size string, game, asJSON bool, out io.Writer) error 
 		} else if ed.Err() != nil {
 			return ed.Err()
 		}
-		for _, p := range ed.Problems() {
-			if err := report(problem{name, p.Node.Pos.Line, p.Node.Pos.Column, "layout", p.Node.Type + " " + p.Text}); err != nil {
-				return err
+		for i, size := range ed.Sizes() {
+			at := ""
+			if i > 0 { // where a when block changes the layout
+				ed.SetSize(size)
+				at = fmt.Sprintf(" at %v x %v", size.Width, size.Height)
+			}
+			for _, p := range ed.Problems() {
+				text := p.Node.Type + " " + p.Text
+				if known[p.Node.Pos] == text {
+					continue
+				}
+				known[p.Node.Pos] = text
+				if err := report(problem{name, p.Node.Pos.Line, p.Node.Pos.Column, "layout", text + at}); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

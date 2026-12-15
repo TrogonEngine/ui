@@ -1,6 +1,7 @@
 package screen
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"path"
@@ -11,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/widget"
 )
@@ -27,13 +29,14 @@ import (
 type Screen struct {
 	*primitives.BoxWidget
 
-	// OnLoad is called after each [Screen.Reload], with its error, such as
-	// to find widgets by id again.
+	// OnLoad is called after each [Screen.Reload], with its error, and when a
+	// new size brings other widgets, such as to find widgets by id again.
 	OnLoad func(error)
 
 	name    string
 	options Options
 	view    *View
+	views   []*View // all that were made since the file was read, for other sizes
 	err     error
 	ctx     widget.Context // while it is in a window
 
@@ -58,7 +61,8 @@ func Open(name string, o Options) *Screen {
 }
 
 // View returns the widgets that are shown, or nil if the file has never
-// worked. A reload replaces it.
+// worked. A reload replaces it, and so does a size of the screen for which the
+// file has other values.
 func (s *Screen) View() *View { return s.view }
 
 // Widget returns the widget with an id, or nil.
@@ -104,21 +108,9 @@ func (s *Screen) load() error {
 	s.err = err
 	switch {
 	case err == nil:
-		focus := ""
-		if s.ctx != nil && s.view != nil {
-			for id, w := range s.view.ids {
-				if s.ctx.IsFocused(w) {
-					focus = id
-				}
-			}
-		}
-		s.view = v
-		s.ClearChildren()
-		s.AddChild(v.Root)
+		s.views = []*View{v}
+		s.show(v)
 		s.seen = s.stamp() // now with the forms and pictures it uses
-		if w := v.ids[focus]; w != nil {
-			s.ctx.RequestFocus(w)
-		}
 	case s.view == nil:
 		// Nothing has worked yet, so say why instead of showing nothing.
 		s.ClearChildren()
@@ -130,6 +122,60 @@ func (s *Screen) load() error {
 		s.OnLoad(err)
 	}
 	return err
+}
+
+// show replaces the widgets. The one with the same id gets the focus.
+func (s *Screen) show(v *View) {
+	focus := ""
+	if s.ctx != nil && s.view != nil {
+		for id, w := range s.view.ids {
+			if s.ctx.IsFocused(w) {
+				focus = id
+			}
+		}
+	}
+	s.view = v
+	s.ClearChildren()
+	s.AddChild(v.Root)
+	if w := v.ids[focus]; w != nil {
+		s.ctx.RequestFocus(w)
+	}
+}
+
+// Layout shows what the file has for the size that the screen gets. The
+// widgets for a size stay as they are while others are shown, so that what was
+// typed or scrolled is still there when the size comes back.
+func (s *Screen) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
+	if size := geometry.Sz(c.MaxWidth, c.MaxHeight); size.Width >= 1 && size.Height >= 1 {
+		s.suit(size)
+	}
+	return s.BoxWidget.Layout(ctx, c)
+}
+
+func (s *Screen) suit(size geometry.Size) {
+	// What has no end, as in a scroll view, changes nothing.
+	if size.Width >= geometry.Infinity {
+		size.Width = cmp.Or(s.options.Size.Width, defaultSize.Width)
+	}
+	if size.Height >= geometry.Infinity {
+		size.Height = cmp.Or(s.options.Size.Height, defaultSize.Height)
+	}
+	s.options.Size = size
+	if s.view == nil || s.view.Suits(size) {
+		return
+	}
+	i := slices.IndexFunc(s.views, func(v *View) bool { return v.Suits(size) })
+	if i < 0 {
+		v, err := build(s.name, s.view.File, s.options)
+		if err != nil {
+			return // a form was changed since, and the next reload tells
+		}
+		i, s.views = len(s.views), append(s.views, v)
+	}
+	s.show(s.views[i])
+	if s.OnLoad != nil {
+		s.OnLoad(s.err)
+	}
 }
 
 // Watch reloads the screen soon after its file, or a form or picture it

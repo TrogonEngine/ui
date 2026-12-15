@@ -46,10 +46,39 @@ root := screen.Open("settings.screen", screen.Options{
 |---|---|
 | not set | As large as its content, unless its container stretches it |
 | `120` | That size |
+| `50%` | That part of its container |
 | `hug` | As large as its content, always |
 | `fill` | The space that the others leave, shared by `weight` |
 
 `minWidth`, `maxWidth`, `minHeight` and `maxHeight` limit all of these. In a `Stack`, `anchor` names the edge or corner that `x` and `y` count from. `visible: false` takes no space.
+
+All sizes are points. A point has as many pixels as the display, the system's settings and the program's own scale ask for, so nothing in a file depends on the resolution.
+
+## Sizes of the screen
+
+`when` has values for some sizes only. They replace those outside, and the last block that applies wins.
+
+```qml
+Row {
+    gap: 24
+    when width < 600 { direction: vertical; gap: 8 }
+
+    Column { width: 30%; when width < 600 { width: fill } }
+    Text { text: "Drag a file here"; when width < 600 { visible: false } }
+}
+```
+
+| Test | |
+|---|---|
+| `width < 600` | Also `<=`, `>`, `>=` and `height` |
+| `portrait`, `landscape` | Higher than wide, or not |
+| `width < 600 and portrait` | Both |
+
+The size is that of the whole screen in points, also inside a form. Larger text leaves fewer points, so the layout for small screens also serves people who need that. Widgets with an `id` keep the focus when the layout changes, and what was typed or scrolled is still there when the old size comes back.
+
+A `Text` with a `minSize` gets smaller before it is cut off or a word is split: `Text { text: title; size: 96; minSize: 28; maxLines: 1 }`. Its effects get smaller with it.
+
+`uiscreen check` looks at the layout on both sides of each test.
 
 ## Forms
 
