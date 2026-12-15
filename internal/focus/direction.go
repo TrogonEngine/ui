@@ -64,8 +64,12 @@ const majorWeight = 13
 // with less weight, the sideways offset between centers. Equal scores go
 // to the widget first in tab order.
 //
-// When nothing ahead qualifies, focus stays put. With nothing focused,
-// Move focuses the first widget in tab order, or the last for Up and Left.
+// When nothing ahead qualifies, focus stays put, unless a scope with Wrap
+// set continues from the far end of the row or column (see [Scope]).
+// Inside a trapping scope, only the scope's widgets are candidates. A move
+// into a scope from outside lands on the widget the scope remembers, if
+// any. With nothing focused, Move focuses the first widget in tab order,
+// or the last for Up and Left.
 //
 // Positions are window coordinates: a widget's screen bounds once it has
 // been drawn, otherwise its layout bounds offset by its ancestors'.
@@ -73,25 +77,28 @@ func (m *Manager) Move(dir Direction) bool {
 	if dir < Up || dir > Right {
 		return false
 	}
-	nodes := collectNodes(m.root)
+	cur := m.current()
+	nodes := m.collect(nil)
 	if len(nodes) == 0 {
 		return false
 	}
-	cur := m.current()
 	from := nodeIndex(nodes, cur)
-	target := -1
+	var target int
 	switch {
 	case from >= 0:
-		target = nearest(nodes, from, dir)
+		target = nearest(nodes, m.domain(nodes, from), from, dir)
+		if target < 0 {
+			target = m.wrap(nodes, from, dir)
+		}
+		if target < 0 {
+			return false
+		}
 	case dir == Up || dir == Left:
 		target = len(nodes) - 1
 	default:
 		target = 0
 	}
-	if target < 0 {
-		return false
-	}
-	m.Focus(nodes[target].f)
+	m.Focus(nodes[m.restore(nodes, from, target)].f)
 	return m.focused != cur
 }
 
@@ -141,36 +148,57 @@ func (m *Manager) HandleDirectionalKey(e *event.KeyEvent) bool {
 	return true
 }
 
-// node is a focusable widget with its window-space bounds.
+// node is a focusable widget with its window-space bounds and the scopes
+// that hold it.
 type node struct {
 	f    widget.Focusable
 	rect geometry.Rect
+
+	// scopes lists the scope widgets above f, outermost first; f itself
+	// comes last when it is a scope.
+	scopes []widget.Widget
 }
 
-// collectNodes lists the focusable widgets of the tree in tab order, as
-// [collectFocusable] does, with their bounds in window coordinates.
-func collectNodes(root widget.Widget) []node {
+// in reports whether n lies in scope s.
+func (n node) in(s widget.Widget) bool {
+	for _, sc := range n.scopes {
+		if sc == s {
+			return true
+		}
+	}
+	return false
+}
+
+// collect lists the focusable widgets of the tree in tab order, as
+// [collectFocusable] does, with their bounds in window coordinates and
+// the registered scopes holding them. A non-nil extra counts as a scope
+// too.
+func (m *Manager) collect(extra widget.Widget) []node {
 	var nodes []node
-	walk(root, geometry.Point{}, func(f widget.Focusable, r geometry.Rect) {
-		nodes = append(nodes, node{f: f, rect: r})
-	})
+	isScope := func(w widget.Widget) bool {
+		_, ok := m.scopes[w]
+		return ok || w == extra
+	}
+	var walk func(w widget.Widget, origin geometry.Point, chain []widget.Widget)
+	walk = func(w widget.Widget, origin geometry.Point, chain []widget.Widget) {
+		if w == nil || !eligible(w) {
+			return
+		}
+		if (len(m.scopes) > 0 || extra != nil) && isScope(w) {
+			chain = append(chain[:len(chain):len(chain)], w)
+		}
+		r := windowBounds(w, origin)
+		if f, ok := w.(widget.Focusable); ok && f.IsFocusable() {
+			nodes = append(nodes, node{f: f, rect: r, scopes: chain})
+		}
+		// w's layout bounds are relative to its parent, so its children's
+		// are relative to w.
+		for _, child := range w.Children() {
+			walk(child, r.Min, chain)
+		}
+	}
+	walk(m.root, geometry.Point{}, nil)
 	return nodes
-}
-
-// walk visits the eligible focusable widgets below w depth-first. origin is
-// the window-space position of w's parent, which w's layout bounds are
-// relative to.
-func walk(w widget.Widget, origin geometry.Point, visit func(widget.Focusable, geometry.Rect)) {
-	if w == nil || !eligible(w) {
-		return
-	}
-	r := windowBounds(w, origin)
-	if f, ok := w.(widget.Focusable); ok && f.IsFocusable() {
-		visit(f, r)
-	}
-	for _, child := range w.Children() {
-		walk(child, r.Min, visit)
-	}
 }
 
 // eligible reports whether w and its subtree can take focus: it is
@@ -245,16 +273,16 @@ func ahead(s, c span) bool {
 	return (s.lo < c.lo || s.hi <= c.lo) && s.hi < c.hi
 }
 
-// nearest returns the index of the best candidate ahead of nodes[from] in
-// direction dir, or -1.
-func nearest(nodes []node, from int, dir Direction) int {
+// nearest returns the index of the best candidate among nodes[i] for i in
+// candidates ahead of nodes[from] in direction dir, or -1.
+func nearest(nodes []node, candidates []int, from int, dir Direction) int {
 	srcMajor, srcMinor := axes(nodes[from].rect, dir)
 	best, bestInBeam, bestScore := -1, false, float32(0)
-	for i, n := range nodes {
+	for _, i := range candidates {
 		if i == from {
 			continue
 		}
-		major, minor := axes(n.rect, dir)
+		major, minor := axes(nodes[i].rect, dir)
 		if !ahead(srcMajor, major) {
 			continue
 		}
@@ -267,4 +295,48 @@ func nearest(nodes []node, from int, dir Direction) int {
 		}
 	}
 	return best
+}
+
+// opposite returns the direction pointing the other way.
+func (d Direction) opposite() Direction {
+	switch d {
+	case Up:
+		return Down
+	case Down:
+		return Up
+	case Left:
+		return Right
+	}
+	return Left
+}
+
+// farthestBehind returns the index of the candidate furthest behind
+// nodes[from] in direction dir within its row or column, or -1. Ties go to
+// the smaller sideways offset, then to tab order.
+func farthestBehind(nodes []node, candidates []int, from int, dir Direction) int {
+	back := dir.opposite()
+	srcMajor, srcMinor := axes(nodes[from].rect, back)
+	best, bestGap, bestSide := -1, float32(0), float32(0)
+	for _, i := range candidates {
+		if i == from {
+			continue
+		}
+		major, minor := axes(nodes[i].rect, back)
+		if !ahead(srcMajor, major) || !srcMinor.overlaps(minor) {
+			continue
+		}
+		gap := major.lo - srcMajor.hi
+		side := abs(minor.center() - srcMinor.center())
+		if best < 0 || gap > bestGap || gap == bestGap && side < bestSide {
+			best, bestGap, bestSide = i, gap, side
+		}
+	}
+	return best
+}
+
+func abs(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }

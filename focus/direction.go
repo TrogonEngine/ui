@@ -29,8 +29,12 @@ const (
 // with less weight, the sideways offset between centers. Equal scores go
 // to the widget first in tab order.
 //
-// When nothing ahead qualifies, focus stays put. With nothing focused,
-// Move focuses the first widget in tab order, or the last for Up and Left.
+// When nothing ahead qualifies, focus stays put, unless a scope with Wrap
+// set continues from the far end of the row or column (see [Scope]).
+// Inside a trapping scope, only the scope's widgets are candidates. A move
+// into a scope from outside lands on the widget the scope remembers, if
+// any. With nothing focused, Move focuses the first widget in tab order,
+// or the last for Up and Left.
 //
 // Positions are window coordinates: a widget's screen bounds once it has
 // been drawn, otherwise its layout bounds offset by its ancestors'.
