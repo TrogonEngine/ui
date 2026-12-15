@@ -1,0 +1,14 @@
+// A place in an inventory: Slot { name: item.name; icon: item.icon; count: item.count; action: item.use }
+Stack {
+    property name
+    property icon: ""
+    property count: ""
+    property action
+    width: 96
+    height: 96
+
+    Button { text: ""; action: action; variant: tonal; width: fill; height: fill }
+    Image { source: icon; anchor: center; width: 48; height: 48 }
+    Text { text: name; style: small; anchor: bottom; y: 6; maxLines: 1; ellipsis: true; maxWidth: 84 }
+    Text { text: count; style: label; anchor: topRight; x: 8; y: 6 }
+}

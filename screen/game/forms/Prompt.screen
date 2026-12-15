@@ -1,0 +1,20 @@
+// What a key does now: Prompt { key: "E"; text: "Open" }
+Row {
+    property key
+    property text
+    gap: 10
+    align: center
+    padding: [14, 8]
+    radius: 10
+    background: "#101418d0"
+
+    Row {
+        padding: [8, 2]
+        radius: 5
+        border: 1
+        borderColor: "#ffffff80"
+
+        Text { text: key; style: label; color: "#ffffff" }
+    }
+    Text { text: text; color: "#ffffff" }
+}

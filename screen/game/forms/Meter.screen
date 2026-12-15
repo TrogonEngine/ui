@@ -1,0 +1,9 @@
+// A value that runs out, such as health: Meter { label: "Health"; value: player.health }
+Column {
+    property label
+    property value
+    gap: 4
+
+    Text { text: label; style: label }
+    ProgressBar { value: value; width: 220; height: 12; radius: 6 }
+}
