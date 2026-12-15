@@ -74,6 +74,14 @@ type Type struct {
 	// Example is what an editor starts a new one with, such as
 	// `Text { text: "Text" }`. Empty is the type without properties.
 	Example string
+	// Group is the heading that the type stands under in an editor, such as
+	// "Controls". Empty is that of the program's own types.
+	Group string
+	// Icon is the text of an SVG file that an editor shows for the type, best
+	// drawn for 16 by 16 pixels. It gets the colors of the editor: shapes with
+	// class="accent" have the accent, and the others that of the text. Without
+	// one the editor takes an icon for types of its sort.
+	Icon string
 	// New makes the widget. The values in a have been checked.
 	New func(a *Args) widget.Widget
 	// Effect makes an effect of a text instead of a widget, such as a

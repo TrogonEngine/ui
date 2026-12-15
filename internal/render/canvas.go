@@ -9,7 +9,6 @@ import (
 
 	"github.com/gogpu/gg"
 	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gg/svg"
 	"github.com/gogpu/gg/text"
 	"github.com/gogpu/gpucontext"
 	"github.com/gogpu/ui/geometry"
@@ -798,6 +797,7 @@ func (c *Canvas) SetDamageTracking(enabled bool) {
 
 // RenderSVG renders full SVG XML within the given bounds with color override.
 // Uses gg/svg.Document.RenderToWithColor to draw directly into the gg.Context.
+// Documents are parsed once, see [iconCache].
 func (c *Canvas) RenderSVG(svgXML []byte, bounds geometry.Rect, color widget.Color) {
 	if len(svgXML) == 0 {
 		return
@@ -808,8 +808,8 @@ func (c *Canvas) RenderSVG(svgXML []byte, bounds geometry.Rect, color widget.Col
 		return
 	}
 
-	doc, err := svg.Parse(svgXML)
-	if err != nil {
+	doc := globalIconCache.getDoc(svgXML)
+	if doc == nil {
 		return
 	}
 
