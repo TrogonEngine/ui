@@ -537,14 +537,16 @@ func recordBoundary(bi boundaryInfo, ctx widget.Context) {
 		return
 	}
 
-	over := widget.UpdateSceneOverflow(bi)
+	scale := float32(1)
+	if ctx != nil {
+		scale = ctx.Scale()
+	}
+	over := widget.UpdateSceneOverflow(bi, scale)
 	recorder, cleanup := widget.GetSceneRecorderFactory()(cachedScene, width+int(over.Horizontal()), height+int(over.Vertical()))
 
 	// Propagate device scale for HiDPI-aware SVG icon rasterization (ADR-026).
-	if ctx != nil {
-		if ds, ok := recorder.(widget.DeviceScaler); ok {
-			ds.SetDeviceScale(ctx.Scale())
-		}
+	if ds, ok := recorder.(widget.DeviceScaler); ok {
+		ds.SetDeviceScale(scale)
 	}
 	widget.UseTextFonts(ctx, recorder)
 

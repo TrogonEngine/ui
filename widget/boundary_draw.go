@@ -137,7 +137,11 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	}
 	cachedScene.Reset()
 
-	over := UpdateSceneOverflow(w)
+	scale := float32(1)
+	if ctx != nil {
+		scale = ctx.Scale()
+	}
+	over := UpdateSceneOverflow(w, scale)
 	recorder, cleanup := sceneRecorderFactory(cachedScene, width+int(over.Horizontal()), height+int(over.Vertical()))
 	// Set screen-space base offset so StampScreenOrigin inside Draw computes
 	// correct screen positions for dirty.Collector. Without this, PushTransform
@@ -150,10 +154,8 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 		sbs.SetScreenOriginBase(screenBase)
 	}
 	// Propagate device scale for HiDPI-aware SVG icon rasterization (ADR-026).
-	if ctx != nil {
-		if ds, ok := recorder.(DeviceScaler); ok {
-			ds.SetDeviceScale(ctx.Scale())
-		}
+	if ds, ok := recorder.(DeviceScaler); ok {
+		ds.SetDeviceScale(scale)
 	}
 	UseTextFonts(ctx, recorder)
 	StampScreenOrigin(w, canvas)

@@ -438,11 +438,13 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 	rb.cachedScene.Reset()
 
-	rb.over = widget.PaintOverflow(rb.child)
-	recorder := internalRender.NewSceneCanvas(rb.cachedScene.(*scene.Scene), w+int(rb.over.Horizontal()), h+int(rb.over.Vertical()))
+	scale := float32(1)
 	if ctx != nil {
-		recorder.SetDeviceScale(ctx.Scale())
+		scale = ctx.Scale()
 	}
+	rb.over = widget.PaintOverflowAt(rb.child, scale)
+	recorder := internalRender.NewSceneCanvas(rb.cachedScene.(*scene.Scene), w+int(rb.over.Horizontal()), h+int(rb.over.Vertical()))
+	recorder.SetDeviceScale(scale)
 	corner := bounds.Min.Sub(rb.over.TopLeft())
 	recorder.SetScreenOriginBase(canvas.TransformOffset().Add(canvas.ScreenOriginBase()).Add(corner))
 	widget.UseTextFonts(ctx, recorder)

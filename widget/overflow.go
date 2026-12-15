@@ -52,10 +52,37 @@ func (w *WidgetBase) SceneOverflow() geometry.Insets {
 	return w.sceneOverflow
 }
 
+// PaintOverflowAt is like [PaintOverflow], rounded up further to points that
+// are whole pixels of a display with that scale. A picture that begins this far
+// outside of a widget is on the same pixels whatever the overflow is.
+func PaintOverflowAt(w Widget, scale float32) geometry.Insets {
+	o := PaintOverflow(w)
+	if o.IsZero() {
+		return o
+	}
+	step := pixelStep(scale)
+	up := func(v float32) float32 { return float32(math.Ceil(float64(v/step))) * step }
+	return geometry.Insets{Top: up(o.Top), Right: up(o.Right), Bottom: up(o.Bottom), Left: up(o.Left)}
+}
+
+// pixelStep returns the lowest number of points that is a whole number of
+// pixels, or closest to one. 20 are enough for scales in steps of 5 %.
+func pixelStep(scale float32) float32 {
+	step, off := 1, 1.0
+	for n := 1; n <= 20 && off > .001; n++ {
+		pixels := float64(n) * float64(scale)
+		if d := math.Abs(pixels - math.Round(pixels)); d < off {
+			step, off = n, d
+		}
+	}
+	return float32(step)
+}
+
 // UpdateSceneOverflow sets [WidgetBase.SceneOverflow] of a boundary to what it
-// paints outside its bounds now, and returns it. Whoever records the scene
-// calls it before. The outermost widget has none: it fills the window.
-func UpdateSceneOverflow(boundary Widget) geometry.Insets {
+// paints outside its bounds now, on a display with that scale, and returns it.
+// Whoever records the scene calls it before. The outermost widget has none: it
+// fills the window.
+func UpdateSceneOverflow(boundary Widget, scale float32) geometry.Insets {
 	b, ok := boundary.(interface {
 		Parent() Widget
 		setSceneOverflow(geometry.Insets)
@@ -65,7 +92,7 @@ func UpdateSceneOverflow(boundary Widget) geometry.Insets {
 	}
 	var o geometry.Insets
 	if b.Parent() != nil {
-		o = PaintOverflow(boundary)
+		o = PaintOverflowAt(boundary, scale)
 	}
 	b.setSceneOverflow(o)
 	return o

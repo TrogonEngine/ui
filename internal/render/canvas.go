@@ -652,9 +652,11 @@ func scaledImageRect(img image.Image, at geometry.Point, scale, device float32) 
 	return geometry.NewRect(float32(snapTo(at.X, device)), float32(snapTo(at.Y, device)), float32(size.X)/scale, float32(size.Y)/scale)
 }
 
-// snapTo returns the nearest place that is on a whole pixel of the display.
+// snapTo returns the nearest place that is on a whole pixel of the display. A
+// half goes up, also below zero, so that places that are whole pixels apart
+// stay so.
 func snapTo(v, device float32) float64 {
-	return math.Round(float64(v)*float64(device)) / float64(device)
+	return math.Floor(float64(v)*float64(device)+.5) / float64(device)
 }
 
 // DrawGPUTexture composites a pre-existing GPU texture view as a textured quad

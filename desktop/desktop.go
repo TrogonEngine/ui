@@ -974,12 +974,13 @@ func (rl *renderLoop) compositeFromTreeRecursive(layer compositor.Layer, cc *gg.
 }
 
 // blitPosition returns the place nearest to origin that is on a whole pixel of
-// the display.
+// the display. A half goes up, also below zero, so that a picture that begins
+// whole pixels further out shows its content on the same pixels.
 func blitPosition(origin geometry.Point, scale float64) (x, y float64) {
 	if scale <= 0 {
 		scale = 1
 	}
-	return math.Round(float64(origin.X)*scale) / scale, math.Round(float64(origin.Y)*scale) / scale
+	return math.Floor(float64(origin.X)*scale+.5) / scale, math.Floor(float64(origin.Y)*scale+.5) / scale
 }
 
 // blitPictureLayer composites a single PictureLayer's texture to the surface.
