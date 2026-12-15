@@ -112,6 +112,14 @@ func newLetters(t *Text, hash uint64) *letters {
 	return l
 }
 
+// hold takes the masks of a text with the same letters. Those from before may
+// have changed since then.
+func (l *letters) hold(t *Text) {
+	for i := range l.glyphs {
+		l.glyphs[i].pix, l.glyphs[i].stride, _ = maskOf(t.Letters[i].Mask)
+	}
+}
+
 // measure returns where the letter has ink, its area and the length of its
 // edge.
 func (g *glyph) measure() (ink image.Rectangle, area, edge float64) {

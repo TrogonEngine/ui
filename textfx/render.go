@@ -34,19 +34,35 @@ type fieldKey struct {
 // corner stands, in pixels from that of the text. now is the time since the
 // text first showed. The picture is never changed afterwards, and is nowhere
 // outside of the [Reach] of the effects. It is nil if there is nothing to
-// paint.
+// paint. A picture that is too large is cut around the middle of the letters.
+// See [Fits].
 func (r *Renderer) Draw(t *Text, effects []Effect, now time.Duration) (*image.RGBA, image.Point) {
 	if t == nil || len(t.Letters) == 0 {
 		return nil, image.Point{}
 	}
 	scale := min(or(num(t.Scale, 0, math.MaxFloat32, 1), 1), maxScale)
 	size := cleanSize(t.Size)
+	return r.draw(t, clean(effects), size, scale, now, areaOf(effects, size, scale))
+}
+
+// Fits reports whether a [Renderer] paints all of a text of the given size in
+// points. A picture has at most 8192 pixels on each side, and about 16 million
+// in all. Text that does not fit is better drawn without effects.
+func Fits(effects []Effect, size geometry.Size, scale float32) bool {
+	if cleanSize(size) != size || !(scale >= 0 && scale <= maxScale) {
+		return false
+	}
+	area := areaOf(effects, size, or(scale, 1))
+	return area.Dx() <= maxSide && area.Dy() <= maxSide && area.Dx()*area.Dy() <= maxArea
+}
+
+// areaOf returns the pixels that a text and its effects may paint on.
+func areaOf(effects []Effect, size geometry.Size, scale float32) image.Rectangle {
 	reach := Reach(effects, size)
-	area := image.Rect(
+	return image.Rect(
 		int(math.Floor(float64(-reach.Left*scale))), int(math.Floor(float64(-reach.Top*scale))),
 		int(math.Ceil(float64((size.Width+reach.Right)*scale))), int(math.Ceil(float64((size.Height+reach.Bottom)*scale))),
 	)
-	return r.draw(t, clean(effects), size, scale, now, area)
 }
 
 // draw paints clean effects within an area, in pixels of the text.
@@ -55,6 +71,7 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 		r.letters = newLetters(t, h)
 	}
 	l := r.letters
+	l.hold(t)
 	if l.ink.Empty() {
 		return nil, image.Point{}
 	}

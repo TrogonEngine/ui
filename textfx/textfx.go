@@ -21,7 +21,8 @@ import (
 
 // Text is what effects are painted on: the coverage of its letters, in pixels
 // of the display. Letters that stick out of the size by more than an eighth of
-// its height may be cut. See [Reach].
+// its height may be cut. See [Reach]. So is text that is too large for a
+// picture. See [Fits].
 type Text struct {
 	Letters []Letter
 	// Size is the size of the text in points, from its top left corner. A
@@ -36,7 +37,8 @@ type Text struct {
 // together, such as a ligature or a word of a joined script.
 type Letter struct {
 	// Mask is the coverage. Its Rect is where it stands, in pixels from the
-	// top left corner of the text.
+	// top left corner of the text. It must not change while a [Renderer]
+	// paints it, and may be used again afterwards.
 	Mask *image.Alpha
 	// Baseline is where the letter stands on its line, in pixels: the middle
 	// of its advance, and the baseline.
