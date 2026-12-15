@@ -246,6 +246,16 @@ const (
 	Swing                 // around the baseline
 	Bounce                // up from the baseline, as a ball
 	Breathe               // larger and smaller
+	Nod                   // the whole text tips forward and back, as a head
+	Jitter                // fast and small, as if cold
+	Ripple                // each letter grows as a wave runs through the text
+	Grow                  // the text swells, trembles, and goes back
+	Shrink                // the text shrinks away, and comes back
+	Explode               // letters fly apart, and come back together
+	Bloom                 // letters open one after the other, from small and bright
+	Jelly                 // squashed and stretched
+	Float                 // slowly, each on its own way, as in water
+	Flip                  // around their upright middle, as cards
 )
 
 // Move moves every letter on its own, with all effects on it. It may stand
@@ -266,12 +276,16 @@ type Entrance uint8
 
 // Entrances of letters.
 const (
-	Fade  Entrance = iota
-	Rise           // from below
-	Drop           // from above
-	Zoom           // from a point
-	Type           // at once, as from a typewriter
-	Focus          // from a blur
+	Fade    Entrance = iota
+	Rise             // from below
+	Drop             // from above
+	Zoom             // from a point
+	Type             // at once, as from a typewriter
+	Focus            // from a blur
+	Spring           // from below, past its place, and back
+	Turn             // around their upright middle, as cards
+	Scatter          // from all over
+	Swirl            // on a spiral
 )
 
 // Reveal shows the letters one after the other. It may stand anywhere in the
@@ -305,6 +319,115 @@ type Reflection struct {
 	Height  float32 // how much of the text shows, from 0 to 1, until it has faded. 0 is a half
 	Gap     float32
 	Opacity float32 // next to the text. 0 is a half
+}
+
+// Trace draws the edge of the letters as a pen does, all the way around, and
+// shows what is below it in the list only where the pen has been. At the end
+// the letters are whole.
+type Trace struct {
+	Amount float32 // how far the pen is, from 0 to 1
+	Width  float32 // of the line. 0 is 2
+	Paint  Paint   // of the line
+}
+
+// Wipe paints over the letters from one side up to a place, as the words of a
+// song that is sung, or a bar that fills.
+type Wipe struct {
+	Amount float32 // how much is painted, from 0 to 1
+	Angle  float32 // the direction in which it goes
+	Soft   float32 // width of its front
+	ByLine bool    // one line after the other instead of all at once
+	Paint  Paint
+}
+
+// Liquid fills the letters with a liquid up to a level.
+type Liquid struct {
+	Level float32 // from 0 to 1
+	Wave  float32 // height of the waves. 0 is 3, less than 0 is calm
+	Speed float32 // of the waves. 0 is 1
+	Foam  float32 // width of the bright surface
+	Paint Paint
+}
+
+// Grain is what [Particles] are.
+type Grain uint8
+
+// Grains of particles.
+const (
+	Sparkles Grain = iota // stars that light up and go out where they are
+	Sparks                // fly up and cool down
+	Snow                  // falls, and lies on the letters
+	Confetti              // colored paper that turns as it falls
+	Bubbles               // rise and burst
+	Dust                  // hangs in the air
+	Petals                // sail down
+)
+
+// Particles lets small things fly around the letters, or with Inner, in them.
+type Particles struct {
+	Grain  Grain
+	Amount float32 // how many there are, from 0 to 1. 0 is a half
+	Size   float32 // of one. 0 is 3
+	Reach  float32 // how far from the letters they come. 0 is 24
+	Speed  float32 // 0 is 1
+	Inner  bool
+	Seed   uint32
+	Paint  Paint // each has one of the colors
+}
+
+// Veil hides everything that is below it in the list behind shimmering
+// dust, such as invisible ink, until Amount is zero.
+type Veil struct {
+	Amount float32 // how much is hidden, from 0 to 1
+	Size   float32 // of a grain. 0 is 1.5
+	Speed  float32 // 0 is 1
+	Seed   uint32
+	Paint  Paint
+}
+
+// Flame lets fire burn up from the letters.
+type Flame struct {
+	Height float32 // 0 is 24
+	Heat   float32 // how much of it is white, from 0 to 1
+	Speed  float32 // 0 is 1
+	Seed   uint32
+	Paint  Paint // from the letters to the tips. The default is fire
+}
+
+// Lightning lets sparks jump along and off the edge of the letters.
+type Lightning struct {
+	Reach  float32 // how far they jump. 0 is 16
+	Width  float32 // 0 is 1.5
+	Amount float32 // how many there are, from 0 to 1. 0 is a half
+	Speed  float32 // 0 is 1
+	Seed   uint32
+	Paint  Paint // the default is a cold blue
+}
+
+// Echo paints copies of everything that is below it in the list behind it, each
+// further away and fainter, as the trail of something fast.
+type Echo struct {
+	Count int     // at most 16. 0 is 4
+	X, Y  float32 // from one to the next
+	Grow  float32 // how much larger each is, in percent
+	Fade  float32 // how much fainter each is, from 0 to 1. 0 is 0.4
+	Speed float32 // moves the copies outwards, in copies per second
+	Paint Paint   // their color. Without colors they keep their own
+}
+
+// Rough makes edges uneven, as those of chalk, torn paper or a drawing that
+// moves. It changes the shape of the letters for all effects, and may stand
+// anywhere in the list.
+type Rough struct {
+	Size  float32 // how far the edge strays. 0 is 1.5
+	Scale float32 // the length of one bump. 0 is 8
+	Speed float32 // how often it is drawn anew per second. 0 is once for all
+	Seed  uint32
+}
+
+// Pixelate turns everything that is below it in the list into squares.
+type Pixelate struct {
+	Size float32 // of a square. 0 is 6
 }
 
 // Pixel is what a [Func] knows of a pixel.
@@ -347,3 +470,13 @@ func (Dissolve) effect()   {}
 func (Glitch) effect()     {}
 func (Reflection) effect() {}
 func (Func) effect()       {}
+func (Trace) effect()      {}
+func (Wipe) effect()       {}
+func (Liquid) effect()     {}
+func (Particles) effect()  {}
+func (Veil) effect()       {}
+func (Flame) effect()      {}
+func (Lightning) effect()  {}
+func (Echo) effect()       {}
+func (Rough) effect()      {}
+func (Pixelate) effect()   {}

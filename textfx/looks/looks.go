@@ -4,43 +4,135 @@
 package looks
 
 import (
+	"slices"
+
 	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/widget"
 )
 
-// Look is a named list of effects.
+// Look is a named list of effects with settings.
 type Look struct {
-	Name string // as in a .screen file, such as "Gold"
-	Doc  string // what it looks like, and whether it is animated
-	// Effects returns the effects for text of a font size in points. They
-	// grow with it, so that a look is the same at every size.
-	Effects func(size float32) []textfx.Effect
+	Name  string   // as in a .screen file, such as "Gold"
+	Doc   string   // what it looks like, and whether it is animated
+	Group string   // of similar looks, such as "Metal"
+	Tags  []string // more words that a search finds it by, such as "rich"
+	// Options are what can be set, the most useful first.
+	Options []Option
+	// Presets are named settings. The first one is that of the look without
+	// any: it has no Settings.
+	Presets []Preset
+
+	// Make returns the effects for settings that are complete and in range.
+	// Use [Look.Effects], which makes them so.
+	Make func(size float32, s Settings) []textfx.Effect
+}
+
+// Kind is the type of an [Option].
+type Kind uint8
+
+// Kinds of options, and the types of their values.
+const (
+	Number Kind = iota // float32
+	Color              // widget.Color
+	Switch             // bool
+	Choice             // string
+)
+
+// Option is something that can be set in a look.
+type Option struct {
+	Name     string // as in a .screen file, such as "shine"
+	Doc      string
+	Kind     Kind
+	Min, Max float32  // of a Number
+	Choices  []string // of a Choice
+	Default  any
+}
+
+// Preset is a variant of a look, such as rose gold.
+type Preset struct {
+	Name     string // as in a .screen file, such as "rose"
+	Doc      string
+	Settings Settings
+}
+
+// Settings are values of options by their name. What is missing has its
+// default.
+type Settings map[string]any
+
+// Effects returns the effects for text of a font size in points. They grow with
+// it, so that a look is the same at every size. preset may be empty. settings
+// win over those of the preset. What the look does not have, or has the wrong
+// type, is ignored, and numbers are kept within their limits.
+func (l Look) Effects(size float32, preset string, settings Settings) []textfx.Effect {
+	all := Settings{}
+	for _, o := range l.Options {
+		all[o.Name] = o.Default
+	}
+	for _, p := range l.Presets {
+		if p.Name == preset {
+			l.set(all, p.Settings)
+		}
+	}
+	l.set(all, settings)
+	return l.Make(size, all)
+}
+
+func (l Look) set(all, from Settings) {
+	for _, o := range l.Options {
+		v, ok := from[o.Name]
+		if !ok {
+			continue
+		}
+		switch x := v.(type) {
+		case float32:
+			if o.Kind == Number && x == x {
+				all[o.Name] = min(max(x, o.Min), o.Max)
+			}
+		case widget.Color:
+			if o.Kind == Color {
+				all[o.Name] = x
+			}
+		case bool:
+			if o.Kind == Switch {
+				all[o.Name] = x
+			}
+		case string:
+			if o.Kind == Choice && slices.Contains(o.Choices, x) {
+				all[o.Name] = x
+			}
+		}
+	}
+}
+
+// plain makes a look without options of a function.
+func plain(name, doc string, effects func(size float32) []textfx.Effect) Look {
+	return Look{Name: name, Doc: doc, Make: func(size float32, _ Settings) []textfx.Effect { return effects(size) }}
 }
 
 // All returns every look, in the order of their names.
 func All() []Look {
 	return []Look{
-		{"Arcade", "The title of an old arcade game, with a thick blue side and letters that move in a wave. It is animated.", Arcade},
-		{"Broken", "White text on a bad screen that tears it apart, for dark places. It is animated.", Broken},
-		{"Burning", "Old paper that burns away at glowing edges. It is animated.", Burning},
-		{"Candy", "Glossy sugar with stripes and a white rim.", Candy},
-		{"Chrome", "Polished metal that mirrors a blue sky and a dark desert.", Chrome},
-		{"Comic", "A loud word from a comic, with printed dots and a red side.", Comic},
-		{"Engraved", "Pressed into the surface behind it.", Engraved},
-		{"Glass", "Clear glass that lets the picture behind it through.", Glass},
-		{"Gold", "Polished gold on a dark rim.", Gold},
-		{"Hologram", "Blue light with lines that run through it, for dark places. It is animated.", Hologram},
-		{"Ice", "A cut block of ice with a cold glow.", Ice},
-		{"Lava", "A dark crust with cracks of hot lava that flow. It is animated.", Lava},
-		{"Lifted", "Floats a little above what is behind it, with a soft shadow.", Lifted},
-		{"Neon", "Letters full of pink light, for dark places.", Neon},
-		{"Outlined", "White with a dark edge, readable on any picture.", Outlined},
-		{"Rainbow", "All colors from left to right, with light of the same colors around.", Rainbow},
-		{"Silver", "Soft polished silver.", Silver},
-		{"Stone", "Old stone with moss on it.", Stone},
-		{"Sunset", "The warm stripes of an evening sky that the sea mirrors.", Sunset},
-		{"Toxic", "Slime that glows green.", Toxic},
-		{"Tubes", "The blue glass tubes of an open sign, for dark places.", Tubes},
+		plain("Arcade", "The title of an old arcade game, with a thick blue side and letters that move in a wave. It is animated.", Arcade),
+		plain("Broken", "White text on a bad screen that tears it apart, for dark places. It is animated.", Broken),
+		plain("Burning", "Old paper that burns away at glowing edges. It is animated.", Burning),
+		plain("Candy", "Glossy sugar with stripes and a white rim.", Candy),
+		plain("Chrome", "Polished metal that mirrors a blue sky and a dark desert.", Chrome),
+		plain("Comic", "A loud word from a comic, with printed dots and a red side.", Comic),
+		plain("Engraved", "Pressed into the surface behind it.", Engraved),
+		plain("Glass", "Clear glass that lets the picture behind it through.", Glass),
+		plain("Gold", "Polished gold on a dark rim.", Gold),
+		plain("Hologram", "Blue light with lines that run through it, for dark places. It is animated.", Hologram),
+		plain("Ice", "A cut block of ice with a cold glow.", Ice),
+		plain("Lava", "A dark crust with cracks of hot lava that flow. It is animated.", Lava),
+		plain("Lifted", "Floats a little above what is behind it, with a soft shadow.", Lifted),
+		plain("Neon", "Letters full of pink light, for dark places.", Neon),
+		plain("Outlined", "White with a dark edge, readable on any picture.", Outlined),
+		plain("Rainbow", "All colors from left to right, with light of the same colors around.", Rainbow),
+		plain("Silver", "Soft polished silver.", Silver),
+		plain("Stone", "Old stone with moss on it.", Stone),
+		plain("Sunset", "The warm stripes of an evening sky that the sea mirrors.", Sunset),
+		plain("Toxic", "Slime that glows green.", Toxic),
+		plain("Tubes", "The blue glass tubes of an open sign, for dark places.", Tubes),
 	}
 }
 
