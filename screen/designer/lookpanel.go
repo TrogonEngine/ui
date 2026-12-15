@@ -4,11 +4,10 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 
 	"github.com/gogpu/ui/core/button"
 	"github.com/gogpu/ui/core/checkbox"
-	"github.com/gogpu/ui/core/dropdown"
+	"github.com/gogpu/ui/core/popover"
 	"github.com/gogpu/ui/core/slider"
 	"github.com/gogpu/ui/core/textfield"
 	"github.com/gogpu/ui/event"
@@ -20,47 +19,88 @@ import (
 	"github.com/gogpu/ui/widget"
 )
 
-// lookPanel is the section "Look" of the inspector: the looks to choose from,
-// and the presets and options of the chosen one.
+// lookPanel is the section "Look" of the inspector: the look to choose, and the
+// presets and options of the chosen one.
 type lookPanel struct {
 	*primitives.BoxWidget
 
 	ed       *Editor
 	s        Style
 	previews previews
-	ctx      widget.Context // of the last frame
 
-	items   []Item // that the picker offers
-	picked  state.Signal[int]
-	presets state.Signal[int]
-	picker  widget.Widget
+	items  []Item // that the picker offers
+	picked state.Signal[int]
+	recent []string // the looks that were picked last, the latest first
+	card   *lookCard
+	menu   *lookMenu // nil while it is closed
+
+	look     *looks.Look // of the toolkit or the program, nil for a form
+	preset   int
+	swatches []*presetSwatch
+	said     state.Signal[string] // the name of a preset
 
 	// What the parts are made for. They stay while it is the same, so that they
 	// keep the focus.
-	pickerOf, presetOf, optionsOf, buttonsOf string
+	itemsOf, presetsOf, optionsOf string
 
-	pick, preset, options, buttons, save *primitives.BoxWidget
-	rows                                 []row
+	presets, options, save *primitives.BoxWidget
+	// These hide what is empty.
+	presetPart, optionPart, savePart *primitives.SizedWidget
+	resetPart, savedPart, splitPart  *primitives.SizedWidget
+	resetTool, savedTool             *button.Widget
+	rows                             []row
 
 	saving bool // whether a name is asked for
 	why    state.Signal[string]
 }
 
+// lines is a column of rows that are as wide as the panel.
+func lines(gap float32, w ...widget.Widget) *primitives.BoxWidget {
+	return primitives.VBox(w...).Gap(gap).CrossAlign(primitives.CrossAxisStretch)
+}
+
+func whole(w widget.Widget) *primitives.SizedWidget {
+	return primitives.Sized(w, primitives.Fill(), primitives.Hug())
+}
+
 func newLookPanel(ed *Editor, s Style) *lookPanel {
-	part := func() *primitives.BoxWidget {
-		return primitives.VBox().Gap(4).CrossAlign(primitives.CrossAxisStretch)
+	p := &lookPanel{ed: ed, s: s, previews: previews{ed: ed}, picked: state.NewSignal(-1), said: state.NewSignal(""), why: state.NewSignal(""),
+		presets: lines(4), options: lines(2), save: lines(4)}
+	p.card = newLookCard(p)
+	p.presetPart, p.savePart, p.optionPart = whole(p.presets).Show(false), whole(p.save).Show(false), whole(p.options).Show(false)
+
+	tool := func(icon, name string, do func(), can func() bool) (*button.Widget, *primitives.SizedWidget) {
+		b, w := s.tool(icon, name, do, can)
+		return b, primitives.Sized(w, primitives.Hug(), primitives.Hug())
 	}
-	p := &lookPanel{ed: ed, s: s, previews: previews{ed: ed}, picked: state.NewSignal(-1), presets: state.NewSignal(0), why: state.NewSignal(""),
-		pick: part(), preset: part(), options: part(), buttons: part(), save: part()}
-	p.BoxWidget = primitives.VBox(p.pick, p.preset, p.options, p.buttons, p.save).Gap(4).CrossAlign(primitives.CrossAxisStretch)
+	p.resetTool, p.resetPart = tool("ui-reset", "Reset all options", func() {
+		p.focus(p.card) // as this button does nothing now
+		// Message has the error.
+		_ = p.ed.changeLook("", func(n *screen.Node) { usePreset(p.look, n, n.Get("preset").Text) })
+	}, p.changed)
+	p.savedTool, p.savedPart = tool("ui-bookmark", "Save as a look", func() { p.ask(true) }, func() bool { return !p.saving })
+	_, p.splitPart = tool("ui-split", "Split into effects", func() {
+		p.focus(p.card)
+		_ = p.ed.Unfold() // Message has the error
+	}, nil)
+	head := primitives.HBox(primitives.Expanded(s.text("Look", rowFont).Bold().Color(s.color("onSurface").WithAlpha(.7))),
+		p.resetPart, p.savedPart, p.splitPart).CrossAlign(primitives.CrossAxisCenter)
+	p.BoxWidget = lines(8, primitives.Sized(head, primitives.Fill(), primitives.Fixed(toolSize)), p.card.withSteps(), p.savePart, p.presetPart, p.optionPart).PaddingTop(4)
 	p.SetSelf(p)
 	return p
 }
 
-// Draw keeps the context, for the pictures of the previews.
-func (p *lookPanel) Draw(ctx widget.Context, canvas widget.Canvas) {
-	p.ctx = ctx
-	p.BoxWidget.Draw(ctx, canvas)
+// changed reports whether the look has options of its own.
+func (p *lookPanel) changed() bool {
+	look := p.ed.Look()
+	return p.look != nil && look != nil && slices.ContainsFunc(p.look.Options, func(o looks.Option) bool { return look.Get(o.Name).Kind != screen.NoValue })
+}
+
+// focus gives the focus to a control, once the panel was shown.
+func (p *lookPanel) focus(w widget.Widget) {
+	if p.card.ctx != nil {
+		p.card.ctx.RequestFocus(w)
+	}
 }
 
 // Event lets Escape leave the name for a new look.
@@ -75,206 +115,122 @@ func (p *lookPanel) Event(ctx widget.Context, e event.Event) bool {
 	return false
 }
 
-// update shows the look of what is selected.
-func (p *lookPanel) update() {
+// update shows the look of what is selected. It returns whether there can be one.
+func (p *lookPanel) update() bool {
 	text, look := p.ed.lookPlace()
 	if text == nil && look == nil {
-		for _, part := range []*primitives.BoxWidget{p.pick, p.preset, p.options, p.buttons, p.save} {
-			part.ClearChildren()
-		}
-		p.pickerOf, p.presetOf, p.optionsOf, p.buttonsOf, p.saving, p.rows, p.picker = "", "", "", "", false, nil, nil
-		return
+		p.showPresets(nil)
+		p.showOptions(nil, nil)
+		p.ask(false)
+		p.itemsOf = ""
+		return false
 	}
 	p.previews.begin(text)
 	// The forms may have changed if something was loaded.
-	if of := fmt.Sprint(p.ed.loads, text == nil); of != p.pickerOf {
+	if of := fmt.Sprint(p.ed.loads, text == nil); of != p.itemsOf {
+		p.itemsOf = of
 		p.previews.kept = map[string]*preview{}
-		items := p.ed.looks()
+		p.items = p.ed.looks()
 		if text != nil {
-			items = slices.Insert(items, 0, Item{})
-		}
-		if p.pickerOf = of; p.picker == nil || !slices.Equal(items, p.items) {
-			p.items = items
-			p.makePicker()
+			p.items = slices.Insert(p.items, 0, Item{})
 		}
 	}
 	name := ""
+	p.look = nil
 	if look != nil {
 		name = look.Type
+		if t := p.ed.typeOf(look.Type); t != nil {
+			p.look = t.TextLook()
+		}
 	}
 	p.picked.Set(slices.IndexFunc(p.items, func(it Item) bool { return it.Name == name }))
-
-	var k *looks.Look
-	if look != nil {
-		if t := p.ed.typeOf(look.Type); t != nil {
-			k = t.TextLook()
-		}
+	if look == nil {
+		p.ask(false)
 	}
-	p.showPresets(k, look)
-	p.showOptions(k, look)
-	p.showButtons(k, look)
+	p.resetPart.Show(p.look != nil)
+	p.splitPart.Show(p.look != nil)
+	p.savedPart.Show(look != nil && p.ed.WriteFile != nil)
+	p.showPresets(look)
+	p.showOptions(p.look, look)
+	p.SetNeedsRedraw(true)
+	return true
 }
 
-const lookHeight = 44 // of a look in a menu
-
-// makePicker makes the menu of all looks.
-func (p *lookPanel) makePicker() {
-	defs := make([]dropdown.ItemDef, len(p.items))
-	for i, it := range p.items {
-		defs[i] = dropdown.ItemDef{Value: it.Name, Label: it.Name, Group: it.Group, Keywords: []string{it.Tags}}
-		if it.Name == "" {
-			defs[i].Value, defs[i].Label = "None", "None"
-		}
-	}
-	current := func() (string, *screen.Node) {
-		look := p.ed.Look()
-		if look == nil {
-			return "None", nil
-		}
-		return look.Type, look
-	}
-	p.picker = dropdown.New(
-		dropdown.ItemDefs(defs), dropdown.SelectedSignal(p.picked), dropdown.Searchable(true), dropdown.SearchPlaceholder("Search looks"),
-		dropdown.NoMatches("No look is called so"), dropdown.MaxVisibleItems(9), dropdown.A11yHint("Look of the text"),
-		dropdown.Placeholder("None"), dropdown.PainterOpt(lookPainter{menuPainter{p.s}, p, current}),
-		dropdown.PaintItem(lookHeight, func(ctx widget.Context, canvas widget.Canvas, st *dropdown.ItemPaintState) {
-			it := p.items[st.Index]
-			p.paint(ctx, canvas, st, it.Name, it.Group, "look "+it.Name, func() *screen.Node {
-				if f, err := screen.Parse("", it.Text); err == nil {
-					return f.Root
-				}
-				return nil
-			})
-		}),
-		dropdown.OnHighlight(func(i int, _ string) {
-			if i < 0 || i == p.picked.Get() {
-				p.ed.endPreview()
-			} else if change, err := p.ed.withLook(p.items[i].Name); err == nil {
-				p.ed.preview(change)
-			}
-		}),
-		dropdown.OnChange(func(i int, _ string) { _ = p.ed.SetLook(p.items[i].Name) }), // Message has the error
-	)
-	p.pick.ClearChildren()
-	p.pick.AddChild(p.s.section("Look"))
-	p.pick.AddChild(primitives.Sized(p.picker, primitives.Fill(), primitives.Fixed(lookHeight)))
-}
-
-// paint draws an item of a menu: a preview, a name and a smaller text.
-func (p *lookPanel) paint(ctx widget.Context, canvas widget.Canvas, st *dropdown.ItemPaintState, name, more, key string, look func() *screen.Node) {
-	if name == "" {
-		canvas.DrawText("None", st.Bounds.Inset(geometry.Insets{Left: 8}), rowFont, st.Style.Colors.TextColor, false, widget.TextAlignLeft)
+// choose gives the text an item of the picker.
+func (p *lookPanel) choose(ctx widget.Context, item int) {
+	p.closeMenu(ctx)
+	name := p.items[item].Name
+	if p.ed.SetLook(name) != nil || name == "" { // Message has the error
 		return
 	}
-	if p.paintLook(ctx, canvas, st.Bounds.Inset(geometry.Insets{Left: 6, Right: 6, Top: 3, Bottom: 3}), name, more, key, look, st.Highlighted) {
-		st.Animate()
+	p.recent = slices.DeleteFunc(p.recent, func(x string) bool { return x == name })
+	p.recent = slices.Insert(p.recent, 0, name)
+	p.recent = p.recent[:min(len(p.recent), 3)] // with None they fill two rows
+}
+
+// step gives the text the look before or after the one it has. Many steps are
+// undone together.
+func (p *lookPanel) step(by int) {
+	if n := len(p.items); n > 0 {
+		_ = p.ed.setLook("flick look", p.items[((max(p.picked.Get(), 0)+by)%n+n)%n].Name) // Message has the error
 	}
 }
 
-func (p *lookPanel) paintLook(ctx widget.Context, canvas widget.Canvas, b geometry.Rect, name, more, key string, look func() *screen.Node, moves bool) (again bool) {
-	on := p.s.color("onSurface")
-	picture := geometry.NewRect(b.Min.X, b.Min.Y, float32(int(b.Width()*.58)), b.Height())
-	again = p.previews.draw(ctx, canvas, picture, key, look, moves)
-	words := geometry.Rect{Min: geometry.Pt(picture.Max.X+8, b.Min.Y), Max: b.Max}
-	canvas.PushClip(words)
-	if more != "" {
-		mid := b.Center().Y
-		canvas.DrawText(more, geometry.Rect{Min: geometry.Pt(words.Min.X, mid), Max: geometry.Pt(words.Max.X, mid+14)}, 10, on.WithAlpha(.55), false, widget.TextAlignLeft)
-		words.Max.Y = mid + 1
-		words.Min.Y = mid - 16
-	}
-	canvas.DrawText(name, words, rowFont, on, false, widget.TextAlignLeft)
-	canvas.PopClip()
-	return again
-}
-
-// lookPainter draws a closed menu with a preview of what is chosen.
-type lookPainter struct {
-	menuPainter
-	panel *lookPanel
-	// current returns the name and the look that the text has now.
-	current func() (string, *screen.Node)
-}
-
-func (l lookPainter) PaintTrigger(canvas widget.Canvas, st *dropdown.TriggerPaintState) {
-	p := l.panel
-	name, look := l.current()
-	if look == nil || p.ctx == nil {
-		l.menuPainter.PaintTrigger(canvas, st)
-		return
-	}
-	l.frame(canvas, st)
-	b := st.Bounds.Inset(geometry.Insets{Left: 5, Right: 22, Top: 5, Bottom: 5})
-	key := "now " + look.String()
-	for k := range p.previews.kept { // the settings before
-		if k != key && strings.HasPrefix(k, "now ") {
-			delete(p.previews.kept, k)
-		}
-	}
-	if p.paintLook(p.ctx, canvas, b, name, "", key, func() *screen.Node { return look }, false) {
-		p.SetNeedsRedraw(true)
-	}
-}
-
-// showPresets makes the menu of the presets, if the look has several.
-func (p *lookPanel) showPresets(k *looks.Look, look *screen.Node) {
+// showPresets makes the swatches of the presets, if the look has several.
+func (p *lookPanel) showPresets(look *screen.Node) {
 	of := ""
-	if k != nil && len(k.Presets) > 1 {
-		of = k.Name
-		p.presets.Set(max(0, slices.IndexFunc(k.Presets, func(x looks.Preset) bool { return x.Name == look.Get("preset").Text })))
+	if p.look != nil && look != nil && len(p.look.Presets) > 1 {
+		of = p.look.Name
+		p.preset = max(0, slices.IndexFunc(p.look.Presets, func(x looks.Preset) bool { return x.Name == look.Get("preset").Text }))
+		p.said.Set(p.look.Presets[p.preset].Name)
 	}
-	if of == p.presetOf {
+	if of == p.presetsOf {
 		return
 	}
-	p.presetOf = of
-	p.preset.ClearChildren()
+	p.presetsOf, p.swatches = of, nil
+	p.presets.ClearChildren()
+	p.presetPart.Show(of != "")
 	if of == "" {
 		return
 	}
-	defs := make([]dropdown.ItemDef, len(k.Presets))
-	for i, x := range k.Presets {
-		defs[i] = dropdown.ItemDef{Value: x.Name, Label: x.Name, Keywords: []string{x.Doc}}
+	all := primitives.HBox().Wrap(true)
+	for i, x := range p.look.Presets {
+		w, sized := p.newSwatch(i, x.Name, x.Doc)
+		p.swatches = append(p.swatches, w)
+		all.AddChild(sized)
 	}
-	with := func(i int) func(n *screen.Node) {
-		return func(n *screen.Node) { usePreset(k, n, k.Presets[i].Name) }
-	}
-	menu := dropdown.New(
-		dropdown.ItemDefs(defs), dropdown.SelectedSignal(p.presets), dropdown.Searchable(len(defs) > 8), dropdown.SearchPlaceholder("Search presets"),
-		dropdown.A11yHint("Preset of "+k.Name), dropdown.PainterOpt(presetPainter{menuPainter{p.s}}),
-		dropdown.PaintItem(lookHeight, func(ctx widget.Context, canvas widget.Canvas, st *dropdown.ItemPaintState) {
-			p.paint(ctx, canvas, st, st.Item.Value, "", "preset "+k.Name+" "+st.Item.Value, func() *screen.Node {
-				n := &screen.Node{Type: k.Name, OneLine: true}
-				with(st.Index)(n)
-				return n
-			})
-		}),
-		dropdown.OnHighlight(func(i int, _ string) {
-			look := p.ed.Look()
-			if i < 0 || look == nil {
-				p.ed.endPreview()
-				return
-			}
-			at, _ := p.ed.file.PathOf(look)
-			p.ed.preview(func(f *screen.File) *screen.Node { with(i)(f.At(at)); return nil })
-		}),
-		dropdown.OnChange(func(i int, _ string) { _ = p.ed.changeLook("", with(i)) }), // Message has the error
-	)
-	p.preset.AddChild(primitives.Sized(menu, primitives.Fill(), primitives.Fixed(rowHeight)))
+	p.presets.AddChild(primitives.HBox(p.s.text("Preset", rowFont), primitives.Expanded(p.s.text("", rowFont).Align(primitives.TextAlignEnd).
+		Color(p.s.color("onSurface").WithAlpha(.6)).ContentSignal(p.said))).Gap(6))
+	p.presets.AddChild(primitives.Box(all).Label("Presets"))
 }
 
-// presetPainter has the label in the closed menu, so that the open one is as
-// wide as the panel and the names fit beside the previews.
-type presetPainter struct{ menuPainter }
+// tryPreset shows a preset on the canvas, or ends that with -1.
+func (p *lookPanel) tryPreset(i int) {
+	look := p.ed.Look()
+	if i < 0 || i == p.preset || look == nil || p.look == nil || i >= len(p.look.Presets) {
+		p.ed.endPreview()
+		if p.look != nil && p.preset < len(p.look.Presets) {
+			p.said.Set(p.look.Presets[p.preset].Name)
+		}
+		return
+	}
+	at, _ := p.ed.file.PathOf(look)
+	k, name := p.look, p.look.Presets[i].Name
+	p.said.Set(name)
+	p.ed.preview(func(f *screen.File) *screen.Node { usePreset(k, f.At(at), name); return nil })
+}
 
-func (p presetPainter) PaintTrigger(canvas widget.Canvas, st *dropdown.TriggerPaintState) {
-	p.frame(canvas, st)
-	on := p.style.color("onSurface")
-	text := st.Bounds.Inset(geometry.Insets{Left: 8, Right: 22})
-	canvas.PushClip(text)
-	canvas.DrawText("preset", text, rowFont, on.WithAlpha(.55), false, widget.TextAlignLeft)
-	text.Min.X += 48
-	canvas.DrawText(st.SelectedText, text, rowFont, on, false, widget.TextAlignLeft)
-	canvas.PopClip()
+// choosePreset puts a preset into the file, and gives it the focus.
+func (p *lookPanel) choosePreset(ctx widget.Context, i int, merge string) {
+	p.ed.endPreview()
+	k := p.look
+	if k == nil || i >= len(k.Presets) {
+		return
+	}
+	_ = p.ed.changeLook(merge, func(n *screen.Node) { usePreset(k, n, k.Presets[i].Name) }) // Message has the error
+	if i < len(p.swatches) {
+		ctx.RequestFocus(p.swatches[i])
+	}
 }
 
 // showOptions makes a row for each option, and shows the values.
@@ -303,6 +259,7 @@ func (p *lookPanel) showOptions(k *looks.Look, look *screen.Node) {
 		for _, r := range p.rows {
 			p.options.AddChild(r.widget)
 		}
+		p.optionPart.Show(len(p.rows) > 0)
 	}
 	for _, r := range p.rows {
 		r.show(look.Get(r.prop.Name))
@@ -328,14 +285,14 @@ func (p *lookPanel) option(k *looks.Look, look *screen.Node, o looks.Option) row
 	case looks.Color:
 		prop.Kind, prop.Live = screen.KindColor, true
 		control, typed = s.field(ed, prop, hint, change("look "))
-		beside, show = swatch(ed)
+		beside, show = s.swatch(ed)
 	case looks.Switch:
 		on := state.NewSignal(false)
 		control = checkbox.New(checkbox.LabelOpt(o.Name), checkbox.A11yHint(o.Doc), checkbox.CheckedSignal(on), checkbox.PainterOpt(switchPainter{s}),
 			checkbox.OnToggle(func(on bool) { _ = change("look ")(optionValue(on)) })) // Message has the error
 		show = func(v screen.Value) { on.Set(v.Text == "true") }
 	case looks.Choice:
-		control, show = s.choice(o.Choices, change("look "))
+		control, show = s.choice(o.Choices, change("look "), nil)
 	}
 	focus = control
 	if z, ok := control.(*primitives.SizedWidget); ok {
@@ -344,32 +301,28 @@ func (p *lookPanel) option(k *looks.Look, look *screen.Node, o looks.Option) row
 
 	// The button that takes a setting back keeps its place.
 	back := primitives.HBox()
-	place := primitives.Sized(back, primitives.Fixed(18), primitives.Fixed(rowHeight))
-	reset := button.New(button.Text("Reset "+o.Name), button.PainterOpt(resetPainter{s}), button.OnClick(func() {
+	place := primitives.Sized(back, primitives.Fixed(resetWidth), primitives.Fixed(rowHeight))
+	reset := button.New(button.Text("Reset "+o.Name), button.PainterOpt(resetPainter{toolPainter{style: s, icon: named("ui-reset")}}), button.OnClick(func() {
 		ed.EndMerge()
 		_ = change("")(screen.Value{}) // Message has the error
-		if p.ctx != nil {
-			p.ctx.RequestFocus(focus)
-		}
+		p.focus(focus)
 	}))
-	resetAt := primitives.Sized(reset, primitives.Fixed(18), primitives.Fixed(rowHeight))
+	resetAt := primitives.Sized(s.tip(reset, "Reset "+o.Name, popover.Bottom), primitives.Fixed(resetWidth), primitives.Fixed(rowHeight))
 
-	line := func(label widget.Widget, parts ...widget.Widget) *primitives.BoxWidget {
-		return primitives.HBox(append(append([]widget.Widget{label}, parts...), place)...).Gap(6).CrossAlign(primitives.CrossAxisCenter)
-	}
-	name := primitives.Expanded(s.text(o.Name, rowFont).MaxLines(1).Ellipsis())
-	var whole widget.Widget
+	parts := []widget.Widget{primitives.Sized(primitives.HBox(primitives.Expanded(s.text(o.Name, rowFont).MaxLines(1).Ellipsis()), place).
+		CrossAlign(primitives.CrossAxisCenter), primitives.Fixed(labelWidth), primitives.Hug())}
 	switch o.Kind {
-	case looks.Number: // the slider gets the whole width
-		whole = primitives.VBox(line(name, primitives.Sized(control, primitives.Fixed(58), primitives.Fixed(rowHeight))), beside).CrossAlign(primitives.CrossAxisStretch)
+	case looks.Number:
+		parts = append(parts, primitives.Expanded(beside), primitives.Sized(control, primitives.Fixed(numberWidth), primitives.Hug()))
 	case looks.Color:
-		whole = line(s.label(o.Name), primitives.Expanded(control), beside)
+		parts = append(parts, beside, primitives.Expanded(control))
 	case looks.Switch:
-		whole = line(name, primitives.Sized(control, primitives.Fixed(switchWidth), primitives.Fixed(rowHeight)))
+		parts = append(parts, primitives.Sized(control, primitives.Fixed(switchWidth), primitives.Fixed(rowHeight)))
 	default:
-		whole = line(s.label(o.Name), primitives.Expanded(control))
+		parts = append(parts, primitives.Expanded(control))
 	}
-	return row{prop: prop, widget: whole, show: func(v screen.Value) {
+	all := s.tip(primitives.HBox(parts...).Gap(6).CrossAlign(primitives.CrossAxisCenter), o.Doc, popover.Left)
+	return row{prop: prop, widget: all, show: func(v screen.Value) {
 		if typed != nil {
 			typed(v)
 		}
@@ -413,44 +366,6 @@ func sliderStep(length float32) float32 {
 	return float32(ten)
 }
 
-// showButtons shows what can be done with the whole look.
-func (p *lookPanel) showButtons(k *looks.Look, look *screen.Node) {
-	if look == nil && p.saving {
-		p.saving = false
-		p.save.ClearChildren()
-	}
-	changed := k != nil && slices.ContainsFunc(k.Options, func(o looks.Option) bool { return look.Get(o.Name).Kind != screen.NoValue })
-	of := fmt.Sprint(look != nil, k != nil, changed, p.ed.WriteFile != nil && !p.saving)
-	if of == p.buttonsOf {
-		return
-	}
-	p.buttonsOf = of
-	p.buttons.ClearChildren()
-	if look == nil {
-		return
-	}
-	row := primitives.HBox().Gap(4).Wrap(true)
-	add := func(text string, do func()) { row.AddChild(p.s.button(text, button.Outlined, do)) }
-	if changed {
-		add("Reset all", func() {
-			// This button goes away.
-			if p.ctx != nil {
-				p.ctx.RequestFocus(p.picker)
-			}
-			_ = p.ed.changeLook("", func(n *screen.Node) { usePreset(k, n, n.Get("preset").Text) }) // Message has the error
-		})
-	}
-	if p.ed.WriteFile != nil && !p.saving {
-		add("Save as a look", func() { p.ask(true) })
-	}
-	if k != nil {
-		add("Replace by its effects", func() { _ = p.ed.Unfold() })
-	}
-	if row.ChildCount() > 0 {
-		p.buttons.AddChild(primitives.Box(row).PaddingTop(4))
-	}
-}
-
 // ask shows or hides the field for the name of a new look.
 func (p *lookPanel) ask(on bool) {
 	if on == p.saving {
@@ -459,7 +374,7 @@ func (p *lookPanel) ask(on bool) {
 	p.saving = on
 	p.save.ClearChildren()
 	p.why.Set("")
-	defer p.update()
+	p.savePart.Show(on)
 	if !on {
 		return
 	}
@@ -474,35 +389,29 @@ func (p *lookPanel) ask(on bool) {
 	}
 	field := textfield.New(textfield.PainterOpt(fieldPainter{style: p.s}), textfield.ValueSignal(name), textfield.Placeholder("MyGold"),
 		textfield.A11yLabel("Name of the new look"), textfield.OnSubmit(func(string) { save() }), textfield.OnChange(func(string) { p.why.Set("") }))
-	p.save.AddChild(p.s.section("Save as a look"))
+	p.save.AddChild(p.s.text("Name of the new look", rowFont))
 	p.save.AddChild(primitives.Sized(field, primitives.Fill(), primitives.Fixed(rowHeight)))
 	p.save.AddChild(p.s.text("", 11).Color(warn).ContentSignal(p.why))
 	p.save.AddChild(primitives.HBox(p.s.button("Save", button.Tonal, save), p.s.button("Cancel", button.TextOnly, func() { p.ask(false) })).Gap(4))
-	if p.ctx != nil {
-		p.ctx.RequestFocus(field)
-	}
+	p.focus(field)
 }
 
-// resetPainter draws an arrow that goes back.
-type resetPainter struct{ style Style }
+const (
+	resetWidth  = 18
+	numberWidth = 46
+)
 
-func (resetPainter) ButtonHeight(button.Size) float32         { return rowHeight }
-func (resetPainter) ButtonPadding(button.Size) (x, y float32) { return 0, 0 }
-func (resetPainter) ButtonFontSize(button.Size) float32       { return rowFont }
-func (resetPainter) ButtonRadius() float32                    { return 4 }
+// resetPainter draws the small button after an option.
+type resetPainter struct{ toolPainter }
+
 func (p resetPainter) PaintButton(canvas widget.Canvas, st button.PaintState) {
 	on := p.style.color("onSurface")
-	if st.Hovered || st.Pressed {
-		canvas.DrawRoundRect(st.Bounds, on.WithAlpha(.1), 4)
+	p.style.back(canvas, st)
+	color := on.WithAlpha(.6)
+	if st.Hovered || st.Focused {
+		color = on
 	}
-	if st.Focused {
-		canvas.StrokeRoundRect(st.Bounds, accent, 4, 1.5)
-	}
-	c, r := st.Bounds.Center(), float32(4.5)
-	canvas.StrokeArc(c, r, -math.Pi*.75, math.Pi*1.5, on.WithAlpha(.8), 1.5)
-	tip := c.Add(geometry.Pt(-r*.71, -r*.71))
-	canvas.DrawLine(tip, tip.Add(geometry.Pt(0, -3.5)), on.WithAlpha(.8), 1.5)
-	canvas.DrawLine(tip, tip.Add(geometry.Pt(3.5, 0)), on.WithAlpha(.8), 1.5)
+	p.icon.paint(canvas, st.Bounds, 12, color, color)
 }
 
 const switchWidth = 32
@@ -520,7 +429,7 @@ func (p switchPainter) PaintCheckbox(canvas widget.Canvas, st checkbox.PaintStat
 	b := geometry.NewRect(st.Bounds.Min.X+1, st.Bounds.Center().Y-8, switchWidth-2, 16)
 	back, x := on.WithAlpha(.2), b.Min.X+8
 	if st.Checked {
-		back, x = accent, b.Max.X-8
+		back, x = p.style.accent(), b.Max.X-8
 	}
 	if st.Hovered {
 		back = back.WithAlpha(min(1, back.A+.1))
@@ -528,7 +437,7 @@ func (p switchPainter) PaintCheckbox(canvas widget.Canvas, st checkbox.PaintStat
 	canvas.DrawRoundRect(b, back, 8)
 	canvas.DrawCircle(geometry.Pt(x, b.Center().Y), 5.5, widget.ColorWhite)
 	if st.Focused {
-		canvas.StrokeRoundRect(b.Expand(1.5), accent, 9.5, 1)
+		canvas.StrokeRoundRect(b.Expand(1.5), p.style.accent(), 9.5, 1)
 	}
 }
 
@@ -540,7 +449,7 @@ func (sliderPainter) SliderTrackHeight() float32 { return 3 }
 
 func (p sliderPainter) PaintSlider(canvas widget.Canvas, st slider.PaintState) {
 	on := p.style.color("onSurface")
-	fill, knob := accent, widget.ColorWhite
+	fill, knob := p.style.accent(), widget.ColorWhite
 	if st.Disabled {
 		fill, knob = on.WithAlpha(.2), on.WithAlpha(.3)
 	}
@@ -550,7 +459,7 @@ func (p sliderPainter) PaintSlider(canvas widget.Canvas, st slider.PaintState) {
 	canvas.DrawRoundRect(geometry.NewRect(from, y-1.5, to-from, 3), on.WithAlpha(.2), 1.5)
 	canvas.DrawRoundRect(geometry.NewRect(from, y-1.5, x-from, 3), fill, 1.5)
 	if st.Focused || st.Dragging {
-		canvas.DrawCircle(geometry.Pt(x, y), r+2, accent.WithAlpha(.4))
+		canvas.DrawCircle(geometry.Pt(x, y), r+2, p.style.accent().WithAlpha(.4))
 	}
 	canvas.DrawCircle(geometry.Pt(x, y), r-.5, knob)
 }

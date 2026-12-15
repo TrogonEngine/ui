@@ -52,7 +52,9 @@ func (e *Editor) isLook(n *screen.Node) bool {
 
 // SetLook gives the selected text a look in place of the one that [Editor.Look]
 // returns, or takes it away if name is "". Other effects stay.
-func (e *Editor) SetLook(name string) error {
+func (e *Editor) SetLook(name string) error { return e.setLook("", name) }
+
+func (e *Editor) setLook(merge, name string) error {
 	if look := e.Look(); look != nil && look.Type == name || look == nil && name == "" {
 		return nil
 	}
@@ -61,7 +63,7 @@ func (e *Editor) SetLook(name string) error {
 		e.Say(err.Error())
 		return err
 	}
-	return e.Change("", fn)
+	return e.Change(merge, fn)
 }
 
 // withLook returns the change that [Editor.SetLook] makes.
@@ -262,7 +264,7 @@ func (e *Editor) looks() []Item {
 }
 
 // formGroup is the group of the forms of effects.
-const formGroup = "In this folder"
+const formGroup = "Saved"
 
 // SaveLook writes the look that [Editor.Look] returns, with its settings, as a
 // form of its own in the folder of the file. It is among the looks then. The

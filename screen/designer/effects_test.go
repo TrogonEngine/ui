@@ -222,10 +222,10 @@ func TestEffectPanels(t *testing.T) {
 	}
 	for _, f := range allOf[interface {
 		widget.Widget
-		AccessibleLabel() string
+		AccessibilityLabel() string
 	}](w.Window().Root()) {
-		if strings.HasPrefix(f.AccessibleLabel(), "width. ") || strings.HasPrefix(f.AccessibleLabel(), "id. ") {
-			t.Errorf("the inspector offers %s", f.AccessibleLabel())
+		if strings.HasPrefix(f.AccessibilityLabel(), "width. ") || strings.HasPrefix(f.AccessibilityLabel(), "id. ") {
+			t.Errorf("the inspector offers %s", f.AccessibilityLabel())
 		}
 	}
 	w.draw(t, "effect panels")

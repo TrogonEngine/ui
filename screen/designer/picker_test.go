@@ -1,7 +1,6 @@
 package designer
 
 import (
-	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -26,6 +25,7 @@ import (
 	"github.com/gogpu/ui/screen"
 	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/textfx/looks"
+	"github.com/gogpu/ui/theme/material3"
 	"github.com/gogpu/ui/uitest"
 	"github.com/gogpu/ui/widget"
 )
@@ -166,7 +166,7 @@ func inspector(t *testing.T, e *Editor, width int) *inspect {
 	back := screen.DefaultLook().Colors["surface"]
 	w := &inspect{ed: e, Window: offscreen.NewWindow(primitives.Sized(primitives.Box(NewInspector(e, Style{})).Background(back), primitives.Fill(), primitives.Fill()))}
 	t.Cleanup(w.Close)
-	w.Resize(width, 640, 2)
+	w.Resize(width, 640, 1)
 	w.look()
 	w.panel = find[*lookPanel](w.App.Window().Root())
 	return w
@@ -202,11 +202,16 @@ func (w *inspect) panelPreviews() map[string]*preview {
 func (w *inspect) focus(x widget.Widget) { w.App.Window().Context().RequestFocus(x) }
 
 func (w *inspect) keys(keys ...event.Key) {
+	w.press(keys...)
+	w.look()
+}
+
+// press sends keys without a frame after them.
+func (w *inspect) press(keys ...event.Key) {
 	for _, k := range keys {
 		w.App.Window().HandleEvent(event.NewKeyEvent(event.KeyPress, k, 0, 0))
 		w.App.Window().HandleEvent(event.NewKeyEvent(event.KeyRelease, k, 0, 0))
 	}
-	w.look()
 }
 
 func (w *inspect) typed(s string) {
@@ -276,7 +281,7 @@ func TestLookPicker(t *testing.T) {
 		return found
 	}
 
-	w.focus(w.panel.picker)
+	w.focus(w.panel.card)
 	w.keys(event.KeyEnter)
 	w.typed("fire")
 	if !redrawn() || !fire() || e.Text() != text || e.CanUndo() {
@@ -298,13 +303,13 @@ func TestLookPicker(t *testing.T) {
 	if e.Undo(); e.Text() != text || e.CanUndo() {
 		t.Errorf("undo gives\n%s", e.Text())
 	}
-	// The picker still has the focus. Both metals have the group and the tag.
-	for _, query := range []string{"metal", "award", "cop"} {
+	// The picker still has the focus.
+	for query, want := range map[string]string{"metal": "Metal", "award": "Metal", "cop": "Metal", "fir": formGroup} {
 		w.keys(event.KeyEnter)
 		w.typed(query)
 		w.keys(event.KeyEnter)
-		if got := e.Look().Type; got != "Copper" {
-			t.Errorf("%s finds %s", query, got)
+		if got := w.panel.items[w.panel.picked.Get()]; got.Group != want {
+			t.Errorf("%s finds %s", query, got.Name)
 		}
 		e.Undo()
 	}
@@ -321,10 +326,10 @@ func TestLookPreviews(t *testing.T) {
 	e := openMetal(t, inText("        Burning {}\n"))
 	e.Select(at(e, 0))
 	w := inspector(t, e, 300)
-	if *painted == 0 || *painted > 2 {
+	if *painted == 0 || *painted > 1+len(w.panel.swatches) {
 		t.Errorf("a closed picker paints %d", *painted)
 	}
-	w.focus(w.panel.picker)
+	w.focus(w.panel.card)
 	w.keys(event.KeyEnter, event.KeyHome) // None is highlighted
 	if n := len(w.panelPreviews()); n < 8 || n > 25 || n >= len(w.panel.items) {
 		t.Errorf("%d of %d looks have a picture", n, len(w.panel.items))
@@ -343,15 +348,16 @@ func TestLookPreviews(t *testing.T) {
 	if n := count(); n != 0 {
 		t.Errorf("at rest %d are painted again", n)
 	}
-	w.keys(event.KeyDown) // Arcade, which moves
-	if got := w.panel.items[1].Name; got != "Arcade" {
-		t.Fatalf("the first is %s", got)
-	}
+	m := w.panel.menu
+	arcade := slices.Index(m.names(), "Arcade") // which moves
+	m.mark(arcade)
+	m.show()
+	w.look()
 	if n := count(); n < 2 || n > 5 {
 		t.Errorf("%d pictures in 5 frames, want only those of the highlighted look", n)
 	}
 	before := len(w.panelPreviews())
-	w.keys(event.KeyUp, event.KeyDown)
+	w.keys(event.KeyLeft, event.KeyRight)
 	if n := len(w.panelPreviews()); n != before {
 		t.Errorf("%d pictures, were %d", n, before)
 	}
@@ -378,24 +384,41 @@ func TestLookPresets(t *testing.T) {
 	e := openMetal(t, inText("        Gold { edge: 3; scale: 2 }\n"))
 	e.Select(at(e, 0))
 	w := inspector(t, e, 230)
-	menu := find[*dropdown.Widget](w.panel.preset)
-	w.focus(menu)
-	w.keys(event.KeyEnter, event.KeyDown)
-	if e.CanUndo() || e.trial == nil {
-		t.Error("a highlighted preset is not only shown")
+	over := func(i int, kind event.MouseEventType) {
+		p := w.panel.swatches[i].ScreenOrigin().Add(geometry.Pt(10, 10))
+		button, state := event.ButtonLeft, event.ButtonStateLeft
+		if kind == event.MouseMove {
+			button, state = event.ButtonNone, 0
+		}
+		w.App.Window().HandleEvent(event.NewMouseEvent(kind, button, state, p, p, 0))
+		w.look()
 	}
-	w.keys(event.KeyEnter)
+	over(1, event.MouseMove)
+	if e.CanUndo() || e.trial == nil || w.panel.said.Get() != "rose" {
+		t.Error("a preset under the pointer is not only shown")
+	}
+	over(0, event.MouseMove)
+	if e.trial != nil || w.panel.said.Get() != "classic" {
+		t.Error("the preview stays")
+	}
+	over(1, event.MouseMove)
+	over(1, event.MousePress)
+	over(1, event.MouseRelease)
 	if want := inText("        Gold { scale: 2; preset: rose }\n"); e.Text() != want {
 		t.Errorf("got\n%s", e.Text())
 	}
+	if !w.panel.swatches[1].IsFocused() || w.panel.swatches[0].IsFocusable() {
+		t.Error("the chosen one does not have the focus")
+	}
 	// The first preset is that without a word in the file.
-	w.keys(event.KeyEnter, event.KeyHome, event.KeyEnter)
+	w.keys(event.KeyRight, event.KeyRight)
 	if want := inText("        Gold { scale: 2 }\n"); e.Text() != want {
 		t.Errorf("got\n%s", e.Text())
 	}
 	e.Undo()
 	e.Undo()
-	if e.CanUndo() || menu.SelectedIndex() != 0 {
+	w.look()
+	if e.CanUndo() || w.panel.preset != 0 {
 		t.Error("each is not one step")
 	}
 }
@@ -415,7 +438,7 @@ func TestLookOptions(t *testing.T) {
 
 	// A drag is one step, and the number follows.
 	shine := control("shine")
-	s, field := shine[1].(*slider.Widget), shine[0].(*textfield.Widget)
+	s, field := shine[0].(*slider.Widget), shine[1].(*textfield.Widget)
 	if field.Text() != "" {
 		t.Errorf("the field shows %q for what the preset has", field.Text())
 	}
@@ -482,7 +505,7 @@ func TestLookOptions(t *testing.T) {
 	if x, ok := control("stripes")[0].(*checkbox.Widget); !ok || !x.IsFocused() {
 		t.Error("the focus is gone with the button")
 	}
-	w.focus(find[*button.Widget](w.panel.buttons))
+	w.focus(w.panel.resetTool)
 	w.keys(event.KeySpace)
 	has("Gold { preset: rose }")
 	e.Undo()
@@ -491,7 +514,7 @@ func TestLookOptions(t *testing.T) {
 	// A value of the program moves the slider, not the other way round.
 	e.SetText(inText("        Gold { shine: app.shine }\n"))
 	w.look()
-	if s := control("shine"); s[0].(*textfield.Widget).Text() != "app.shine" || s[1].(*slider.Widget).IsFocusable() {
+	if s := control("shine"); s[1].(*textfield.Widget).Text() != "app.shine" || s[0].(*slider.Widget).IsFocusable() {
 		t.Error("the slider would replace the name")
 	}
 	// The properties of a form.
@@ -517,14 +540,14 @@ func TestLook_Several(t *testing.T) {
 		if n := e.Look(); n != nil {
 			got = n.String()
 		}
-		if got != c.want || (w.panel.picker != nil) != (c.want != "") {
+		if got != c.want || w.panel.itemsOf != "" != (c.want != "") {
 			t.Errorf("%v: the section is for %q, want %q", c.path, got, c.want)
 		}
 	}
 	e.Select(at(e, 0, 2))
 	w.look()
-	w.focus(find[*dropdown.Widget](w.panel.preset))
-	w.keys(event.KeyEnter, event.KeyEnd, event.KeyEnter)
+	w.focus(w.panel.swatches[0])
+	w.keys(event.KeyEnd)
 	if want := inText("        Glow {}\n        Gold {}\n        Copper { preset: old }\n"); e.Text() != want {
 		t.Errorf("got\n%s", e.Text())
 	}
@@ -539,14 +562,7 @@ func TestSaveLook(t *testing.T) {
 		t.Error("it saves without a place")
 	}
 	w := inspector(t, e, 230)
-	save := func() *button.Widget { // between the other two
-		all := find[*primitives.BoxWidget](w.panel.buttons.Children()[0].Children()[0]).Children()
-		if len(all) < 3 {
-			return nil
-		}
-		return all[1].(*button.Widget)
-	}
-	if save() != nil {
+	if shows(w, w.panel.savedTool) {
 		t.Error("the button shows, and nothing can be saved")
 	}
 	files := e.options.Files.(fstest.MapFS)
@@ -565,7 +581,7 @@ func TestSaveLook(t *testing.T) {
 	}
 
 	w.look()
-	w.focus(save())
+	w.focus(w.panel.savedTool)
 	w.keys(event.KeySpace)
 	field := find[*textfield.Widget](w.panel.save)
 	if field == nil || field.Text() != "MyGold" || !field.IsFocused() {
@@ -575,7 +591,7 @@ func TestSaveLook(t *testing.T) {
 	if w.panel.saving || len(files) != 1 || e.Selected() != at(e, 0) {
 		t.Error("Escape does not leave the name")
 	}
-	w.focus(save())
+	w.focus(w.panel.savedTool)
 	w.keys(event.KeySpace)
 	field = find[*textfield.Widget](w.panel.save)
 	field.SetText("gold")
@@ -617,7 +633,7 @@ func TestInspector_Keyboard(t *testing.T) {
 	e := openMetal(t, inText("        Gold { shine: 0.2 }\n"))
 	e.Select(at(e, 0))
 	w := inspector(t, e, 230)
-	w.focus(w.panel.picker)
+	w.focus(w.panel.card)
 	view := find[*scrollview.Widget](w.App.Window().Root())
 	reached := 0
 	for range 40 {
@@ -631,7 +647,7 @@ func TestInspector_Keyboard(t *testing.T) {
 		if r.Min.Y < y || r.Max.Y > y+view.ViewportSize().Height {
 			t.Errorf("a %T at %v is out of view at %v", x, r, y)
 		}
-		if x == w.panel.picker {
+		if x == w.panel.card {
 			break
 		}
 	}
@@ -654,7 +670,7 @@ func TestPalette_Search(t *testing.T) {
 	for _, r := range "par" {
 		w.App.Window().HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyUnknown, r, 0))
 	}
-	if got := names(); len(got) == 0 || got[2] != "Particles" || len(got) >= before {
+	if got := names(); len(got) == 0 || got[1] != "Particles" || len(got) >= before {
 		t.Errorf("found %v", got)
 	}
 	w.App.Window().HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, 0))
@@ -678,46 +694,92 @@ func texts(w widget.Widget) (all []string) {
 	return all
 }
 
+// jade is a look with colors of its own, such as a program for design has.
+func jade() Style {
+	hex := widget.Hex
+	t := material3.NewDark(hex(0x45d6b5))
+	c := &t.Colors
+	c.Primary, c.OnPrimary, c.Background, c.Surface, c.SurfaceVariant = hex(0x45d6b5), hex(0x131517), hex(0x0c0d0f), hex(0x1b1e21), hex(0x272b2f)
+	c.SurfaceContainer, c.SurfaceContainerHigh, c.SurfaceContainerHighest = hex(0x131517), hex(0x272b2f), hex(0x32373c)
+	c.OnBackground, c.OnSurface, c.OnSurfaceVariant, c.Outline, c.OutlineVariant = hex(0xeef0f1), hex(0xeef0f1), hex(0x9aa1a8), hex(0x363b40), hex(0x2a2e32)
+	return Style{Look: screen.MaterialLook(t)}
+}
+
 // Pictures to look at.
 func TestShots(t *testing.T) {
 	if os.Getenv("DESIGNER_SHOTS") == "" {
 		t.Skip("draws pictures to look at")
 	}
-	for _, width := range []int{230, 300} {
-		e := openMetal(t, `Column { padding: 24; gap: 12; Text { text: "Level 3"; size: 96; Gold { preset: rose; shine: 0.8 } } }`)
+	for _, c := range []struct {
+		name  string
+		style Style
+		width float32
+		scale float32
+	}{{"dark-230-2x", Style{}, 230, 2}, {"jade-300-2x", jade(), 300, 2}, {"jade-230-1x", jade(), 230, 1}, {"dark-300-1x", Style{}, 300, 1}} {
+		e := openMetal(t, `Column { padding: 24; gap: 12; Text { text: "Level 3"; size: 96; Gold { preset: rose; shine: 0.8 } }; Row { Button { text: "Play" }; Slider {} }; Stack { ProgressBar {} } }`)
 		e.WriteFile = func(string, string) error { return nil }
 		e.Select(at(e, 0))
-		w := inspector(t, e, width)
-		name := fmt.Sprint("picker-", width)
-		shoot(t, w.img, name+"-closed")
-		w.focus(w.panel.picker)
+		s := c.style.withDefaults()
+		side := func(w widget.Widget) widget.Widget {
+			return primitives.Sized(primitives.Box(primitives.Expanded(w)).Background(s.color("surface")), primitives.Fixed(c.width), primitives.Fill())
+		}
+		w := &inspect{ed: e, Window: offscreen.NewWindow(primitives.HBox(side(NewPalette(e, c.style)), primitives.Expanded(NewCanvas(e)), side(NewInspector(e, c.style))).CrossAlign(primitives.CrossAxisStretch))}
+		w.Resize(int(2*c.width)+420, 760, float64(c.scale))
+		w.look()
+		w.panel = find[*lookPanel](w.App.Window().Root())
+		shot := func(name string) { shoot(t, w.img, c.name+"-"+name) }
+		shot("closed")
+		w.focus(w.panel.card)
 		w.keys(event.KeyEnter)
-		shoot(t, w.img, name+"-open")
-		w.typed("rich")
-		shoot(t, w.img, name+"-search")
-		w.keys(event.KeyEscape)
-		w.focus(find[*dropdown.Widget](w.panel.preset))
-		w.keys(event.KeyEnter, event.KeyDown)
-		shoot(t, w.img, name+"-presets")
+		shot("open")
+		w.panel.menu.filter(2)
+		w.look()
+		w.keys(event.KeyHome, event.KeyRight, event.KeyDown)
+		shot("group")
+		w.panel.menu.filter(0)
+		w.typed("copp")
+		shot("search")
+		w.typed("zzz")
+		shot("empty")
 		w.keys(event.KeyEscape)
 		w.panel.ask(true)
 		w.look()
 		w.keys(event.KeyEnd)
 		find[*textfield.Widget](w.panel.save).SetText("Gold")
 		w.keys(event.KeyEnter)
-		shoot(t, w.img, name+"-save")
+		shot("save")
+		e.Select(at(e, 2))
+		w.look()
+		shot("stack")
+		e.Select(at(e, 1, 1))
+		w.look()
+		shot("slider")
+		w.Close()
 	}
 	e := openMetal(t, inText("        Gold {}\n"))
 	e.Select(at(e, 0))
 	w := show(t, e)
 	p := find[*lookPanel](w.Window().Root())
-	w.Window().Context().RequestFocus(p.picker)
+	w.Window().Context().RequestFocus(p.card)
 	w.key(event.KeyEnter, 0)
-	for _, r := range "lava" {
-		w.Window().HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyUnknown, r, 0))
-	}
 	for range 10 {
 		w.draw(t, "")
 	}
 	w.draw(t, "picker-editor")
+}
+
+// shows reports whether a widget has a place in the panel.
+func shows(w *inspect, x interface{ Bounds() geometry.Rect }) bool {
+	w.look()
+	return !x.Bounds().IsEmpty()
+}
+
+func buttons(w widget.Widget) (all []*button.Widget) {
+	if b, ok := w.(*button.Widget); ok {
+		all = append(all, b)
+	}
+	for _, c := range w.Children() {
+		all = append(all, buttons(c)...)
+	}
+	return all
 }

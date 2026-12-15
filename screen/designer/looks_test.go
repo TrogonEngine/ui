@@ -72,7 +72,7 @@ func TestLookPanels(t *testing.T) {
 	w.ed.Select(at(w.ed, 0, 0))
 	all := palette()
 	var order []int
-	for _, name := range []string{"Search", "Effects", "Glow", "Tin", "Widgets", "Slider"} {
+	for _, name := range []string{"Search", "Effects", "Glow", "Tin", "Layout", "Text and media", "Controls", "Slider"} {
 		order = append(order, slices.Index(all, name))
 	}
 	// A form with the name of a look is one among the effects, once. Looks are in

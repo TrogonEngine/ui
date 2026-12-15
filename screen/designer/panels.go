@@ -9,8 +9,8 @@ import (
 	"github.com/gogpu/ui/core/button"
 	"github.com/gogpu/ui/core/textfield"
 	"github.com/gogpu/ui/core/treeview"
+	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/search"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/screen"
 	"github.com/gogpu/ui/state"
@@ -81,92 +81,23 @@ func (f *follower) Unmount() {
 	f.BoxWidget.Unmount()
 }
 
-// NewPalette makes the list of what can be added. A click adds it to the
-// selected container, or after the selected widget. Effects show while a text, a
-// button or one of their effects is selected, and go there. Looks are in the
-// inspector. A field above a long list finds in it, and Enter there adds the
-// best.
-func NewPalette(ed *Editor, s Style) widget.Widget {
-	s = s.withDefaults()
-	var all, shown []Item
-	query := state.NewSignal("")
-	list := primitives.VBox().Gap(4).PaddingXY(12, 8)
-	find := func() []Item {
-		entries := make([]search.Entry, len(all))
-		for i, it := range all {
-			entries[i] = search.Entry{Label: it.Name, Words: []string{it.Doc}}
-		}
-		var found []Item
-		for _, i := range search.Find(query.Get(), entries) {
-			found = append(found, all[i])
-		}
-		return found
-	}
-	add := func(it Item) { _ = ed.Add(it.Text) } // Message has the error
-	fill := func() {
-		items := find()
-		if slices.Equal(items, shown) && list.ChildCount() > 0 {
-			return
-		}
-		shown = items
-		list.ClearChildren()
-		effects, widgets := primitives.Grid(2).Gap(4), primitives.Grid(2).Gap(4)
-		for _, it := range items {
-			grid := widgets
-			if it.Effect {
-				grid = effects
-			}
-			grid.AddChild(s.button(it.Name, button.Outlined, func() { add(it) }))
-		}
-		if effects.ChildCount() > 0 {
-			list.AddChild(s.section("Effects"))
-			list.AddChild(effects)
-			if widgets.ChildCount() > 0 {
-				list.AddChild(s.section("Widgets"))
-			}
-		}
-		if widgets.ChildCount() > 0 {
-			list.AddChild(widgets)
-		}
-		if len(items) == 0 {
-			list.AddChild(s.text("Nothing found", rowFont))
-		}
-	}
-	field := primitives.Sized(textfield.New(
-		textfield.PainterOpt(fieldPainter{style: s}), textfield.InputTypeOpt(textfield.TypeSearch), textfield.ValueSignal(query),
-		textfield.Placeholder("Search"), textfield.A11yLabel("Search in what can be added"),
-		textfield.OnChange(func(string) { fill() }),
-		textfield.OnSubmit(func(string) {
-			if found := find(); len(found) > 0 && query.Get() != "" {
-				add(found[0])
-			}
-		}),
-	), primitives.Fill(), primitives.Fixed(rowHeight))
-	top := primitives.Box().CrossAlign(primitives.CrossAxisStretch)
-	return follow(ed, primitives.VBox(top, primitives.Expanded(s.scroll(list))).CrossAlign(primitives.CrossAxisStretch), func() {
-		all = slices.DeleteFunc(ed.Items(), func(it Item) bool { return it.Look })
-		if f := ed.File(); f != nil {
-			if to, _ := ed.place(f, true); to == nil {
-				all = slices.DeleteFunc(all, func(it Item) bool { return it.Effect })
-			}
-		}
-		if long := len(all) > 12; long && top.ChildCount() == 0 {
-			top.AddChild(primitives.Box(field).Padding(12).PaddingBottom(0).CrossAlign(primitives.CrossAxisStretch))
-		} else if !long && top.ChildCount() > 0 {
-			top.ClearChildren()
-			query.Set("")
-		}
-		fill()
-	})
-}
-
 // NewOutline makes the tree of widgets in the file.
 func NewOutline(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	root, selected := state.NewSignal[*treeview.TreeNode](nil), state.NewSignal("")
 	o := []treeview.Option{
 		treeview.RootSignal(root), treeview.SelectedNodeReadonlySignal(selected), treeview.SelectionModeOpt(treeview.SelectionSingle),
-		treeview.PainterOpt(s.Tree), treeview.ItemHeight(24), treeview.IndentWidth(14), treeview.A11yLabel("Structure"),
+		treeview.PainterOpt(s.Tree), treeview.PaintIcon(iconSize+6, func(canvas widget.Canvas, at geometry.Rect, st treeview.RowPaintState) {
+			p, ok := st.Node.Data.(screen.Path)
+			if !ok || ed.File() == nil {
+				return
+			}
+			if n := ed.File().At(p); n != nil {
+				at.Max.X -= 6
+				on := s.color("onSurface")
+				ed.icon(n.Type).paint(canvas, at, iconSize, on.WithAlpha(.75), s.accent())
+			}
+		}), treeview.ItemHeight(24), treeview.IndentWidth(14), treeview.A11yLabel("Structure"),
 		treeview.OnSelect(func(n *treeview.TreeNode) {
 			if p, ok := n.Data.(screen.Path); ok && ed.File() != nil {
 				ed.Select(ed.File().At(p))
@@ -253,9 +184,10 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 	of := "-" // what the rows are for
 	title, body := primitives.VBox(), primitives.VBox().Gap(2).CrossAlign(primitives.CrossAxisStretch)
 	look := newLookPanel(ed, s)
-	box := primitives.VBox(title, look, body).Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch)
+	lookPart := whole(look)
+	box := primitives.VBox(title, lookPart, body).Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch)
 	return s.scrollToFocus(follow(ed, box, func() {
-		look.update()
+		lookPart.Show(look.update())
 		n := ed.Selected()
 		var now string
 		var own, common []screen.Prop
@@ -277,7 +209,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 				title.AddChild(s.text("Select a widget to see its properties.", 12))
 				return
 			}
-			title.AddChild(s.text(n.Type, 15).Bold())
+			title.AddChild(primitives.HBox(s.picture(ed.icon(n.Type), 20), s.text(n.Type, 15).Bold()).Gap(8).CrossAlign(primitives.CrossAxisCenter))
 			for i, group := range [][]screen.Prop{own, common} {
 				if len(group) == 0 {
 					continue
@@ -342,16 +274,16 @@ func (s Style) row(ed *Editor, p screen.Prop, change func(v screen.Value) error)
 	}
 	var control widget.Widget
 	if choices != nil {
-		control, r.show = s.choice(append([]string{unset}, choices...), change)
+		control, r.show = s.choice(append([]string{unset}, choices...), change, func(choice string) *glyph { return named(p.Name + "-" + choice) })
 	} else {
 		control, r.show = s.field(ed, p, placeholder(p), change)
 	}
 	parts := []widget.Widget{label, primitives.Expanded(control)}
 	if p.Kind == screen.KindColor || p.Kind == screen.KindColors {
-		swatch, colors := swatch(ed)
+		swatch, colors := s.swatch(ed)
 		show := r.show
 		r.show = func(v screen.Value) { show(v); colors(v) }
-		parts = append(parts, swatch)
+		parts = slices.Insert(parts, 1, swatch)
 	}
 	r.widget = primitives.HBox(parts...).Gap(6).CrossAlign(primitives.CrossAxisCenter)
 	return r
@@ -366,29 +298,66 @@ func keys[V any](m map[string]V) []string {
 }
 
 func (s Style) label(text string) widget.Widget {
-	return primitives.Sized(s.text(text, rowFont).MaxLines(1).Ellipsis(), primitives.Fixed(84), primitives.Hug())
+	return primitives.Sized(s.text(text, rowFont).MaxLines(1).Ellipsis(), primitives.Fixed(labelWidth), primitives.Hug())
 }
 
-// swatch shows the colors of a value.
-func swatch(ed *Editor) (widget.Widget, func(v screen.Value)) {
-	box := primitives.HBox().Width(16).Height(16).Rounded(3)
-	return box, func(v screen.Value) {
-		box.ClearChildren()
+// labelWidth is the width of the names before the controls.
+const labelWidth = 78
+
+// swatch shows the colors of a value, or an empty frame without one.
+func (s Style) swatch(ed *Editor) (widget.Widget, func(v screen.Value)) {
+	w := &colors{frame: s.color("onSurface")}
+	w.SetVisible(true)
+	return primitives.Sized(w, primitives.Fixed(16), primitives.Fixed(16)), func(v screen.Value) {
 		all := v.List
 		if v.Kind != screen.List {
 			all = []screen.Value{v}
 		}
+		w.all = w.all[:0]
 		for _, e := range all {
-			c, _ := ed.options.Look.Color(e)
-			box.AddChild(primitives.Box().Width(16 / float32(len(all))).Height(16).Background(c))
+			if c, ok := ed.options.Look.Color(e); ok {
+				w.all = append(w.all, c)
+			}
 		}
+		w.SetNeedsRedraw(true)
 	}
 }
 
+// colors draws a few colors side by side.
+type colors struct {
+	widget.WidgetBase
+	all   []widget.Color
+	frame widget.Color
+}
+
+func (*colors) Layout(_ widget.Context, c geometry.Constraints) geometry.Size {
+	return c.Constrain(geometry.Sz(16, 16))
+}
+
+func (w *colors) Draw(_ widget.Context, canvas widget.Canvas) {
+	b := w.Bounds()
+	if len(w.all) == 0 { // a line across says none
+		canvas.DrawLine(geometry.Pt(b.Min.X+3, b.Max.Y-3), geometry.Pt(b.Max.X-3, b.Min.Y+3), w.frame.WithAlpha(.3), 1)
+	}
+	n := float32(len(w.all))
+	for i, c := range w.all {
+		if n == 1 {
+			canvas.DrawRoundRect(b, c, 4)
+			break
+		}
+		canvas.DrawRect(geometry.NewRect(b.Min.X+b.Width()*float32(i)/n, b.Min.Y, b.Width()/n, b.Height()), c)
+	}
+	canvas.StrokeRoundRect(b.Expand(-.5), w.frame.WithAlpha(.25), 3.5, 1)
+}
+
+func (*colors) Event(widget.Context, event.Event) bool { return false }
+func (*colors) Children() []widget.Widget              { return nil }
+
 // choice makes a menu of words. One that is [unset] takes the property away.
-func (s Style) choice(items []string, change func(v screen.Value) error) (widget.Widget, func(screen.Value)) {
+// icon returns that of a word, or nil.
+func (s Style) choice(items []string, change func(v screen.Value) error, icon func(choice string) *glyph) (widget.Widget, func(screen.Value)) {
 	index := state.NewSignal(0)
-	control := s.menu(primitives.Fill(), index, items, func(_ int, word string) {
+	control := s.menu(primitives.Fill(), index, items, icon, func(_ int, word string) {
 		v := screen.NameValue(word)
 		if word == unset {
 			v = screen.Value{}
@@ -435,7 +404,7 @@ func placeholder(p screen.Prop) string {
 	case screen.KindSize:
 		return "fill, hug or 120"
 	case screen.KindColor:
-		return "primary or #f80"
+		return "primary, #f80"
 	case screen.KindSides:
 		return "8 or 8, 16"
 	case screen.KindNumbers:
@@ -507,16 +476,30 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	group := func(w ...widget.Widget) {
 		all = append(all, primitives.HBox(w...).Gap(2).CrossAlign(primitives.CrossAxisCenter))
 	}
-	tool := func(text string, do func()) widget.Widget { return s.button(text, button.TextOnly, do) }
+	tool := func(icon, name string, do func(), can func() bool) widget.Widget {
+		_, w := s.tool(icon, name, do, can)
+		return w
+	}
 	run := func(do func() error) func() { return func() { _ = do() } } // Message has the error
+	// where returns the container of the selected widget, and its place there.
+	where := func() (n, parent *screen.Node, i int) {
+		if n = ed.Selected(); n != nil {
+			parent, i = ed.File().Parent(n)
+		}
+		return n, parent, i
+	}
+	some := func() bool { return ed.Selected() != nil }
+	inside := func() bool { _, parent, _ := where(); return parent != nil }
 	if save != nil {
 		group(s.button("Save", button.Tonal, save))
-		group(tool("Undo", ed.Undo), tool("Redo", ed.Redo))
+		group(tool("ui-undo", "Undo", ed.Undo, ed.CanUndo), tool("ui-redo", "Redo", ed.Redo, ed.CanRedo))
 	}
-	group(tool("Up", run(func() error { return ed.Shift(-1) })), tool("Down", run(func() error { return ed.Shift(1) })))
-	group(tool("In a row", run(func() error { return ed.Wrap("Row") })), tool("In a column", run(func() error { return ed.Wrap("Column") })),
-		tool("Unwrap", run(ed.Unwrap)))
-	group(tool("Duplicate", run(ed.Duplicate)), tool("Delete", run(ed.Delete)))
+	group(tool("ui-up", "Move up", run(func() error { return ed.Shift(-1) }), func() bool { _, parent, i := where(); return parent != nil && i > 0 }), tool("ui-down", "Move down", run(func() error { return ed.Shift(1) }),
+		func() bool { _, parent, i := where(); return parent != nil && i+1 < len(parent.Kids()) }))
+	group(tool("ui-row", "Put in a row", run(func() error { return ed.Wrap("Row") }), some),
+		tool("ui-column", "Put in a column", run(func() error { return ed.Wrap("Column") }), some),
+		tool("ui-unwrap", "Unwrap what is in it", run(ed.Unwrap), func() bool { n, parent, _ := where(); return parent != nil && len(n.Kids()) > 0 }))
+	group(tool("ui-duplicate", "Duplicate", run(ed.Duplicate), inside), tool("ui-delete", "Delete", run(ed.Delete), inside))
 
 	size, zoom := state.NewSignal(0), state.NewSignal(0)
 	names := make([]string, len(Sizes))
@@ -524,8 +507,8 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 		names[i] = x.Name
 	}
 	scales := []float32{0, .5, 1, 2}
-	group(s.menu(primitives.Fixed(160), size, names, func(i int, _ string) { ed.SetSize(Sizes[i].Size) }),
-		s.menu(primitives.Fixed(80), zoom, []string{"Fit", "50%", "100%", "200%"}, func(i int, _ string) { canvas.SetZoom(scales[i]) }))
+	group(s.menu(primitives.Fixed(160), size, names, nil, func(i int, _ string) { ed.SetSize(Sizes[i].Size) }),
+		s.menu(primitives.Fixed(80), zoom, []string{"Fit", "50%", "100%", "200%"}, nil, func(i int, _ string) { canvas.SetZoom(scales[i]) }))
 
 	parts := make([]widget.Widget, len(all))
 	for i := range all {
@@ -533,6 +516,7 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	}
 	bar := primitives.HBox(parts...).Gap(12).PaddingXY(8, 4).CrossAlign(primitives.CrossAxisCenter).Wrap(true)
 	return follow(ed, bar, func() {
+		bar.SetNeedsRedraw(true) // for what can be done now
 		size.Set(slices.IndexFunc(Sizes, func(x struct {
 			Name string
 			Size geometry.Size

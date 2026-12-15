@@ -827,7 +827,7 @@ type Item struct {
 	Form      bool   // whether it is a file of the same folder
 	Effect    bool   // whether it goes into a text
 	Look      bool   // whether it is a ready-made list of effects
-	Group     string // of similar looks
+	Group     string // of similar looks or widgets
 	Tags      string // more words to find it by
 }
 
@@ -849,7 +849,7 @@ func (e *Editor) Items() []Item {
 				continue
 			}
 		}
-		it := Item{Name: t.Name, Doc: t.Doc, Text: text, Effect: t.IsEffect(), Look: t.IsLook()}
+		it := Item{Name: t.Name, Doc: t.Doc, Text: text, Effect: t.IsEffect(), Look: t.IsLook(), Group: t.Group}
 		if k := t.TextLook(); k != nil {
 			it.Group, it.Tags = k.Group, strings.Join(k.Tags, " ")
 		}

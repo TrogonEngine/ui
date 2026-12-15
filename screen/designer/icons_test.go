@@ -36,8 +36,8 @@ func (d *drawing) Draw(ctx widget.Context, canvas widget.Canvas) { d.draw(ctx, c
 func (d *drawing) Event(widget.Context, event.Event) bool        { return false }
 func (d *drawing) Children() []widget.Widget                     { return nil }
 
-// picture draws something into an image.
-func picture(t *testing.T, w, h int, scale float64, draw func(ctx widget.Context, canvas widget.Canvas)) *image.RGBA {
+// imageOf draws something into an image.
+func imageOf(t *testing.T, w, h int, scale float64, draw func(ctx widget.Context, canvas widget.Canvas)) *image.RGBA {
 	t.Helper()
 	win := offscreen.NewWindow(newDrawing(float32(w), float32(h), draw))
 	defer win.Close()
@@ -87,7 +87,7 @@ func TestIcons(t *testing.T) {
 
 	names := iconNames(t)
 	// Shapes alone, so that nobody needs the color to tell two apart.
-	sheet := picture(t, 16, 16*len(names), 1, func(_ widget.Context, canvas widget.Canvas) {
+	sheet := imageOf(t, 16, 16*len(names), 1, func(_ widget.Context, canvas widget.Canvas) {
 		for i, name := range names {
 			named(name).paint(canvas, geometry.NewRect(0, float32(16*i), 16, 16), 16, widget.ColorWhite, widget.ColorWhite)
 		}
@@ -131,7 +131,7 @@ func TestTypeIcon(t *testing.T) {
 	if typeIcon(nil) != named("kind-form") || groupIcon(formGroup) != named("group-saved") || groupIcon("Mine") != named("kind-look") || groupIcon("") != named("kind-look") {
 		t.Error("a form or a group has the wrong icon")
 	}
-	img := picture(t, 16, 16, 1, func(_ widget.Context, canvas widget.Canvas) {
+	img := imageOf(t, 16, 16, 1, func(_ widget.Context, canvas widget.Canvas) {
 		typeIcon(lib.Type("Own")).paint(canvas, geometry.NewRect(0, 0, 16, 16), 16, widget.ColorGreen, widget.ColorBlue)
 	})
 	for _, c := range []struct {
@@ -151,7 +151,7 @@ func TestShots_Icons(t *testing.T) {
 	rows := (len(names) + cols - 1) / cols
 	for name, c := range map[string][3]uint32{"icons": {0x1B1E21, 0xEEF0F1, 0x45D6B5}, "icons-light": {0xFFFFFF, 0x1C1B1F, 0x00806A}} {
 		back, on, accent := widget.Hex(c[0]), widget.Hex(c[1]), widget.Hex(c[2])
-		shoot(t, picture(t, cols*cw, rows*ch, 1, func(_ widget.Context, canvas widget.Canvas) {
+		shoot(t, imageOf(t, cols*cw, rows*ch, 1, func(_ widget.Context, canvas widget.Canvas) {
 			canvas.Clear(back)
 			for i, name := range names {
 				x, y := float32(i%cols*cw), float32(i/cols*ch)
