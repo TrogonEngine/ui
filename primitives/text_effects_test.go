@@ -3,12 +3,12 @@ package primitives_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/uitest"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/uitest"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestTextEffects_Sources(t *testing.T) {

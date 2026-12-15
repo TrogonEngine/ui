@@ -1,12 +1,12 @@
 package menu
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Bar is a horizontal menu bar widget displayed at the top of a window.

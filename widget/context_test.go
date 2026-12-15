@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestCursorType_String(t *testing.T) {

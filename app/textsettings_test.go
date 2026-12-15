@@ -3,10 +3,10 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/widget"
 )
 
 // settingsProbe records the text settings it is drawn with.

@@ -1,9 +1,9 @@
 package devtools
 
 import (
-	"github.com/gogpu/ui/core/menu"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/menu"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // MenuPainter renders menus and menu bars using DevTools design tokens.

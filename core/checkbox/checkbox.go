@@ -1,6 +1,6 @@
 package checkbox
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Label sets the checkbox's static display label.
 //

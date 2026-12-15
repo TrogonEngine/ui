@@ -1,8 +1,8 @@
 package treeview
 
 import (
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Painter draws tree-specific visual elements.

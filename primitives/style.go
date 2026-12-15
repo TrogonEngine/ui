@@ -4,7 +4,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // unknownStr is the string representation for unknown/unrecognized values.

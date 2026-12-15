@@ -3,8 +3,8 @@ package focus_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/focus"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/focus"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestScope(t *testing.T) {

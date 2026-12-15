@@ -4,10 +4,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gg/text"
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/widget"
 )
 
 // caretSamples mix kerned pairs, a plain word, a multi-byte rune and the empty

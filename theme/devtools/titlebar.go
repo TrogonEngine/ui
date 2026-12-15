@@ -3,10 +3,10 @@ package devtools
 import (
 	"math"
 
-	"github.com/gogpu/ui/core/titlebar"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/icon"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/titlebar"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/icon"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TitleBarPainter renders title bars using DevTools design tokens.

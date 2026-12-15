@@ -3,8 +3,8 @@ package focus
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // group returns a non-focusable container at x, 0 holding children.

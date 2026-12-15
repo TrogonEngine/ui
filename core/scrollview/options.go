@@ -1,7 +1,7 @@
 package scrollview
 
 import (
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 // Option configures a scroll view during construction.

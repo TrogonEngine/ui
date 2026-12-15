@@ -5,15 +5,15 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/gogpu/gg/integration/ggcanvas"
-	"github.com/gogpu/gogpu"
 	"github.com/gogpu/gpucontext"
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/integration/ggcanvas"
+	gogpu "github.com/trogonengine/platform"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 type scaleSyncDeviceProvider struct{}

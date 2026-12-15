@@ -30,13 +30,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/offscreen"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/screen"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/offscreen"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Button is what a key or a button of a gamepad means in a menu.

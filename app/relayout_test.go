@@ -3,13 +3,13 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/gridview"
-	"github.com/gogpu/ui/core/listview"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/gridview"
+	"github.com/trogonengine/ui/core/listview"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/widget"
 )
 
 // square returns a box of one size, so that positions are easy to state.

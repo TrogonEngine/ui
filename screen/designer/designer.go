@@ -5,10 +5,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/screen"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Designer is the whole editor as one widget. Make one with [New].

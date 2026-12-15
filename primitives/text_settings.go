@@ -1,8 +1,8 @@
 package primitives
 
 import (
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TextSettings are how the texts of a window look, for what a user chooses in

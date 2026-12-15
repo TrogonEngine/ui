@@ -1,6 +1,6 @@
 package dropdown
 
-import "github.com/gogpu/ui/state"
+import "github.com/trogonengine/ui/state"
 
 // Option configures a dropdown during construction.
 type Option func(*config)

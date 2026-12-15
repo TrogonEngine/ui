@@ -3,9 +3,9 @@ package textfx
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/textfx/internal/glyphs"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/textfx/internal/glyphs"
+	"github.com/trogonengine/ui/widget"
 )
 
 // textOf returns the letters of s, which may have lines.

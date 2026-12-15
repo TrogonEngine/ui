@@ -3,7 +3,7 @@ package widget
 import (
 	"sync"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Unbinder is implemented by signal bindings for cleanup.

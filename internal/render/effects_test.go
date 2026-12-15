@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // countingEngine notes what it is asked to paint.

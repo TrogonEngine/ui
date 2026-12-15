@@ -1,11 +1,11 @@
 package menu
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/widget"
 )
 
 // itemHeight is the default height of each menu item row.

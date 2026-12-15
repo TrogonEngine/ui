@@ -4,14 +4,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/core/dropdown"
-	"github.com/gogpu/ui/core/menu"
-	"github.com/gogpu/ui/core/popover"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/uitest"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/dropdown"
+	"github.com/trogonengine/ui/core/menu"
+	"github.com/trogonengine/ui/core/popover"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/uitest"
+	"github.com/trogonengine/ui/widget"
 )
 
 // fontTheme is a theme that chooses fonts.

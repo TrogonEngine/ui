@@ -3,17 +3,17 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/primitives"
-	publicrender "github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/theme/font"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/primitives"
+	publicrender "github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/theme/font"
+	"github.com/trogonengine/ui/widget"
 )
 
 // registerWide registers a family whose glyphs are wider than the default's.

@@ -2,7 +2,7 @@ package compositor
 
 import (
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // ExternalTextureLayer holds a GPU texture provided by an external renderer

@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // fakeIMEController records the IMEController calls the window makes.

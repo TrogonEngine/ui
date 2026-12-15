@@ -1,8 +1,8 @@
 package devtools
 
 import (
-	"github.com/gogpu/ui/core/scrollview"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/scrollview"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ScrollbarPainter renders scrollbars using DevTools design tokens.

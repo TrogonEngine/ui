@@ -7,14 +7,14 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gg/svg"
-	"github.com/gogpu/gg/text"
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/canvas/svg"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Canvas implements [widget.Canvas] using gogpu/gg as the 2D drawing backend.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Unfold returns the effects that a look in the file consists of, as they are

@@ -1,9 +1,9 @@
 package material3
 
 import (
-	"github.com/gogpu/ui/core/popover"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/popover"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // PopoverPainter renders popovers and tooltips using Material 3 design tokens.

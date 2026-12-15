@@ -4,12 +4,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/theme/font"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/theme/font"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestMeasureText(t *testing.T) {

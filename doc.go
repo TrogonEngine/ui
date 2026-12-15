@@ -11,10 +11,10 @@
 //	package main
 //
 //	import (
-//	    "github.com/gogpu/gogpu"
-//	    "github.com/gogpu/ui"
-//	    "github.com/gogpu/ui/widgets"
-//	    "github.com/gogpu/ui/layout"
+//	    "github.com/trogonengine/platform"
+//	    "github.com/trogonengine/ui"
+//	    "github.com/trogonengine/ui/widgets"
+//	    "github.com/trogonengine/ui/layout"
 //	)
 //
 //	func main() {
@@ -64,8 +64,8 @@
 // # Dependencies
 //
 // gogpu/ui depends on:
-//   - github.com/gogpu/gg - 2D graphics
-//   - github.com/gogpu/gogpu - Windowing
+//   - github.com/trogonengine/canvas - 2D graphics
+//   - github.com/trogonengine/platform - Windowing
 //   - github.com/coregx/signals - State management
 //
 // # Status

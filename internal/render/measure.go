@@ -3,7 +3,7 @@ package render
 import (
 	"math"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TextMeasurer measures text with the metrics of the font it is painted in.

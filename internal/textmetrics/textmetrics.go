@@ -15,8 +15,8 @@ package textmetrics
 import (
 	"math"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Metrics provides text measurement for a specific canvas and font size.

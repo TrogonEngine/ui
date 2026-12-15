@@ -10,11 +10,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // paintAt draws on a canvas and returns the pixels: directly, or through a

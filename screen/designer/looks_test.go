@@ -6,12 +6,12 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/screen"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/textfx/looks"
-	"github.com/gogpu/ui/uitest"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/textfx/looks"
+	"github.com/trogonengine/ui/uitest"
+	"github.com/trogonengine/ui/widget"
 )
 
 // openLooks opens a file with the looks Brass and Tin, of which Tin is also a

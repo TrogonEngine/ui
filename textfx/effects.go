@@ -4,7 +4,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // plan works out what to do for each row.

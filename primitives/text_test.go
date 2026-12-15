@@ -7,16 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/uitest"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/uitest"
+	"github.com/trogonengine/ui/widget"
 )
 
 // styledMockCanvas extends mockCanvas with StyledTextDrawer support.

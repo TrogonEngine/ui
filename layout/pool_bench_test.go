@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func BenchmarkFlexCompute(b *testing.B) {

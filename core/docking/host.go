@@ -1,10 +1,10 @@
 package docking
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/widget"
 )
 
 // HostOption configures a dock host during construction.

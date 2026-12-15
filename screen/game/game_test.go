@@ -14,13 +14,13 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/core/progressbar"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/screen"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/core/progressbar"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 const hud = `SafeArea {

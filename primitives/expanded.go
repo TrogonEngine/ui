@@ -1,9 +1,9 @@
 package primitives
 
 import (
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ExpandedWidget wraps a widget to indicate it should fill all remaining space

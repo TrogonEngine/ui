@@ -6,7 +6,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // How far letters come from when they appear, in heights of a line.

@@ -10,7 +10,7 @@
 //
 //	package mywidgets
 //
-//	import "github.com/gogpu/ui/registry"
+//	import "github.com/trogonengine/ui/registry"
 //
 //	func init() {
 //	    registry.RegisterWidget("my-button", NewMyButton, registry.WidgetInfo{
@@ -31,7 +31,7 @@
 //	package main
 //
 //	import (
-//	    "github.com/gogpu/ui/registry"
+//	    "github.com/trogonengine/ui/registry"
 //	    _ "github.com/example/mywidgets" // Auto-registers via init()
 //	)
 //

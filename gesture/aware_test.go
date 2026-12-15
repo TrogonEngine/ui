@@ -3,8 +3,8 @@ package gesture_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
 )
 
 // testGestureWidget is a mock widget implementing GestureAware.

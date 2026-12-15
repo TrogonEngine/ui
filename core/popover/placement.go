@@ -1,6 +1,6 @@
 package popover
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // Placement defines where the popover or tooltip appears relative to its
 // trigger widget. There are 12 placements: 4 sides with 3 alignment

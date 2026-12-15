@@ -24,18 +24,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogpu/gogpu"
+	gogpu "github.com/trogonengine/platform"
 
-	_ "github.com/gogpu/gg/gpu" // draws on the GPU
+	_ "github.com/trogonengine/canvas/gpu" // draws on the GPU
 
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/desktop"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/screen"
-	"github.com/gogpu/ui/screen/designer"
-	"github.com/gogpu/ui/screen/game"
-	"github.com/gogpu/ui/theme/material3"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/desktop"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/screen/designer"
+	"github.com/trogonengine/ui/screen/game"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/widget"
 )
 
 func main() {

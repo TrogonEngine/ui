@@ -3,8 +3,8 @@ package uitest
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // colorEpsilon is the tolerance for float32 color comparison.

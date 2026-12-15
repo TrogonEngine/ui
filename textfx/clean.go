@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Limits for numbers that make no sense, so that no input can ask for a

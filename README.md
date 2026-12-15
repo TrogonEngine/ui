@@ -14,7 +14,7 @@ go -C style test ./...
 
 ## Use the fork
 
-Keep desktop imports under `github.com/gogpu/ui`. Copy the UI requirement and matching fork replacements from the [Trogon SDK](https://github.com/TrogonEngine/trogon/blob/main/go.mod) into your application’s `go.mod`. Go ignores replacements in dependencies.
+Keep desktop imports under `github.com/trogonengine/ui`. Copy the UI requirement and matching fork replacements from the [Trogon SDK](https://github.com/TrogonEngine/trogon/blob/main/go.mod) into your application’s `go.mod`. Go ignores replacements in dependencies.
 
 - Start with the [hello example](examples/hello/) or the [docking demo](examples/ide/).
 - Render without a window using [offscreen](offscreen/). Select a theme explicitly.

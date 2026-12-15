@@ -4,8 +4,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // mockCanvas provides MeasureText using a fixed character width ratio.

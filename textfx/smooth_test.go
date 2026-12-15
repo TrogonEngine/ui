@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // average returns a picture at half the size, with colors times alpha, as they

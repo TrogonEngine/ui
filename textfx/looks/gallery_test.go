@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/textfx/internal/glyphs"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/textfx/internal/glyphs"
+	"github.com/trogonengine/ui/widget"
 )
 
 // textOf returns the letters of s, with the masks that the antialiasing needs.

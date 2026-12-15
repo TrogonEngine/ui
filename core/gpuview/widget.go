@@ -2,10 +2,10 @@ package gpuview
 
 import (
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Widget provides a GPU-rendered view for external content: 3D scenes, video,

@@ -3,7 +3,7 @@ package textfx
 import (
 	"math"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // blurReach is how far a blur spreads, in standard deviations. See [blur].

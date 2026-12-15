@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gogpu/ui/screen"
+	"github.com/trogonengine/ui/screen"
 )
 
 func write(t *testing.T, dir, name, text string) string {

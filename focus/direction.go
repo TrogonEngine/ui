@@ -1,9 +1,9 @@
 package focus
 
 import (
-	ifocus "github.com/gogpu/ui/internal/focus"
+	ifocus "github.com/trogonengine/ui/internal/focus"
 
-	"github.com/gogpu/ui/event"
+	"github.com/trogonengine/ui/event"
 )
 
 // Direction is a way to move focus on screen, as arrow keys and a gamepad

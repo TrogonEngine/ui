@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/textfx/looks"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/textfx/looks"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Kind is what a property takes.

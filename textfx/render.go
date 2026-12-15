@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Renderer paints effects on a text. It keeps what it has worked out about

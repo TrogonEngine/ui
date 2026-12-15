@@ -1,6 +1,6 @@
 package docking
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // PanelOption configures a panel during construction.
 type PanelOption func(*panelConfig)

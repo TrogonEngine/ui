@@ -3,10 +3,10 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/checkbox"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
+	"github.com/trogonengine/ui/core/checkbox"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
 )
 
 // TestEventDispatchToCheckbox verifies that mouse events reach checkbox widgets

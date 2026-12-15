@@ -1,6 +1,6 @@
 package tabview
 
-import "github.com/gogpu/ui/state"
+import "github.com/trogonengine/ui/state"
 
 // Option configures a tabview during construction.
 type Option func(*config)

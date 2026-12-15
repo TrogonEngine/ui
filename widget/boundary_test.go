@@ -3,9 +3,9 @@ package widget
 import (
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestWidgetBase_SetRepaintBoundary(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/textfx/looks"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/textfx/looks"
+	"github.com/trogonengine/ui/widget"
 )
 
 // What a look consists of can be written into a file, and reads back the same.

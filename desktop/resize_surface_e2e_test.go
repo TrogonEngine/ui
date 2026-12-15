@@ -9,12 +9,12 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/gogpu/gg/integration/ggcanvas"
-	"github.com/gogpu/gogpu"
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/wgpu"
+	"github.com/trogonengine/canvas/integration/ggcanvas"
+	wgpu "github.com/trogonengine/gpu"
+	gogpu "github.com/trogonengine/platform"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/primitives"
 )
 
 // setPrivateTestField wires gogpu's public objects into a headless software

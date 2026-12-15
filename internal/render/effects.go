@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // EffectRenderer paints effects. It is a [textfx.Renderer] but for tests.

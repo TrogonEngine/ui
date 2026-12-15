@@ -3,8 +3,8 @@ package dnd
 import (
 	"sync"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // targetEntry associates a DropTarget with its current bounds.

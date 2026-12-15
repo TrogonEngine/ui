@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/offscreen"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/theme/material3"
-	"github.com/gogpu/ui/transition"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/offscreen"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/transition"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestNewRenderer(t *testing.T) {
@@ -89,7 +89,7 @@ func TestRendererDependencies(t *testing.T) {
 		t.Fatalf("go list failed: %v\n%s", err, out)
 	}
 	for _, path := range strings.Fields(string(out)) {
-		pkg, ok := strings.CutPrefix(path, "github.com/gogpu/ui/")
+		pkg, ok := strings.CutPrefix(path, "github.com/trogonengine/ui/")
 		if !ok || pkg == "theme/font" {
 			continue
 		}

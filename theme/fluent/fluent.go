@@ -1,8 +1,8 @@
 package fluent
 
 import (
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/widget"
 )
 
 // DefaultAccentColor is the standard Windows Blue accent color.

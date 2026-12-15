@@ -1,8 +1,8 @@
 package listview
 
 import (
-	"github.com/gogpu/ui/cdk"
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/cdk"
+	"github.com/trogonengine/ui/state"
 )
 
 // config holds the list view's configuration, set at construction time via options.

@@ -3,9 +3,9 @@ package material3
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/popover"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/uitest"
+	"github.com/trogonengine/ui/core/popover"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/uitest"
 )
 
 func TestPopoverPaintTooltipLines(t *testing.T) {

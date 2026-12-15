@@ -1,7 +1,7 @@
 package slider
 
 import (
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 // config holds the slider's configuration, set at construction time via options.

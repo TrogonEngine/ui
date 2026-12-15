@@ -3,7 +3,7 @@ package designer
 import (
 	"strings"
 
-	"github.com/gogpu/ui/screen"
+	"github.com/trogonengine/ui/screen"
 )
 
 // showValue returns a value as the inspector shows it, which is simpler than

@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/core/scrollview"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/core/scrollview"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // SelectionMode defines how rows can be selected in the table.

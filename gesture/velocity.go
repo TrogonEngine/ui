@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // velocitySampleCount is the maximum number of position samples retained.

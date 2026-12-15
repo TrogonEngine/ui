@@ -25,14 +25,14 @@ package main
 import (
     "log"
 
-    _ "github.com/gogpu/gg/gpu" // GPU acceleration
+    _ "github.com/trogonengine/canvas/gpu" // GPU acceleration
 
-    "github.com/gogpu/gogpu"
-    "github.com/gogpu/ui/app"
-    "github.com/gogpu/ui/desktop"
-    "github.com/gogpu/ui/primitives"
-    "github.com/gogpu/ui/theme/material3"
-    "github.com/gogpu/ui/widget"
+    "github.com/trogonengine/platform"
+    "github.com/trogonengine/ui/app"
+    "github.com/trogonengine/ui/desktop"
+    "github.com/trogonengine/ui/primitives"
+    "github.com/trogonengine/ui/theme/material3"
+    "github.com/trogonengine/ui/widget"
 )
 
 func main() {

@@ -8,19 +8,19 @@ import (
 	"math"
 	"slices"
 
-	"github.com/gogpu/gg"
 	"github.com/gogpu/gpucontext"
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/render"
-	"github.com/gogpu/wgpu"
+	gg "github.com/trogonengine/canvas"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/render"
 )
 
 // Errors returned by [NewRenderer] and [Renderer.Draw].
 var (
 	// ErrNoAccelerator means no gg GPU accelerator is registered. Import
-	// github.com/gogpu/gg/gpu (blank import) to register it.
-	ErrNoAccelerator = errors.New("desktop: no gg GPU accelerator registered (import _ \"github.com/gogpu/gg/gpu\")")
+	// github.com/trogonengine/canvas/gpu (blank import) to register it.
+	ErrNoAccelerator = errors.New("desktop: no gg GPU accelerator registered (import _ \"github.com/trogonengine/canvas/gpu\")")
 
 	// ErrRendererClosed is returned by Draw after Close.
 	ErrRendererClosed = errors.New("desktop: renderer is closed")
@@ -105,7 +105,7 @@ type submittedClear struct {
 
 // NewRenderer returns a Renderer that draws uiApp with the GPU device of
 // provider. It points gg's GPU accelerator at that device, so it fails
-// with [ErrNoAccelerator] unless github.com/gogpu/gg/gpu is imported.
+// with [ErrNoAccelerator] unless github.com/trogonengine/canvas/gpu is imported.
 func NewRenderer(provider gpucontext.DeviceProvider, uiApp *app.App) (*Renderer, error) {
 	if gg.Accelerator() == nil {
 		return nil, ErrNoAccelerator

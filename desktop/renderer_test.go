@@ -7,15 +7,15 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/gogpu/gg"
 	"github.com/gogpu/gpucontext"
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/widget"
-	"github.com/gogpu/wgpu"
+	gg "github.com/trogonengine/canvas"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/widget"
 )
 
 // The desktop tests run without gg's GPU accelerator, so these exercise the

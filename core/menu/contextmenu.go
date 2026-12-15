@@ -1,9 +1,9 @@
 package menu
 
 import (
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ContextMenu is a floating popup menu shown at a specific position,

@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/textfx/looks"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/textfx/looks"
+	"github.com/trogonengine/ui/widget"
 )
 
 // withLook returns a library with a look that is an outline of a tenth of the

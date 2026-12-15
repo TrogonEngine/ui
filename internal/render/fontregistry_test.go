@@ -4,8 +4,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/theme/font"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/theme/font"
 )
 
 func TestNewFontRegistry_InterPreRegistered(t *testing.T) {

@@ -3,12 +3,12 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 
-	internalRender "github.com/gogpu/ui/internal/render"
+	internalRender "github.com/trogonengine/ui/internal/render"
 )
 
 // animatedBoundary is a test boundary widget that tracks Draw calls

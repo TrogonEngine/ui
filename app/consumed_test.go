@@ -3,13 +3,13 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	ifocus "github.com/gogpu/ui/internal/focus"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	ifocus "github.com/trogonengine/ui/internal/focus"
+	"github.com/trogonengine/ui/widget"
 )
 
 // passWidget is a root that consumes nothing, like the empty area of a

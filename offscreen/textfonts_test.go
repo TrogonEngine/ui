@@ -4,13 +4,13 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/theme/font"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/theme/font"
+	"github.com/trogonengine/ui/widget"
 )
 
 // A theme's family reaches the pixels of the widgets that draw text: Inter

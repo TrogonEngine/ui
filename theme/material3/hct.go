@@ -3,7 +3,7 @@ package material3
 import (
 	"math"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // hct represents a color in the HCT (Hue, Chroma, Tone) color space.

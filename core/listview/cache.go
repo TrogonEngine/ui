@@ -1,8 +1,8 @@
 package listview
 
 import (
-	"github.com/gogpu/ui/cdk"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/cdk"
+	"github.com/trogonengine/ui/widget"
 )
 
 // widgetCache caches the currently visible item decorators between frames.

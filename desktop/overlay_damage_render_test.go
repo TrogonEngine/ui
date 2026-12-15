@@ -4,9 +4,9 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // --- Overlay Boundary Render-Layer Damage Tests ---

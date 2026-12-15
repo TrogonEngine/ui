@@ -3,7 +3,7 @@ package app
 import (
 	"time"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // FrameStats holds timing information for a single frame.

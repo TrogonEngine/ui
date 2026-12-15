@@ -5,8 +5,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/screen"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/screen"
 )
 
 const sample = `// Menu

@@ -3,8 +3,8 @@ package render
 import (
 	"testing"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestToGGColor(t *testing.T) {

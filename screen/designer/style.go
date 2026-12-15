@@ -1,17 +1,17 @@
 package designer
 
 import (
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/core/dropdown"
-	"github.com/gogpu/ui/core/scrollview"
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/core/treeview"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/screen"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/theme/material3"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/core/dropdown"
+	"github.com/trogonengine/ui/core/scrollview"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/core/treeview"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Style is how the editor itself looks, apart from the screen in it. The

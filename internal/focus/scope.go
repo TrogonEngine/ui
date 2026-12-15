@@ -1,6 +1,6 @@
 package focus
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Scope sets how a widget's subtree takes part in focus traversal. Register
 // one with [Manager.SetScope].

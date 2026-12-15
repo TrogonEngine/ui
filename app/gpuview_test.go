@@ -5,11 +5,11 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/core/gpuview"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/core/gpuview"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TestGPUView_TextureFollowsLayout runs a GPUView through the render loop's

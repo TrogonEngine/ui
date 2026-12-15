@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // shapeText returns a text with one letter of the given distance from its

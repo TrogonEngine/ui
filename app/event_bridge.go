@@ -2,8 +2,8 @@ package app
 
 import (
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // eventBridgeState tracks pointer/scroll session state shared among all

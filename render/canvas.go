@@ -11,11 +11,11 @@
 package render
 
 import (
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/theme/font"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/theme/font"
+	"github.com/trogonengine/ui/widget"
 )
 
 // NewCanvas creates a [widget.Canvas] backed by the given [gg.Context].

@@ -1,7 +1,7 @@
 package layout
 
 import (
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Shared string constants for alignment names.

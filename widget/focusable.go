@@ -1,6 +1,6 @@
 package widget
 
-import "github.com/gogpu/ui/event"
+import "github.com/trogonengine/ui/event"
 
 // Focusable is implemented by widgets that can receive keyboard focus.
 //

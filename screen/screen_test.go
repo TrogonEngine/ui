@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/screen"
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/state"
 )
 
 func write(t *testing.T, dir, name, text string) {

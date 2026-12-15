@@ -1,6 +1,6 @@
 package overlay
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // Placement defines where an overlay appears relative to its anchor widget.
 type Placement uint8

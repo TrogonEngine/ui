@@ -3,8 +3,8 @@ package primitives_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
 )
 
 // TestBox_MoveChildReorders verifies the reorder operation preserves order and

@@ -1,8 +1,8 @@
 package dialog
 
 import (
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // config holds the dialog's configuration, set at construction time via options.

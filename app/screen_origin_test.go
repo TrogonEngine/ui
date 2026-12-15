@@ -3,13 +3,13 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	internalRender "github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TestRecordBoundary_ScreenOriginBase verifies that recordBoundary sets

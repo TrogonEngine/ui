@@ -4,9 +4,9 @@ import (
 	"time"
 
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
 )
 
 // convertPointerEvent converts a gpucontext.PointerEvent to a gesture.PointerEvent.

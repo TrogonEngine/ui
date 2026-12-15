@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestPushValue_ConcurrentSafe(t *testing.T) {

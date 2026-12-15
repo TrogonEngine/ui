@@ -1,11 +1,11 @@
 package plugin
 
 import (
-	"github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/layout"
-	"github.com/gogpu/ui/registry"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/theme/font"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/layout"
+	"github.com/trogonengine/ui/registry"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/theme/font"
 )
 
 // PluginContext provides access to UI registries for plugin initialization.

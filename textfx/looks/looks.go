@@ -4,8 +4,8 @@
 package looks
 
 import (
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Look is a named list of effects.

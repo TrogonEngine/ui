@@ -4,19 +4,19 @@ import (
 	"fmt"
 	"log"
 
-	_ "github.com/gogpu/gg/gpu"
+	_ "github.com/trogonengine/canvas/gpu"
 
-	"github.com/gogpu/gogpu"
-	"github.com/gogpu/gogpu/sound"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/core/checkbox"
-	"github.com/gogpu/ui/core/radio"
-	"github.com/gogpu/ui/core/slider"
-	"github.com/gogpu/ui/desktop"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/theme/material3"
-	"github.com/gogpu/ui/widget"
+	gogpu "github.com/trogonengine/platform"
+	"github.com/trogonengine/platform/sound"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/core/checkbox"
+	"github.com/trogonengine/ui/core/radio"
+	"github.com/trogonengine/ui/core/slider"
+	"github.com/trogonengine/ui/desktop"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/widget"
 )
 
 func main() {

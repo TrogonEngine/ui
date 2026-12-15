@@ -1,7 +1,7 @@
 package progressbar
 
 import (
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 // Option configures a progress bar during construction.

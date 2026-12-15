@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Context provides access to UI state during layout, drawing, and event handling.

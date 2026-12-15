@@ -5,9 +5,9 @@ import (
 	"slices"
 	"unicode"
 
-	"github.com/gogpu/gg/text"
-	"github.com/gogpu/ui/theme/font"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/theme/font"
+	"github.com/trogonengine/ui/widget"
 )
 
 // textFaces are the fonts one text style is painted with. Measuring, painting

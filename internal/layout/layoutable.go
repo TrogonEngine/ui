@@ -1,6 +1,6 @@
 package layout
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // Layoutable represents an element that can be laid out.
 //

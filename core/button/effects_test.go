@@ -5,17 +5,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/offscreen"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/theme/material3"
-	"github.com/gogpu/ui/uitest"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/offscreen"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/uitest"
+	"github.com/trogonengine/ui/widget"
 )
 
 // engine fills the bounds of each letter, moved up by the size of a glow.

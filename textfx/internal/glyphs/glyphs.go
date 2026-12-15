@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render/fonts"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"

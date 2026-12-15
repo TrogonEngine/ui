@@ -1,7 +1,7 @@
 package treeview
 
 import (
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 // Option configures a tree view during construction.

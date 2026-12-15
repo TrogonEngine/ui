@@ -1,9 +1,9 @@
 package focus
 
 import (
-	ifocus "github.com/gogpu/ui/internal/focus"
+	ifocus "github.com/trogonengine/ui/internal/focus"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Scope sets how a widget's subtree takes part in focus traversal. Register

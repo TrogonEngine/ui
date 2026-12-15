@@ -3,7 +3,7 @@ package widget
 import (
 	"math"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // PaintOverflower is an optional interface for widgets that paint outside

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // colors returns a paint of hex colors.

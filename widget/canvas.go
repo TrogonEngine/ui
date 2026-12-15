@@ -3,7 +3,7 @@ package widget
 import (
 	"image"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // TextAlign specifies horizontal text alignment within bounds.
@@ -78,7 +78,7 @@ func (a TextAlign) Float64() float64 {
 // or matrix transform. Drawing and text are always axis-aligned in the
 // widget's own coordinate space. Content that needs rotation or shear is
 // out of scope for this interface; render it with gg directly
-// (github.com/gogpu/gg) and present the result as an image (see
+// (github.com/trogonengine/canvas) and present the result as an image (see
 // primitives.Image) if it must live inside a widget.
 //
 // Thread Safety:

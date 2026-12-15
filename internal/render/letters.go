@@ -9,11 +9,11 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/gg/text"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/textfx"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TextLine is a line of text and the box it is drawn in.

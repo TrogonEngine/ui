@@ -1,8 +1,8 @@
 package radio
 
 import (
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // applyStateModifier adjusts a color based on interaction state.

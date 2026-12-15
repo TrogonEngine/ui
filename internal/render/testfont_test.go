@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gogpu/gg/text"
+	"github.com/trogonengine/canvas/text"
 )
 
 // FontWith returns a copy of a TrueType font that has glyphs only for the keys

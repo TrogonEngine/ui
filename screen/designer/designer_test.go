@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/gg"
+	gg "github.com/trogonengine/canvas"
 
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/core/dropdown"
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/screen"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/dropdown"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/widget"
 )
 
 // window shows an editor as a program would.

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestNewWheelEvent(t *testing.T) {

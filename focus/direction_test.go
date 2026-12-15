@@ -3,9 +3,9 @@ package focus_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/focus"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/focus"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // placed returns a focusable 10x10 mock widget at x, y.

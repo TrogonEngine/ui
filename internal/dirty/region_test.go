@@ -3,7 +3,7 @@ package dirty
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestNewTracker(t *testing.T) {

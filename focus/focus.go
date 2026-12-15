@@ -1,11 +1,11 @@
 package focus
 
 import (
-	ifocus "github.com/gogpu/ui/internal/focus"
+	ifocus "github.com/trogonengine/ui/internal/focus"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // DefaultFocusRingOffset is the distance between the widget bounds and

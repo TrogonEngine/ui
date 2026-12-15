@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestTapAndDrag_SingleTap(t *testing.T) {

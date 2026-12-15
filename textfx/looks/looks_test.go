@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/textfx"
+	"github.com/trogonengine/ui/textfx"
 )
 
 func TestNames(t *testing.T) {

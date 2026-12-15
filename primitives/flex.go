@@ -3,8 +3,8 @@ package primitives
 import (
 	"math"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // MainAxisAlignment controls how a box shares out space left over in its

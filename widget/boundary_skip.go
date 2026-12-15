@@ -1,7 +1,7 @@
 package widget
 
 import (
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // A recording leaves out the repaint boundaries that it comes by: they have

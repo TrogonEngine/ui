@@ -1,7 +1,7 @@
 package radio
 
 import (
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 // GroupOption configures a radio group during construction.

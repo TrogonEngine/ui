@@ -3,9 +3,9 @@ package render
 import (
 	"testing"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 func newTestCanvas(width, height int) *Canvas {

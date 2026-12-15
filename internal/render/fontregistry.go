@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/gogpu/gg/text"
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/theme/font"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/theme/font"
 )
 
 // defaultFontFamily is the embedded default font family name.

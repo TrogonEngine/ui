@@ -3,8 +3,8 @@ package uitest
 import (
 	"image"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // DrawRectCall records a single DrawRect invocation.

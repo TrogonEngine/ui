@@ -31,7 +31,7 @@
 //
 //	package masonry
 //
-//	import "github.com/gogpu/ui/layout"
+//	import "github.com/trogonengine/ui/layout"
 //
 //	func init() {
 //	    layout.Register("masonry", &MasonryLayout{})

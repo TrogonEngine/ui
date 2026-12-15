@@ -3,7 +3,7 @@ package state
 import (
 	"sync"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Binding connects a reactive signal to a widget's invalidation lifecycle.

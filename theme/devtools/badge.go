@@ -1,8 +1,8 @@
 package devtools
 
 import (
-	"github.com/gogpu/ui/core/badge"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/badge"
+	"github.com/trogonengine/ui/widget"
 )
 
 // BadgePainter renders badges using DevTools (JetBrains Int UI) design tokens.

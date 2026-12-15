@@ -10,18 +10,18 @@ import (
 	"testing"
 	"unsafe"
 
-	_ "github.com/gogpu/gg/gpu" // the accelerator under test
+	_ "github.com/trogonengine/canvas/gpu" // the accelerator under test
 
 	"github.com/gogpu/gpucontext"
 	"github.com/gogpu/gputypes"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/core/gpuview"
-	"github.com/gogpu/ui/desktop"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/widget"
-	"github.com/gogpu/wgpu"
+	wgpu "github.com/trogonengine/gpu"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/gpuview"
+	"github.com/trogonengine/ui/desktop"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/widget"
 )
 
 // provider hands a wgpu device to the Renderer the way a host engine does.

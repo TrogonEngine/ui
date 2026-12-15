@@ -1,6 +1,6 @@
 package stripe
 
-import "github.com/gogpu/ui/icon"
+import "github.com/trogonengine/ui/icon"
 
 // Button represents a single tool window button in the stripe.
 //

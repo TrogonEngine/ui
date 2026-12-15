@@ -8,7 +8,7 @@ from installation to custom widgets.
 ## Installation
 
 ```bash
-go get github.com/gogpu/ui@latest
+go get github.com/trogonengine/ui@latest
 ```
 
 Windowed applications also import the application framework (`gogpu`) and the canvas (`gg`). After you add those imports, run:
@@ -37,16 +37,16 @@ import (
     "fmt"
     "log"
 
-    "github.com/gogpu/gg"
-    _ "github.com/gogpu/gg/gpu"
-    "github.com/gogpu/gg/integration/ggcanvas"
-    "github.com/gogpu/gogpu"
-    "github.com/gogpu/ui/app"
-    "github.com/gogpu/ui/core/button"
-    "github.com/gogpu/ui/primitives"
-    "github.com/gogpu/ui/render"
-    "github.com/gogpu/ui/theme/material3"
-    "github.com/gogpu/ui/widget"
+    "github.com/trogonengine/canvas"
+    _ "github.com/trogonengine/canvas/gpu"
+    "github.com/trogonengine/canvas/integration/ggcanvas"
+    "github.com/trogonengine/platform"
+    "github.com/trogonengine/ui/app"
+    "github.com/trogonengine/ui/core/button"
+    "github.com/trogonengine/ui/primitives"
+    "github.com/trogonengine/ui/render"
+    "github.com/trogonengine/ui/theme/material3"
+    "github.com/trogonengine/ui/widget"
 )
 
 func main() {
@@ -246,7 +246,7 @@ every widget type.
 ### Material Design 3
 
 ```go
-import "github.com/gogpu/ui/theme/material3"
+import "github.com/trogonengine/ui/theme/material3"
 
 m3 := material3.New(widget.Hex(0x6750A4)) // seed color
 
@@ -259,7 +259,7 @@ btn := button.New(
 ### Fluent Design (Windows)
 
 ```go
-import "github.com/gogpu/ui/theme/fluent"
+import "github.com/trogonengine/ui/theme/fluent"
 
 fl := fluent.NewTheme() // default Windows accent blue
 // fl := fluent.NewDarkTheme() // dark variant
@@ -273,7 +273,7 @@ btn := button.New(
 ### Cupertino (Apple HIG)
 
 ```go
-import "github.com/gogpu/ui/theme/cupertino"
+import "github.com/trogonengine/ui/theme/cupertino"
 
 cu := cupertino.NewTheme()
 // cu := cupertino.NewDarkTheme()
@@ -294,7 +294,7 @@ invalidate widgets when values change.
 ### Signal (read-write)
 
 ```go
-import "github.com/gogpu/ui/state"
+import "github.com/trogonengine/ui/state"
 
 count := state.NewSignal(0)
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // twoBoxes is a text of two letters, 30 x 40 pixels each, that stand at 10 and

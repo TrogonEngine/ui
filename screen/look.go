@@ -1,17 +1,17 @@
 package screen
 
 import (
-	"github.com/gogpu/ui/core/button"
-	"github.com/gogpu/ui/core/checkbox"
-	"github.com/gogpu/ui/core/dropdown"
-	"github.com/gogpu/ui/core/progressbar"
-	"github.com/gogpu/ui/core/radio"
-	"github.com/gogpu/ui/core/scrollview"
-	"github.com/gogpu/ui/core/slider"
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/theme/material3"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/core/checkbox"
+	"github.com/trogonengine/ui/core/dropdown"
+	"github.com/trogonengine/ui/core/progressbar"
+	"github.com/trogonengine/ui/core/radio"
+	"github.com/trogonengine/ui/core/scrollview"
+	"github.com/trogonengine/ui/core/slider"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Look is how the widgets of a screen are drawn. Screen files name colors

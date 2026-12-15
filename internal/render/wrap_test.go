@@ -6,9 +6,9 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/gogpu/gg/text"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 var paragraphs = map[string]string{

@@ -6,10 +6,10 @@ import (
 	"math"
 	"sync/atomic"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Window is a window that draws into an image, for programs that show

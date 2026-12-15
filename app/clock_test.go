@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/gesture"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/gesture"
 )
 
 // stepClock is a clock a test advances by hand.

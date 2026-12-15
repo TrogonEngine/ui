@@ -3,11 +3,11 @@ package desktop
 import (
 	"testing"
 
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Compositor Clip Tests (Layer Tree) ---
