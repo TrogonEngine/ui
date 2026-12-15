@@ -469,3 +469,26 @@ func TestEditLook_InTheDesigner(t *testing.T) {
 		t.Errorf("after a reload it has %s", got)
 	}
 }
+
+// What went well does not look like a mistake.
+func TestStatus(t *testing.T) {
+	e := openMetal(t, inText("        Fire {}\n"))
+	canSave(e)
+	w := offscreen.NewWindow(NewStatus(e, Style{}))
+	t.Cleanup(w.Close)
+	w.Resize(300, 30, 1)
+	shown := func() string {
+		img, _ := w.Draw()
+		return string(img.Pix)
+	}
+	must(t, e.EditLook("Fire"))
+	must(t, e.Add("Shine {}"))
+	must(t, e.DoneLook())
+	said := e.Message()
+	fine := shown()
+	e.told = ""
+	e.Say(said)
+	if said != "Fire is saved." || shown() == fine {
+		t.Errorf("%q has the color of a mistake", said)
+	}
+}
