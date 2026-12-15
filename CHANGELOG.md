@@ -14,7 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Antialiasing of text** — `TextWidget.Antialias`, `button.Antialias` and `antialias` in `.screen` files choose normal, high or no antialiasing. The letters stand in the same place with each, and plain text with the normal one is drawn as before.
 - **`primitives.TextSettings`** — how the texts of a window look: the antialiasing of those that do not choose their own, and whether they have effects. `App.SetTextSettings`, and that of `screen/game`, change it while the window is open. `offscreen.WithTextSettings` sets it for a picture.
 - **Looks in screen files** — every look of `textfx/looks` is an element inside a `Text` or a `Button`, such as `Gold { preset: rose; shine: 0.8 }`, with its options and presets as properties. `Library.RegisterLook` adds those of a program, and `Type.TextLook` returns them.
-- **A look picker in the visual editor** — the inspector of a text or a button has a menu of all looks with previews and a search, shows the highlighted one on the canvas, and has the presets and a control for each option. "Save as a look" writes the settings as a form, if the program sets `designer.Editor.WriteFile`. `Editor.Look`, `SetLook` and `SaveLook` do the same from code. The list of what can be added has a search too, and no looks any more.
+- **A look picker in the visual editor** — the inspector of a text or a button shows its look, goes to the next one with the arrows, and opens all of them as tiles with a search and groups. The canvas shows the one that the pointer or the keys are on. Below are the presets as small pictures and a control for each option. "Save as a look" writes the settings as a form, if the program sets `designer.Editor.WriteFile`. `Editor.Look`, `SetLook` and `SaveLook` do the same from code.
+- **Icons in the visual editor** — every widget, effect, motion, entrance, group of looks and command has its own, in the list of what can be added, the structure, the inspector and the toolbar. `screen.Type.Icon` and `Group` are those of a program's types. The list has headings, tooltips and a search, and no looks any more.
+- **Icons in a tree** — `treeview.PaintIcon` draws something before the label of each row.
+- **Widgets that know about the pointer inside them** — `widget.HoverWatcher` hears when it enters and leaves the widget or a child, and `widget.PassiveOverlay` with `overlay.WithPassive` is an overlay that takes no input, such as a tooltip.
+- **Buttons, checkboxes, sliders and text fields for screen readers** — they implement `a11y.Accessible`. The methods `AccessibleRole`, `AccessibleLabel` and `AccessibleValue` of a text field are now `AccessibilityRole`, `AccessibilityLabel` and `AccessibilityValue`.
 - **`screen.ColorValue`** — a color as a screen file has it.
 - **More effects in screen files** — `Trace`, `Wipe`, `Liquid`, `Particles`, `Veil`, `Flame`, `Lightning`, `Echo`, `Rough` and `Pixelate`, with more motions for `Move` and entrances for `Reveal`.
 - **Dropdowns with a search** — `dropdown.Searchable` puts a search field at the top of the menu, and typing on the closed dropdown opens it. Case and accents do not matter, the start of a word counts more than its middle, and `ItemDef.Keywords` are found too. `ItemDef.Group` makes headings, `PaintItem` draws items with a height of their own, `OnHighlight` tells which one the pointer or the keys are on, and `NoMatches` and `SearchPlaceholder` set the words. A painter chooses the colors and sizes with `MenuStyler`. In `.screen` files it is `searchable: true`. Other dropdowns are as before.
@@ -30,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Tooltips in a window** — they did not show at all, stood in the wrong place, and would have taken the next click. They also show for the widget with the focus now.
+- **The menu of a dropdown with a search** is as high as what it has found.
+- **The structure of the visual editor** has the colors of `designer.Style.Look` if there is no `Tree`.
 - **A slider inside other widgets** follows the pointer while it is dragged. It took the window's coordinates for its own, and jumped by the place of what is around it.
 - **The inspector of the visual editor scrolls** to the control that Tab reaches.
 - **Overlays in a window in memory** repaint when something in them changes, and a text field in an overlay keeps the focus when the window is laid out.

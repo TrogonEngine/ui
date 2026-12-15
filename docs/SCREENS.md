@@ -182,12 +182,24 @@ go run ./cmd/uiscreen docs                      # every widget and property
 
 Package `screen/designer` is that editor as a widget, for other programs. It keeps comments and the order of properties.
 
+What can be added stands under headings with an icon each, and a tooltip says what it is. Type in the field above to search, and Enter adds the best. A type that a program registers can bring both with `Type.Group` and `Type.Icon`, the text of an SVG file:
+
+```go
+lib.Register(screen.Type{Name: "Minimap", Doc: "Shows the level from above.", Group: "Game",
+	Icon: `<svg viewBox="0 0 16 16"><path d="M2 4l4-2 4 2 4-2v10l-4 2-4-2-4 2z" fill="none" stroke="#000" stroke-width="1.5"/><circle class="accent" cx="8" cy="8" r="1.5"/></svg>`,
+	// ...
+})
+```
+
+The colors are those of the editor: shapes with `class="accent"` have its accent, and the others that of the text.
+
 Select a text, a button or a look in them, and the inspector has the section "Look":
 
-- The menu shows every look on a word of the text, with the forms of effects in the folder and the looks of the program. Type to search in names, groups and tags. The canvas shows the look that the keys or the pointer are on, and Escape brings back the old one. "None" takes the look away. Other effects stay in each case.
-- Below are the presets, and a control for each option. Only what differs from the preset is written to the file. The arrow beside an option takes its setting back, and "Reset all" does it for all options.
-- "Save as a look" writes the look with its settings into a file of the folder, such as `MyGold.screen`, which is in the menu then. A program allows it with `Editor.WriteFile`.
-- "Replace by its effects" writes the effects of the look into the file, to change each of them.
+- It shows the look on a word of the text. The arrows on both sides, or the left and the right key, go to the one before and after. Many steps are undone as one.
+- A click, Enter or typing opens all looks, with the forms of effects in the folder and the looks of the program. Type to search in names, groups and tags, and choose a group below the field, with Tab and the arrows or the pointer. The canvas shows the look that the keys or the pointer are on, and Escape brings back the old one. "None" takes the look away. Other effects stay in each case.
+- Below are the presets as small pictures, and a control for each option. Only what differs from the preset is written to the file. The arrow at an option takes its setting back, and "Reset all options" does it for all.
+- "Save as a look" writes the look with its settings into a file of the folder, such as `MyGold.screen`, which is under "Saved" then. A program allows it with `Editor.WriteFile`.
+- "Split into effects" writes the effects of the look into the file, to change each of them.
 
 If a text has several looks, the section is for the selected one, or else for the first.
 

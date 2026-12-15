@@ -341,6 +341,7 @@ func TestLookPreviews(t *testing.T) {
 			for _, o := range w.App.Window().OverlayContentWidgets() {
 				o.(interface{ SetNeedsRedraw(bool) }).SetNeedsRedraw(true)
 			}
+			w.RequestRedraw() // without the wait for the next tick
 			w.Draw()
 		}
 		return *painted
