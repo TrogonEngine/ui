@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Screen files** — `screen` makes widgets from `.screen` files and shows a saved change at once. `screen/designer` is a visual editor for them, `cmd/uiscreen` edits, checks, draws and formats them, and `screen/game` shows them over a game with gamepad focus, a HUD and ready-made forms. See [docs/SCREENS.md](docs/SCREENS.md).
+- **`primitives.Extent`** — a widget's width and height are `Fixed`, `Hug` or `Fill` with a weight, each with a least and a most. Rows, columns, stacks and grids share one layout engine, and `widget.LayoutProblems` lists what does not fit.
+- **`offscreen.Window`** — a window that draws into an image, with input, overlays and animations.
 - **`WidgetBase.MoveChild`** ([#243](https://github.com/gogpu/ui/issues/243)) — reorders a child without detaching it, so a moved child keeps its state and its signal bindings.
 - **`widget.IsDetached`** — reports whether a widget was removed from a tree (`UnmountTree` ran on it: `RemoveChild`, a replaced root, a closed overlay) and has not been attached again. It is not "not mounted": a live widget a container added without a mount pass is not detached. Code that keeps references to widgets across frames, as the window does for pointer capture and hover, uses it to drop references to removed ones.
 - **Dropdown items from a signal** ([#243](https://github.com/gogpu/ui/issues/243)) — `dropdown.ItemsSignal`, `ItemsReadonlySignal` and `ItemsFn` set the items at runtime, with the same priority as the other widgets (ReadonlySignal > Signal > Fn > Static). Changing the list clamps the selected index, an empty list clears the selection and shows the placeholder, and the trigger repaints; an open menu picks the new list up on the next open.

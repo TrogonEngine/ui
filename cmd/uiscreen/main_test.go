@@ -77,7 +77,7 @@ func TestFormatDrawAndDocs(t *testing.T) {
 
 func TestSaveDoesNotOverwriteOthers(t *testing.T) {
 	name := write(t, t.TempDir(), "a.screen", "Column {}\n")
-	ed, err := open(name)
+	ed, err := open(name, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,5 +99,28 @@ func TestSaveDoesNotOverwriteOthers(t *testing.T) {
 	}
 	if save(); read() != ed.Text() {
 		t.Error("the second time does not save")
+	}
+}
+
+// The files in the guide are right, with the forms for games.
+func TestGuide(t *testing.T) {
+	guide, err := os.ReadFile("../../docs/SCREENS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, count := t.TempDir(), 0
+	for _, block := range strings.Split(string(guide), "```qml\n// ")[1:] {
+		name, rest, _ := strings.Cut(block, "\n")
+		src, _, _ := strings.Cut(rest, "```")
+		write(t, dir, name, src)
+		count++
+	}
+	write(t, dir, "form.screen", `Column { Field { label: "Name"; value: user.name } }`)
+	var out strings.Builder
+	if err := run([]string{"check", "-game", dir}, &out); err != nil || count != 3 {
+		t.Errorf("%d files: %v\n%s", count, err, &out)
+	}
+	if err := run([]string{"check", filepath.Join(dir, "hud.screen")}, &out); err == nil {
+		t.Error("the forms for games are there without -game")
 	}
 }

@@ -18,6 +18,7 @@ Keep desktop imports under `github.com/gogpu/ui`. Copy the UI requirement and ma
 
 - Start with the [hello example](examples/hello/) or the [docking demo](examples/ide/).
 - Render without a window using [offscreen](offscreen/). Select a theme explicitly.
+- Write layouts in [screen files](docs/SCREENS.md), with a visual editor and reload on save.
 - See [architecture](docs/ARCHITECTURE.md) and [custom widgets and themes](docs/EXTENSIONS.md).
 
 [MIT license](LICENSE) · Andrey Kolkov and GoGPU Contributors

@@ -8,6 +8,7 @@
 //	uiscreen docs                          print the reference of the format
 //
 // It does not know the program's values, so it shows their names instead.
+// With -game, files can use the forms of package screen/game.
 package main
 
 import (
@@ -32,6 +33,7 @@ import (
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/screen"
 	"github.com/gogpu/ui/screen/designer"
+	"github.com/gogpu/ui/screen/game"
 	"github.com/gogpu/ui/theme/material3"
 	"github.com/gogpu/ui/widget"
 )
@@ -51,6 +53,7 @@ func run(args []string, out io.Writer) error {
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	size := flags.String("size", "1280x720", "size of the window that the screen is for")
+	forms := flags.Bool("game", false, "let screens use the forms for games, such as Meter and PauseMenu")
 	switch cmd := args[0]; cmd {
 	case "docs":
 		_, err := io.WriteString(out, screen.NewLibrary().Reference())
@@ -65,7 +68,7 @@ func run(args []string, out io.Writer) error {
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
-		return check(flags.Args(), *size, *asJSON, out)
+		return check(flags.Args(), *size, *forms, *asJSON, out)
 	case "draw":
 		to := flags.String("o", "screen.png", "picture to write")
 		scale := flags.Float64("scale", 1, "pixels for each pixel of the layout")
@@ -75,7 +78,7 @@ func run(args []string, out io.Writer) error {
 		if flags.NArg() != 1 {
 			return errors.New("draw needs one file")
 		}
-		return draw(flags.Arg(0), *size, *to, float32(*scale))
+		return draw(flags.Arg(0), *size, *forms, *to, float32(*scale))
 	case "edit":
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
@@ -83,7 +86,7 @@ func run(args []string, out io.Writer) error {
 		if flags.NArg() != 1 {
 			return errors.New("edit needs one file")
 		}
-		return edit(flags.Arg(0), *size)
+		return edit(flags.Arg(0), *size, *forms)
 	}
 	return errors.New(usage)
 }
@@ -163,7 +166,7 @@ type problem struct {
 	Message string `json:"message"`
 }
 
-func check(names []string, size string, asJSON bool, out io.Writer) error {
+func check(names []string, size string, game, asJSON bool, out io.Writer) error {
 	window, err := parseSize(size)
 	if err != nil {
 		return err
@@ -183,7 +186,7 @@ func check(names []string, size string, asJSON bool, out io.Writer) error {
 		return err
 	}
 	err = each(names, func(name string) error {
-		ed, err := open(name)
+		ed, err := open(name, game)
 		if err != nil {
 			return err
 		}
@@ -212,11 +215,19 @@ func check(names []string, size string, asJSON bool, out io.Writer) error {
 	return err
 }
 
-func open(name string) (*designer.Editor, error) {
-	return designer.Open(filepath.Base(name), screen.Options{Files: os.DirFS(filepath.Dir(name))})
+func open(name string, forms bool) (*designer.Editor, error) {
+	return designer.Open(filepath.Base(name), options(name, forms))
 }
 
-func draw(name, size, to string, scale float32) error {
+func options(name string, forms bool) screen.Options {
+	files := os.DirFS(filepath.Dir(name))
+	if forms {
+		files = game.Files(files)
+	}
+	return screen.Options{Files: files}
+}
+
+func draw(name, size string, game bool, to string, scale float32) error {
 	window, err := parseSize(size)
 	if err != nil {
 		return err
@@ -224,7 +235,7 @@ func draw(name, size, to string, scale float32) error {
 	if scale <= 0 || scale > 8 {
 		return errors.New("the scale must be from 0 to 8")
 	}
-	ed, err := open(name)
+	ed, err := open(name, game)
 	if err != nil {
 		return err
 	}
@@ -239,14 +250,14 @@ func draw(name, size, to string, scale float32) error {
 	return errors.Join(png.Encode(f, ed.Picture(scale)), f.Close())
 }
 
-func edit(name, size string) error {
+func edit(name, size string, game bool) error {
 	window, err := parseSize(size)
 	if err != nil {
 		return err
 	}
-	ed, err := open(name)
+	ed, err := open(name, game)
 	if errors.Is(err, fs.ErrNotExist) {
-		ed, err = designer.NewEditor(filepath.Base(name), "", screen.Options{Files: os.DirFS(filepath.Dir(name))}), nil
+		ed, err = designer.NewEditor(filepath.Base(name), "", options(name, game)), nil
 	}
 	if err != nil {
 		return err

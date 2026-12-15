@@ -173,7 +173,10 @@
 | `registry/` | Widget registry | `Registry`, `Category`, widget/context/canvas type aliases |
 | `plugin/` | Plugin system | `Plugin`, `Manager`, `PluginContext`, `Dependency`, `AssetLoader` |
 | `render/` | Public Canvas factory | `NewCanvas` (wraps internal/render) |
-| `offscreen/` | Headless widget rendering (no GPU/window) | `Renderer`, `NewRenderer`, `WithTheme`, `WithScale`, `WithBackground` |
+| `offscreen/` | Headless widget rendering (no GPU/window) | `Renderer`, `NewRenderer`, `Window`, `WithTheme`, `WithScale`, `WithBackground` |
+| `screen/` | Layouts in `.screen` files, reloaded on save ([guide](SCREENS.md)) | `Screen`, `Open`, `Options`, `Data`, `Library`, `Look` |
+| `screen/designer/` | Visual editor for screen files | `Editor`, `Designer` |
+| `screen/game/` | Menus, HUD and forms over a game | `UI`, `Options`, `Files` |
 
 ### Internal Packages
 
