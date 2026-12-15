@@ -158,6 +158,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 			ds.SetDeviceScale(ctx.Scale())
 		}
 	}
+	UseTextFonts(ctx, recorder)
 	StampScreenOrigin(w, canvas)
 	recorder.PushTransform(geometry.Pt(-bounds.Min.X, -bounds.Min.Y))
 
@@ -199,6 +200,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 // while dirty layers re-compose. This function provides the same guarantee
 // at the DrawTree level: clean parent + dirty child = child still draws.
 func visitDirtyChildBoundaries(w Widget, ctx Context, canvas Canvas, stats *DrawStats) {
+	ctx = scopeContext(w, ctx)
 	for _, child := range w.Children() {
 		if child == nil {
 			continue

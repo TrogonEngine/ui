@@ -427,6 +427,7 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	rb.cachedScene.Reset()
 
 	recorder := internalRender.NewSceneCanvas(rb.cachedScene.(*scene.Scene), w, h)
+	widget.UseTextFonts(ctx, recorder)
 	rb.child.Draw(ctx, recorder)
 	recorder.Close()
 

@@ -72,6 +72,8 @@ type DrawStatsProvider interface {
 // so subsequent frames will see the tree as clean unless new signal
 // changes mark widgets dirty again.
 //
+// Text is painted with the fonts of ctx; see [UseTextFonts].
+//
 // If w is nil, DrawTree returns zero stats and does nothing.
 func DrawTree(w Widget, ctx Context, canvas Canvas) DrawStats {
 	var stats DrawStats
@@ -86,6 +88,7 @@ func DrawTree(w Widget, ctx Context, canvas Canvas) DrawStats {
 		defer setter.SetDrawStats(nil)
 	}
 
+	defer UseTextFonts(ctx, canvas)()
 	drawTreeRecursive(w, ctx, canvas, &stats)
 	return stats
 }

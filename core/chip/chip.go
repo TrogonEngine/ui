@@ -137,7 +137,7 @@ func (w *Widget) applySelected(sel bool) {
 }
 
 // Layout calculates the chip's preferred size within the given constraints.
-func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	// Query LayoutMetrics from painter (type assert with default fallback).
 	lm := resolveChipLayoutMetrics(w.painter)
 
@@ -145,7 +145,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	minW := lm.ChipMinWidth()
 	padX := lm.ChipPadding()
 
-	textWidth := render.TextWidth(w.cfg.ResolvedLabel(), fontSize, false)
+	textWidth := render.TextWidth(ctx, w.cfg.ResolvedLabel(), fontSize, false)
 
 	contentW := textWidth + padX*2
 	if contentW < minW {

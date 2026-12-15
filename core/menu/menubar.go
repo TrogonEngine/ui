@@ -78,7 +78,7 @@ func (b *Bar) IsFocusable() bool {
 
 // Layout calculates the menu bar's preferred size.
 // The bar occupies the full available width and a fixed height.
-func (b *Bar) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (b *Bar) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	preferred := geometry.Sz(constraints.MaxWidth, dfltBarHeight)
 	if preferred.Width >= geometry.Infinity {
 		preferred.Width = 400 // reasonable fallback
@@ -86,16 +86,16 @@ func (b *Bar) Layout(_ widget.Context, constraints geometry.Constraints) geometr
 	size := constraints.Constrain(preferred)
 
 	// Compute label rectangles.
-	b.computeMenuRects(size)
+	b.computeMenuRects(ctx, size)
 	return size
 }
 
 // computeMenuRects calculates the bounding rectangle for each top-level menu label.
-func (b *Bar) computeMenuRects(barSize geometry.Size) {
+func (b *Bar) computeMenuRects(ctx widget.Context, barSize geometry.Size) {
 	b.menuRects = make([]geometry.Rect, len(b.menus))
 	x := float32(0)
 	for i, m := range b.menus {
-		labelWidth := render.TextWidth(m.Label, dfltFontSize, false) + dfltBarPaddingH*2
+		labelWidth := render.TextWidth(ctx, m.Label, dfltFontSize, false) + dfltBarPaddingH*2
 		if labelWidth < dfltBarMinLabelWidth {
 			labelWidth = dfltBarMinLabelWidth
 		}
@@ -317,7 +317,7 @@ func (b *Bar) openMenu(ctx widget.Context, index int) {
 	topMenu := b.menus[index]
 
 	// Create menu panel.
-	panel := newMenuPanel(topMenu.Items, b.painter, func(item *MenuItem) {
+	panel := newMenuPanel(ctx, topMenu.Items, b.painter, func(item *MenuItem) {
 		b.closeMenu(ctx)
 		if item != nil && item.OnAction != nil {
 			item.OnAction()
@@ -329,7 +329,7 @@ func (b *Bar) openMenu(ctx widget.Context, index int) {
 	// Position below the label.
 	absRects := b.toAbsoluteRects()
 	labelRect := absRects[index]
-	menuSz := menuSize(topMenu.Items)
+	menuSz := menuSize(ctx, topMenu.Items)
 	windowSize := ctx.WindowSize()
 	pos := overlay.Position(overlay.PlacementBelow, labelRect, menuSz, windowSize, 0)
 	panel.SetBounds(geometry.FromPointSize(pos, menuSz))

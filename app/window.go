@@ -416,13 +416,36 @@ func (w *Window) Theme() *theme.Theme {
 
 // setTheme updates the window's theme and marks layout as dirty.
 func (w *Window) setTheme(t *theme.Theme) {
+	fonts := widget.TextFontsOf(w.ctx)
 	w.theme = t
 	w.ctx.SetThemeProvider(t)
+	if !widget.TextFontsOf(w.ctx).Equal(fonts) {
+		w.invalidateText()
+	}
 	w.needsLayout = true
 	w.needsRedraw = true
 	w.needsFullRepaint = true
 	if w.root != nil {
 		widget.MarkRedrawInTree(w.root)
+	}
+}
+
+// invalidateText discards every cached size and recorded scene, because text
+// is measured and painted in other fonts from now on.
+func (w *Window) invalidateText() {
+	roots := []widget.Widget{w.root}
+	for _, o := range w.overlays.List() {
+		roots = append(roots, o)
+	}
+	for _, root := range roots {
+		if root == nil {
+			continue
+		}
+		if lc, ok := root.(interface{ InvalidateLayoutCache() }); ok {
+			lc.InvalidateLayoutCache()
+		}
+		widget.InvalidateLayoutTree(root)
+		invalidateScenesInTree(root)
 	}
 }
 

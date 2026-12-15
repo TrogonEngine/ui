@@ -216,7 +216,7 @@ func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 	for i, item := range w.cfg.items { //nolint:gocritic // Item is read-only here
 		switch item.Kind {
 		case ItemButton:
-			fixedWidth += w.buttonItemWidth(item)
+			fixedWidth += w.buttonItemWidth(ctx, item)
 		case ItemSeparator:
 			fixedWidth += separatorWidth
 		case ItemSpacer:
@@ -255,7 +255,7 @@ func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 		var itemW float32
 		switch item.Kind {
 		case ItemButton:
-			itemW = w.buttonItemWidth(item)
+			itemW = w.buttonItemWidth(ctx, item)
 		case ItemSeparator:
 			itemW = separatorWidth
 		case ItemSpacer:
@@ -283,9 +283,9 @@ func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 }
 
 // buttonItemWidth calculates the width for a button item.
-func (w *Widget) buttonItemWidth(item Item) float32 {
+func (w *Widget) buttonItemWidth(ctx widget.Context, item Item) float32 {
 	if item.ShowLabel && item.Label != "" {
-		textW := render.TextWidth(item.Label, defaultFontSize, false)
+		textW := render.TextWidth(ctx, item.Label, defaultFontSize, false)
 		width := iconPadding + maxIconSize + textIconGap + textW + iconPadding
 		if width < textButtonMinWidth {
 			width = textButtonMinWidth

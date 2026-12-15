@@ -102,7 +102,7 @@ func (w *Widget) IsFocusable() bool {
 }
 
 // Layout calculates the checkbox's preferred size within the given constraints.
-func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	// Query LayoutMetrics from painter (type assert with default fallback).
 	lm := resolveCheckboxLayoutMetrics(w.painter)
 
@@ -116,7 +116,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 
 	label := w.cfg.ResolvedLabel()
 	if label != "" {
-		totalWidth += gap + render.TextWidth(label, fontSize, false)
+		totalWidth += gap + render.TextWidth(ctx, label, fontSize, false)
 	}
 
 	// Ensure minimum height.

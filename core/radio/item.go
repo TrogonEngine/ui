@@ -89,7 +89,7 @@ func (it *Item) IsFocusable() bool {
 }
 
 // Layout calculates the item's preferred size within the given constraints.
-func (it *Item) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (it *Item) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	// Query LayoutMetrics from painter (type assert with default fallback).
 	lm := resolveRadioLayoutMetrics(it.painter)
 
@@ -102,7 +102,7 @@ func (it *Item) Layout(_ widget.Context, constraints geometry.Constraints) geome
 	totalHeight := radius*2 + pad*2
 
 	if it.label != "" {
-		totalWidth += gap + render.TextWidth(it.label, fontSize, false)
+		totalWidth += gap + render.TextWidth(ctx, it.label, fontSize, false)
 	}
 
 	if totalHeight < itemMinHeight {

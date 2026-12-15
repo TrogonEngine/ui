@@ -112,7 +112,7 @@ func (w *Widget) IsFocusable() bool {
 }
 
 // Layout calculates the button's preferred size within the given constraints.
-func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	// Query LayoutMetrics from painter (type assert with default fallback).
 	lm := resolveButtonLayoutMetrics(w.painter)
 
@@ -121,7 +121,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	padX, padY := lm.ButtonPadding(w.cfg.size)
 
 	// Some painters draw filled buttons in bold, the wider weight.
-	textWidth := render.TextWidth(w.cfg.ResolvedText(), fontSize, w.cfg.variant == Filled)
+	textWidth := render.TextWidth(ctx, w.cfg.ResolvedText(), fontSize, w.cfg.variant == Filled)
 
 	totalWidth := textWidth + padX*2
 	totalHeight := height

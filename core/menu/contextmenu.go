@@ -54,7 +54,7 @@ func (cm *ContextMenu) Show(ctx widget.Context, position geometry.Point) {
 
 	cm.open = true
 
-	panel := newMenuPanel(cm.items, cm.painter, func(item *MenuItem) {
+	panel := newMenuPanel(ctx, cm.items, cm.painter, func(item *MenuItem) {
 		cm.Hide(ctx)
 		if item != nil && item.OnAction != nil {
 			item.OnAction()
@@ -64,7 +64,7 @@ func (cm *ContextMenu) Show(ctx widget.Context, position geometry.Point) {
 	})
 
 	// Position at the given point, clamping to viewport.
-	menuSz := menuSize(cm.items)
+	menuSz := menuSize(ctx, cm.items)
 	windowSize := ctx.WindowSize()
 
 	// Create a zero-size anchor at the click position.
