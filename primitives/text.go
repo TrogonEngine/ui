@@ -158,11 +158,12 @@ func (t *TextWidget) ContentSignal(sig state.ReadonlySignal[string]) *TextWidget
 //	    textfx.Fill{Paint: textfx.Paint{Colors: []widget.Color{top, bottom}, Angle: 90}},
 //	)
 //
-// The letters stand where they would without effects, and effects that reach
-// beyond them do not change the layout: give the text room where others must
-// not touch it. A container that clips its content, such as a scroll view,
-// clips them too. Effects that move keep the window drawing as long as the
-// text can be seen.
+// The letters stand where they would without effects. Only a GPU, which puts
+// the letters of small plain texts on whole pixels, sets those up to a few
+// pixels apart. Effects that reach beyond the letters do not change the layout:
+// give the text room where others must not touch it. A container that clips its
+// content, such as a scroll view, clips them too. Effects that move keep the
+// window drawing as long as the text can be seen.
 //
 // A glyph without an outline, such as a color emoji, is left out, as it is
 // from a plain text. A canvas that cannot draw [widget.ScaledImageDrawer]
