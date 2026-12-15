@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Scale of the interface** — `App.SetScale` and `app.WithScale` make all of it larger or smaller while the window is open, such as from an options menu. It also follows the text size that the person has set in the system, unless `app.WithSystemTextSize(false)`. `App.Zoom` is both together, for programs that take positions from the platform themselves. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md#scale-and-text-size).
 - **Screen files** — `screen` makes widgets from `.screen` files and shows a saved change at once. `screen/designer` is a visual editor for them, `cmd/uiscreen` edits, checks, draws and formats them, and `screen/game` shows them over a game with gamepad focus, a HUD and ready-made forms. See [docs/SCREENS.md](docs/SCREENS.md).
 - **Text effects** — `Effects`, `EffectsFn` and `EffectsSignal` of a `TextWidget` paint its text with the effects of package `textfx`: shadows, outlines, glows, bevels, gradients, moving letters and more. `button.Effects` does it for a button's label. In `.screen` files they are elements inside a `Text` or a `Button`, `Effects { ... }` makes a list of them for other files, and the visual editor adds, orders and edits them. The letters stand where they would without effects, up to the rounding of small plain text on a GPU, an unchanged text is painted once, and an animated one follows the window's clock.
 - **Antialiasing of text** — `TextWidget.Antialias`, `button.Antialias` and `antialias` in `.screen` files choose normal, high or no antialiasing. The letters stand in the same place with each, and plain text with the normal one is drawn as before.
@@ -34,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Windows at fractional scales** — the last pixels at the right and bottom edges stayed uncovered at some sizes, boundary textures were stretched over a fraction of a pixel more or less than they have, and boundaries with a fraction of a unit in their size lost their last row.
 - **Tooltips in a window** — they did not show at all, stood in the wrong place, and would have taken the next click. They also show for the widget with the focus now.
 - **The menu of a dropdown with a search** is as high as what it has found.
 - **The structure of the visual editor** has the colors of `designer.Style.Look` if there is no `Tree`.
