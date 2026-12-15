@@ -69,7 +69,6 @@ func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle) *fie
 		for i := range f.dist {
 			f.dist[i] = nothing
 		}
-		clear(f.near)
 	} else {
 		f.measure(r, edges)
 	}

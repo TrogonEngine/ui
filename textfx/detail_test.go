@@ -70,6 +70,21 @@ func TestPerLetterShadow(t *testing.T) {
 	}
 }
 
+// Letters so faint that they have no edge still are who they are.
+func TestFaintLetters(t *testing.T) {
+	text := twoBoxes(120)
+	p := colors(Linear, 0, 0xff0000, 0x0000ff)
+	p.PerLetter = true
+	img, at := paint(t, text, 0, Fill{Paint: p})
+	if a, b := pixelAt(img, at, 12, 40), pixelAt(img, at, 52, 40); a[0] < 90 || !near(a, b, 1) {
+		t.Errorf("the letters begin with %v and %v", a, b)
+	}
+	img, at = paint(t, text, 0, Fill{}, Reveal{Amount: 0.5})
+	if a, b := pixelAt(img, at, 25, 40), pixelAt(img, at, 65, 40); a[3] != 120 || b[3] != 0 {
+		t.Errorf("alpha of the letters = %d and %d, want 120 and 0", a[3], b[3])
+	}
+}
+
 // Where a bevel ends, the surface turns to the light on its way. That is no
 // place for a bright spot.
 func TestBevelHasNoLine(t *testing.T) {
