@@ -92,6 +92,8 @@ func sourceReach(effects []Effect) float32 {
 			far = max(far, e.Size)
 		case Extrude:
 			far = max(far, e.Spread)
+		case Bevel:
+			far = max(far, e.Soft/2*blurReach)
 		}
 	}
 	return far

@@ -18,10 +18,14 @@ type field struct {
 	dist []float32
 	// near is the letter that a pixel belongs to, the nearest one outside.
 	near []int32
-	// slopeX and slopeY point to where dist grows, a little smoothed. They
-	// are shorter than 1 where edges from several sides meet.
+	// edges are the pieces of the outline, and edge is the nearest one of each
+	// pixel. They are only needed for the slopes.
+	edges []edge
+	edge  []int32
+	// slopeX and slopeY point to where dist grows, with the length 1.
 	slopeX, slopeY []float32
 	steep          bool // every picture needs them
+	wide           bool // they are known everywhere, not only at the letters
 	// alpha and blur of each letter, or nil if all letters fully show.
 	alpha, blur []float32
 	// core is the largest distance in the letters, and cores in each of them.
@@ -68,9 +72,9 @@ func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle, hard
 	if hard {
 		f.thicken(r)
 	}
-	edges := f.edges()
+	edges := f.findEdges()
 	f.joinCorners(r, edges)
-	if len(edges) == 0 {
+	if f.edges = edges; len(edges) == 0 {
 		for i := range f.dist {
 			f.dist[i] = nothing
 		}
@@ -176,8 +180,8 @@ func (f *field) thicken(r *Renderer) {
 	})
 }
 
-// edges finds the outline in every pixel that it goes through.
-func (f *field) edges() []edge {
+// findEdges finds the outline in every pixel that it goes through.
+func (f *field) findEdges() []edge {
 	rows := make([][]edge, f.h)
 	parallel(f.h-2, rowGrain(f.w), func(from, to int) {
 		var found []edge
@@ -486,7 +490,7 @@ func straightEdge(nx, ny, cover float32) float32 {
 func (f *field) measure(r *Renderer, edges []edge) {
 	w, h := f.w, f.h
 	found := r.ints(w * h) // index of the edge, or -1
-	defer r.freeInts(found)
+	f.edge = found
 	const columns = 64
 	parallel((w+columns-1)/columns, 1, func(from, to int) {
 		for c := from; c < to; c++ {
@@ -503,7 +507,7 @@ func (f *field) measure(r *Renderer, edges []edge) {
 	})
 	parallel(h, rowGrain(w), func(from, to int) {
 		for y := from; y < to; y++ {
-			f.rowDistance(y, nearest, edges)
+			f.rowDistance(y, nearest, found[y*w:(y+1)*w], edges)
 		}
 	})
 }
@@ -599,7 +603,7 @@ func nearestInRow(out, found []int32, edges []edge, y int, hull []parabola) {
 	}
 }
 
-func (f *field) rowDistance(y int, nearest []int32, edges []edge) {
+func (f *field) rowDistance(y int, nearest, refined []int32, edges []edge) {
 	w := f.w
 	row := nearest[y*w : (y+1)*w]
 	above, below := row, row
@@ -631,6 +635,7 @@ func (f *field) rowDistance(y int, nearest []int32, edges []edge) {
 		if x+1 < w && row[x+1] != i {
 			try(row[x+1])
 		}
+		refined[x] = e
 		d := float32(math.Sqrt(float64(best)))
 		if cover[x] < 0.5 {
 			d = -d
@@ -654,6 +659,17 @@ func (e *edge) distance(x, y float32) float32 {
 	return px*px + py*py
 }
 
+// nearest returns the point of the edge that is the nearest to another.
+func (e *edge) nearest(x, y float32) (float32, float32) {
+	dx, dy := e.x1-e.x0, e.y1-e.y0
+	l := dx*dx + dy*dy
+	if l == 0 {
+		return e.x0, e.y0
+	}
+	t := min(max(((x-e.x0)*dx+(y-e.y0)*dy)/l, 0), 1)
+	return e.x0 + t*dx, e.y0 + t*dy
+}
+
 // findCores finds how deep the letters are.
 func (f *field) findCores(n int) {
 	f.cores = make([]float32, n)
@@ -672,41 +688,139 @@ func (f *field) findCores(n int) {
 	}
 }
 
-// addSlopes works out slopeX and slopeY.
-func (f *field) addSlopes(r *Renderer) {
-	if f.slopeX != nil {
+// slopeFar is how far from the letters the slopes are known if not everywhere.
+const slopeFar = -3
+
+// addSlopes works out slopeX and slopeY. In the letters it looks away from the
+// nearest edge, and then smooths that along it, so that a curve has no facets
+// and a fold stays sharp. Around the letters it looks at how dist changes.
+func (f *field) addSlopes(r *Renderer, wide bool) {
+	n := f.w * f.h
+	first := f.slopeX == nil
+	if !first && (f.wide || !wide) {
 		return
 	}
-	w, h := f.w, f.h
-	f.slopeX, f.slopeY = r.floats(w*h), r.floats(w*h)
-	parallel(h, rowGrain(w), func(from, to int) {
-		for y := from; y < to; y++ {
-			row := func(dy int) []float32 {
-				j := min(max(y+dy, 0), h-1)
-				return f.dist[j*w : (j+1)*w]
+	f.wide = wide
+	if first {
+		f.slopeX, f.slopeY = r.floats(n), r.floats(n)
+		clear(f.slopeX)
+		clear(f.slopeY)
+	}
+	if len(f.edges) == 0 {
+		return
+	}
+	if first {
+		rawX, rawY := r.floats(n), r.floats(n)
+		defer r.free(rawX)
+		defer r.free(rawY)
+		parallel(f.h, rowGrain(f.w), func(from, to int) {
+			for i := from * f.w; i < to*f.w; i++ {
+				// The smoothing looks at two more pixels.
+				if f.dist[i] > slopeFar-3 {
+					rawX[i], rawY[i] = f.slope(i%f.w, i/f.w, &f.edges[f.edge[i]])
+				} else {
+					rawX[i], rawY[i] = 0, 0
+				}
 			}
-			a, b, c, d, e := row(-2), row(-1), row(0), row(1), row(2)
-			outX, outY := f.slopeX[y*w:(y+1)*w], f.slopeY[y*w:(y+1)*w]
-			// Sums over the columns, with weights that smooth, and with
-			// weights that find the slope. Then the same along the row.
-			var sm, sl [5]float32
-			column := func(x int) (float32, float32) {
-				x = min(max(x, 0), w-1)
-				return a[x] + 4*b[x] + 6*c[x] + 4*d[x] + e[x], e[x] - a[x] + 2*(d[x]-b[x])
+		})
+		parallel(f.h, rowGrain(f.w), func(from, to int) {
+			for y := from; y < to; y++ {
+				f.smoothSlopes(rawX, rawY, y)
 			}
-			for i := range 4 {
-				sm[i+1], sl[i+1] = column(i - 2)
+		})
+	}
+	if wide {
+		parallel(f.h, rowGrain(f.w), func(from, to int) {
+			for i := from * f.w; i < to*f.w; i++ {
+				if f.dist[i] <= slopeFar {
+					f.slopeX[i], f.slopeY[i] = f.change(i%f.w, i/f.w)
+				}
 			}
-			for x := range outX {
-				copy(sm[:], sm[1:])
-				copy(sl[:], sl[1:])
-				sm[4], sl[4] = column(x + 2)
-				const scale = 1.0 / 128
-				outX[x] = (sm[4] - sm[0] + 2*(sm[3]-sm[1])) * scale
-				outY[x] = (sl[0] + 4*sl[1] + 6*sl[2] + 4*sl[3] + sl[4]) * scale
+		})
+	}
+}
+
+// slope returns the direction in which the distance grows at a pixel.
+func (f *field) slope(x, y int, e *edge) (float32, float32) {
+	qx, qy := e.nearest(float32(x), float32(y))
+	dx, dy := float32(x)-qx, float32(y)-qy
+	if f.dist[y*f.w+x] < 0 {
+		dx, dy = -dx, -dy
+	}
+	n := dx*dx + dy*dy
+	if n < 0.25 && x > 0 && y > 0 && x < f.w-1 && y < f.h-1 {
+		// Too close to say. Look across the edge instead.
+		i := y*f.w + x
+		gx, gy := f.cover[i+1]-f.cover[i-1], f.cover[i+f.w]-f.cover[i-f.w]
+		if tx, ty := e.y0-e.y1, e.x1-e.x0; tx != 0 || ty != 0 {
+			if tx*gx+ty*gy < 0 {
+				tx, ty = -tx, -ty
+			}
+			gx, gy = tx, ty
+		}
+		if g := gx*gx + gy*gy; g > 1e-6 {
+			dx, dy, n = gx, gy, g
+		}
+	}
+	if n < 1e-12 {
+		return 0, 0
+	}
+	n = 1 / float32(math.Sqrt(float64(n)))
+	return dx * n, dy * n
+}
+
+// smoothSlopes writes a row of slopes: the mean of those around that point in
+// about the same direction.
+func (f *field) smoothSlopes(rawX, rawY []float32, y int) {
+	const far, same = 2, 0.8
+	weights := [2*far + 1]float32{1, 4, 6, 4, 1}
+	for x := range f.w {
+		i := y*f.w + x
+		if f.dist[i] <= slopeFar {
+			continue
+		}
+		if f.dist[i] < -1 {
+			f.slopeX[i], f.slopeY[i] = f.change(x, y)
+			continue
+		}
+		ax, ay := rawX[i], rawY[i]
+		if x < far || y < far || x >= f.w-far || y >= f.h-far {
+			f.slopeX[i], f.slopeY[i] = ax, ay
+			continue
+		}
+		var sx, sy float32
+		for dy := -far; dy <= far; dy++ {
+			j := i + dy*f.w - far
+			for k, w := range weights {
+				bx, by := rawX[j+k], rawY[j+k]
+				if ax*bx+ay*by > same {
+					w *= weights[dy+far]
+					sx += bx * w
+					sy += by * w
+				}
 			}
 		}
-	})
+		n := 1 / float32(math.Sqrt(float64(max(sx*sx+sy*sy, 1e-12))))
+		f.slopeX[i], f.slopeY[i] = sx*n, sy*n
+	}
+}
+
+// change returns the direction in which dist grows around a pixel.
+func (f *field) change(x, y int) (float32, float32) {
+	if f.w < 5 || f.h < 5 {
+		return 0, 0
+	}
+	i := min(max(y, 2), f.h-3)*f.w + min(max(x, 2), f.w-3)
+	var sum, diff [5]float32 // of the columns
+	for k := range sum {
+		at := func(dy int) float32 { return f.dist[i+dy*f.w+k-2] }
+		a, b, c, d, e := at(-2), at(-1), at(0), at(1), at(2)
+		sum[k], diff[k] = a+4*b+6*c+4*d+e, e-a+2*(d-b)
+	}
+	dx := sum[4] - sum[0] + 2*(sum[3]-sum[1])
+	dy := diff[0] + 4*diff[1] + 6*diff[2] + 4*diff[3] + diff[4]
+	n := 1 / float32(math.Sqrt(float64(max(dx*dx+dy*dy, 1e-12))))
+	return dx * n, dy * n
 }
 
 // sample returns the bilinear value of a plane of the field. Outside of it is
@@ -738,4 +852,5 @@ func (f *field) release(r *Renderer) {
 	r.free(f.slopeX)
 	r.free(f.slopeY)
 	r.freeInts(f.near)
+	r.freeInts(f.edge)
 }

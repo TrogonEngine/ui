@@ -231,14 +231,15 @@ func give[T any](spare *[][]T, b []T) {
 // layer is something about the pixels of the field that stays the same while
 // the colors change.
 type layer struct {
-	data []float32
-	used bool
+	data  []float32
+	folds [][]rough // of a bevel, by rows
+	used  bool
 }
 
 // layerKey says what a layer was made for.
 type layerKey struct {
-	kind    layerKind
-	a, b, c [2]float32
+	kind       layerKind
+	a, b, c, d [2]float32
 }
 
 type layerKind uint8
@@ -257,17 +258,25 @@ const (
 
 // layer returns n numbers, which build fills when they are new.
 func (r *Renderer) layer(key layerKey, n int, build func(data []float32)) []float32 {
+	data, _ := r.foldedLayer(key, n, func(data []float32) [][]rough {
+		build(data)
+		return nil
+	})
+	return data
+}
+
+func (r *Renderer) foldedLayer(key layerKey, n int, build func(data []float32) [][]rough) ([]float32, [][]rough) {
 	if l := r.layers[key]; l != nil {
 		l.used = true
-		return l.data
+		return l.data, l.folds
 	}
 	data := r.floats(n)
-	build(data)
+	folds := build(data)
 	if r.layers == nil {
 		r.layers = map[layerKey]*layer{}
 	}
-	r.layers[key] = &layer{data: data, used: true}
-	return data
+	r.layers[key] = &layer{data: data, folds: folds, used: true}
+	return data, folds
 }
 
 // plan is everything that must be done for each row.

@@ -30,6 +30,13 @@ func (p *pixel) light(c *pixel, cover float32) {
 	p[3] += c[3] * cover * (1 - p[3])
 }
 
+// add adds a part of another color, to mix several.
+func (p *pixel) add(c *pixel, part float32) {
+	for i := range p {
+		p[i] += c[i] * part
+	}
+}
+
 func (p *pixel) scale(k float32) {
 	p[0] *= k
 	p[1] *= k

@@ -160,7 +160,8 @@ func cleanGlow(e Glow) Effect {
 func cleanBevel(e Bevel) Effect {
 	e.Depth, e.Round, e.Light = length(e.Depth), part(e.Round), angle(e.Light)
 	e.Elevation = num(or(e.Elevation, 45), 0, 90, 45)
-	e.Shine = part(e.Shine)
+	e.Shine, e.Soft = part(e.Shine), length(e.Soft)
+	e.Mirror = cleanPaint(e.Mirror)
 	e.Highlight, e.Shade = cleanColor(e.Highlight), cleanColor(e.Shade)
 	if e.Highlight == (widget.Color{}) {
 		e.Highlight = widget.ColorWhite
@@ -272,6 +273,8 @@ func paintOf(e Effect) Paint {
 		return e.Paint
 	case Shine:
 		return e.Paint
+	case Bevel:
+		return e.Mirror
 	case Dissolve:
 		return e.Paint
 	}
