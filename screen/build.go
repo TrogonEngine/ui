@@ -131,6 +131,7 @@ type builder struct {
 	view  *View
 	forms map[string]*form
 	errs  Errors
+	fails int // how often there was one, also the same one again
 	depth int
 }
 
@@ -164,6 +165,7 @@ type bound struct {
 
 func (b *builder) fail(s *scope, pos Pos, format string, args ...any) {
 	e := &Error{File: s.file, Pos: pos, Msg: fmt.Sprintf(format, args...)}
+	b.fails++
 	// A form that is used twice has its mistakes once.
 	if !slices.ContainsFunc(b.errs, func(x *Error) bool { return *x == *e }) {
 		b.errs = append(b.errs, e)
@@ -248,7 +250,7 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 	if t == nil {
 		return b.use(n, s, top)
 	}
-	before := len(b.errs)
+	before := b.fails
 	a := b.args(n, s, t)
 	if t.Children == NoChildren && len(a.kids) > 0 {
 		b.fail(s, a.kids[0].Pos, "%s cannot have widgets inside", n.Type)
@@ -263,7 +265,7 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 			}
 		}
 	}
-	if a.bad || len(b.errs) > before || !t.rows && len(a.Children) != len(a.kids) {
+	if a.bad || b.fails > before || !t.rows && len(a.Children) != len(a.kids) {
 		return nil
 	}
 	w := t.New(a)
@@ -273,7 +275,7 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 // args collects and checks the values of a node.
 func (b *builder) args(n *Node, s *scope, t *Type) *Args {
 	a := &Args{b: b, node: n, in: s, values: map[string]bound{}}
-	before := len(b.errs)
+	before := b.fails
 	for _, it := range n.Items {
 		if it.Child != nil {
 			a.kids = append(a.kids, it.Child)
@@ -303,7 +305,7 @@ func (b *builder) args(n *Node, s *scope, t *Type) *Args {
 		b.check(p, v)
 		a.values[it.Name] = v
 	}
-	a.bad = len(b.errs) > before
+	a.bad = b.fails > before
 	return a
 }
 

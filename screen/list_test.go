@@ -84,17 +84,18 @@ func TestList(t *testing.T) {
 
 func TestListMistakes(t *testing.T) {
 	data := Data{Values: map[string]any{
-		"app.items": Items{{"name": "a", "run": func() {}}}, "app.none": Items{}, "app.name": "x",
+		"app.items": Items{{"name": "a", "run": func() {}}}, "app.two": Items{{}, {}}, "app.none": Items{}, "app.name": "x",
 	}}
 	for text, want := range map[string]string{
-		`List { items: app.items; Text { text: item.nam } }`:     "there is no value item.nam, did you mean item.name?",
-		`List { items: app.items; Button { action: item.ran } }`: "there is no action item.ran, did you mean item.run?",
-		`List { items: app.none; Text { txt: "a" } }`:            "Text has no property txt, did you mean text?",
-		`List { items: app.none; Text { text: item.any } }`:      "",
-		`List { items: app.name; Text { text: "a" } }`:           "app.name is a string",
-		`List { items: ["a"]; Text { text: "a" } }`:              "items takes the name of a list of items",
-		`List { items: app.items }`:                              "List needs one widget inside",
-		`Text { text: item.name }`:                               "there is no value item.name",
+		`List { items: app.items; Text { text: item.nam } }`:      "there is no value item.nam, did you mean item.name?",
+		`List { items: app.items; Button { action: item.ran } }`:  "there is no action item.ran, did you mean item.run?",
+		`List { items: app.none; Text { txt: "a" } }`:             "Text has no property txt, did you mean text?",
+		`List { items: app.none; Text { text: item.any } }`:       "",
+		`List { items: app.two; Text { text: "a"; align: end } }`: "align takes one of left, center, right, not end",
+		`List { items: app.name; Text { text: "a" } }`:            "app.name is a string",
+		`List { items: ["a"]; Text { text: "a" } }`:               "items takes the name of a list of items",
+		`List { items: app.items }`:                               "List needs one widget inside",
+		`Text { text: item.name }`:                                "there is no value item.name",
 	} {
 		f, err := Parse("a.screen", text)
 		if err == nil {
