@@ -1,0 +1,477 @@
+package screen
+
+import (
+	"image"
+	_ "image/jpeg" // pictures of an Image
+	_ "image/png"
+	"io/fs"
+	"math"
+	"path"
+	"strconv"
+	"strings"
+
+	"github.com/gogpu/ui/core/button"
+	"github.com/gogpu/ui/core/checkbox"
+	"github.com/gogpu/ui/core/dropdown"
+	"github.com/gogpu/ui/core/progressbar"
+	"github.com/gogpu/ui/core/radio"
+	"github.com/gogpu/ui/core/scrollview"
+	"github.com/gogpu/ui/core/slider"
+	"github.com/gogpu/ui/core/textfield"
+	"github.com/gogpu/ui/icon"
+	"github.com/gogpu/ui/primitives"
+	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/widget"
+)
+
+var (
+	aligns    = []string{"start", "center", "end", "stretch"}
+	justifies = []string{"start", "center", "end", "between", "around", "evenly"}
+	enabled   = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
+	textProps = []Prop{
+		{Name: "text", Kind: KindText, Live: true, Doc: "The text."},
+		{Name: "textKey", Kind: KindKey, Doc: "Key of the text in the user's language, instead of text."},
+		{Name: "format", Kind: KindText, Doc: `Text around the value, which takes the place of {}, such as "{} gold".`},
+		{Name: "decimals", Kind: KindNumber, Doc: "Digits after the point if text is a number. The default is as many as it has."},
+	}
+	boxProps = []Prop{
+		{Name: "style", Kind: KindBoxStyle, Doc: "A container style of the look, such as panel."},
+		{Name: "padding", Kind: KindSides, Doc: "Space inside the edges."},
+		{Name: "gap", Kind: KindNumber, Doc: "Space between the children."},
+		{Name: "background", Kind: KindColor, Doc: "Fill color."},
+		{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
+		{Name: "border", Kind: KindNumber, Doc: "Width of the border."},
+		{Name: "borderColor", Kind: KindColor, Doc: "Color of the border."},
+		{Name: "shadow", Kind: KindNumber, Doc: "Height above the background, from 0 to 5."},
+	}
+	lineProps = []Prop{
+		{Name: "align", Kind: KindChoice, Choices: aligns, Doc: "Where children stand across the direction. stretch makes them as large as the largest."},
+		{Name: "justify", Kind: KindChoice, Choices: justifies, Doc: "Where children stand along the direction, or how the space that is left is shared out."},
+	}
+)
+
+func props(groups ...[]Prop) []Prop {
+	var all []Prop
+	for _, g := range groups {
+		all = append(all, g...)
+	}
+	return all
+}
+
+// NewLibrary returns a library with the widgets of this toolkit.
+func NewLibrary() *Library {
+	l := &Library{types: map[string]*Type{}}
+	for _, t := range []Type{
+		{Name: "Column", Doc: "Children below each other.", Children: ManyChildren, Props: props(boxProps, lineProps),
+			New: func(a *Args) widget.Widget { return line(a, primitives.VBox(a.Children...)) }},
+		{Name: "Row", Doc: "Children next to each other.", Children: ManyChildren,
+			Props: props(boxProps, lineProps, []Prop{{Name: "wrap", Kind: KindBool, Doc: "Whether children that do not fit go on a new line."}}),
+			New: func(a *Args) widget.Widget {
+				return line(a, primitives.HBox(a.Children...)).Wrap(a.Bool("wrap", false))
+			}},
+		{Name: "Stack", Doc: "Children over each other, the last one on top. Each stands at its anchor.", Children: ManyChildren, Props: boxProps,
+			New: func(a *Args) widget.Widget { return box(a, primitives.Stack(a.Children...)) }},
+		{Name: "Grid", Doc: "Children in equal columns, row by row.", Children: ManyChildren,
+			Props: props(boxProps, lineProps[:1], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
+			New: func(a *Args) widget.Widget {
+				n := a.Number("columns", 2)
+				if n < 1 || n != float32(int(n)) {
+					a.Fail("columns", "columns must be a whole number from 1")
+				}
+				return align(a, box(a, primitives.Grid(int(n), a.Children...)))
+			}},
+		{Name: "Scroll", Doc: "One child that can be larger than the space there is.", Children: OneChild,
+			Props: []Prop{{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "both"}, Doc: "The default is vertical."}},
+			New: func(a *Args) widget.Widget {
+				o := []scrollview.Option{scrollview.DirectionOpt(scrollview.ScrollDirection(a.Choice("direction", 0)))}
+				if p := a.Look().ScrollView; p != nil {
+					o = append(o, scrollview.PainterOpt(p))
+				}
+				return scrollview.New(a.Children[0], o...)
+			}},
+		{Name: "Spacer", Doc: "Takes the space that is left and pushes its neighbors apart. With a width or height it is a gap of that size.",
+			New: func(a *Args) widget.Widget {
+				if a.Has("width") || a.Has("height") {
+					return primitives.Box()
+				}
+				return primitives.Spacer()
+			}},
+		{Name: "Divider", Doc: "A thin line across its container.",
+			Props: []Prop{{Name: "color", Kind: KindColor}, {Name: "vertical", Kind: KindBool, Doc: "For a Row."}},
+			New: func(a *Args) widget.Widget {
+				c, ok := a.color("color")
+				if !ok {
+					c = a.Look().Colors["divider"]
+				}
+				b := primitives.Box().Background(c)
+				if a.Bool("vertical", false) {
+					return primitives.Sized(b.Width(1), primitives.Fixed(1), primitives.Fill())
+				}
+				return primitives.Sized(b.Height(1), primitives.Fill(), primitives.Fixed(1))
+			}},
+		{Name: "Text", Doc: "Text, or a value of the program. It wraps where its width ends.",
+			Props: props(textProps, []Prop{
+				{Name: "style", Kind: KindTextStyle, Doc: "A text style of the look, such as title."},
+				{Name: "size", Kind: KindNumber, Doc: "Font size."},
+				{Name: "color", Kind: KindColor, Doc: "Text color."},
+				{Name: "bold", Kind: KindBool}, {Name: "italic", Kind: KindBool},
+				{Name: "font", Kind: KindText, Doc: "Font family."},
+				{Name: "align", Kind: KindChoice, Choices: []string{"left", "center", "right"}, Doc: "Where lines stand in the widget's width."},
+				{Name: "lineHeight", Kind: KindNumber, Doc: "Line height as a multiple of the font size."},
+				{Name: "maxLines", Kind: KindNumber, Doc: "The most lines to show. 1 turns wrapping off."},
+				{Name: "ellipsis", Kind: KindBool, Doc: "Whether text that is cut off ends in three dots."},
+			}), New: newText},
+		{Name: "Button", Doc: "Runs an action.", Props: props(textProps, []Prop{
+			{Name: "action", Kind: KindAction, Doc: "What it does."},
+			{Name: "variant", Kind: KindChoice, Choices: []string{"filled", "outlined", "text", "tonal"}, Doc: "How much it stands out. The default is filled."},
+			{Name: "size", Kind: KindChoice, Choices: []string{"small", "medium", "large"}, Doc: "The default is medium."},
+			enabled,
+		}), New: newButton},
+		{Name: "Icon", Doc: "One of the built-in icons.", Props: []Prop{
+			{Name: "name", Kind: KindText, Doc: `Name of the icon, such as "play" or "settings".`},
+			{Name: "size", Kind: KindNumber, Doc: "The default is 24."},
+			{Name: "color", Kind: KindColor, Live: true},
+		}, New: newIcon},
+		{Name: "Image", Doc: "A picture in a PNG or JPEG file.", Props: []Prop{
+			{Name: "source", Kind: KindText, Doc: "The file, from the folder of the screen file."},
+			{Name: "fit", Kind: KindChoice, Choices: []string{"contain", "cover", "fill", "none"}, Doc: "How it fits the widget. The default is contain."},
+			{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
+			{Name: "alt", Kind: KindText, Doc: "Description for people who cannot see it."},
+		}, New: newImage},
+		{Name: "Slider", Doc: "Changes a number by dragging.", Props: []Prop{
+			{Name: "value", Kind: KindNumber, Live: true, Doc: "The number."},
+			{Name: "min", Kind: KindNumber, Doc: "The default is 0."}, {Name: "max", Kind: KindNumber, Doc: "The default is 1."},
+			{Name: "step", Kind: KindNumber, Doc: "Distance between the values it stops at."},
+			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
+		}, New: newSlider},
+		{Name: "Checkbox", Doc: "Turns something on and off.", Props: props(textProps[:2], []Prop{
+			{Name: "checked", Kind: KindBool, Live: true, Doc: "Whether it is on."},
+			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
+		}), New: newCheckbox},
+		{Name: "TextField", Doc: "A line of text the user can edit.", Props: []Prop{
+			{Name: "value", Kind: KindText, Live: true, Doc: "The text."},
+			{Name: "placeholder", Kind: KindText, Doc: "Shown while it is empty."},
+			{Name: "kind", Kind: KindChoice, Choices: []string{"text", "password", "number", "email"}, Doc: "The default is text."},
+			{Name: "maxLength", Kind: KindNumber, Doc: "The most characters."},
+			{Name: "onSubmit", Kind: KindAction, Doc: "Runs on Enter."}, enabled,
+		}, New: newTextField},
+		{Name: "Dropdown", Doc: "Chooses one of several items from a menu.", Props: []Prop{
+			{Name: "items", Kind: KindTexts, Live: true, Doc: "The items."},
+			{Name: "selected", Kind: KindNumber, Live: true, Doc: "Position of the chosen item, from 0."},
+			{Name: "placeholder", Kind: KindText, Doc: "Shown while nothing is chosen."},
+			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
+		}, New: newDropdown},
+		{Name: "Radio", Doc: "Chooses one of several items that are all visible.", Props: []Prop{
+			{Name: "items", Kind: KindTexts, Doc: "The items."},
+			{Name: "selected", Kind: KindText, Live: true, Doc: "The chosen item."},
+			{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal"}, Doc: "The default is vertical."},
+			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
+		}, New: newRadio},
+		{Name: "ProgressBar", Doc: "Shows how much of something is done.", Props: []Prop{
+			{Name: "value", Kind: KindNumber, Live: true, Doc: "From 0 to 1."},
+			{Name: "label", Kind: KindBool, Doc: "Whether it shows the percentage."},
+			{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
+		}, New: newProgressBar},
+	} {
+		l.Register(t)
+	}
+	return l
+}
+
+// color returns a color that does not change.
+func (a *Args) color(prop string) (widget.Color, bool) {
+	if s, ok := a.LiveColor(prop); ok {
+		return s.Get(), true
+	}
+	return widget.Color{}, false
+}
+
+// box applies the properties of containers. They hug their content: a
+// filling child does not make them larger than the others do.
+func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
+	s := a.Look().Box[a.String("style")]
+	background, borderColor := s.Background, s.BorderColor
+	if c, ok := a.color("background"); ok {
+		background = c
+	}
+	if c, ok := a.color("borderColor"); ok {
+		borderColor = c
+	} else if borderColor.IsTransparent() {
+		borderColor = a.Look().Colors["outline"]
+	}
+	pad := a.Sides("padding", s.Padding)
+	return b.Hug(true).Background(background).Rounded(a.Number("radius", s.Radius)).
+		PaddingLeft(pad.Left).PaddingTop(pad.Top).PaddingRight(pad.Right).PaddingBottom(pad.Bottom).
+		Gap(a.Number("gap", s.Gap)).BorderStyle(a.Number("border", s.BorderWidth), borderColor).
+		ShadowLevel(int(a.Number("shadow", float32(s.Shadow))))
+}
+
+func align(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
+	if a.Has("align") {
+		b.CrossAlign(primitives.CrossAxisAlignment(a.Choice("align", 0)))
+	}
+	return b
+}
+
+func line(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
+	return align(a, box(a, b)).MainAlign(primitives.MainAxisAlignment(a.Choice("justify", 0)))
+}
+
+// label returns the text of a widget with the textProps.
+func label(a *Args) state.ReadonlySignal[string] {
+	s := a.Text("text", "textKey", int(a.Number("decimals", -1)))
+	if !a.Has("format") {
+		return s
+	}
+	format := a.String("format")
+	if !strings.Contains(format, "{}") {
+		a.Fail("format", "format needs {} where the value goes")
+	}
+	return mapSignal(s, func(v string) string { return strings.ReplaceAll(format, "{}", v) })
+}
+
+func newText(a *Args) widget.Widget {
+	t := primitives.Text("").ContentSignal(label(a))
+	s := a.Look().Text["body"]
+	if a.Has("style") {
+		s = a.Look().Text[a.String("style")]
+	}
+	if size := a.Number("size", s.Size); size > 0 {
+		t.FontSize(size)
+	}
+	if h := a.Number("lineHeight", s.LineHeight); h > 0 {
+		t.LineHeight(h)
+	}
+	if a.Bool("bold", s.Bold) {
+		t.Bold()
+	}
+	if a.Bool("italic", s.Italic) {
+		t.Italic()
+	}
+	if c, ok := a.color("color"); ok {
+		t.Color(c)
+	} else if !s.Color.IsTransparent() {
+		t.Color(s.Color)
+	}
+	if font := a.String("font"); font != "" {
+		t.FontFamily(font)
+	} else if s.Font != "" {
+		t.FontFamily(s.Font)
+	}
+	if a.Bool("ellipsis", false) {
+		t.Ellipsis()
+	}
+	return t.Align([]widget.TextAlign{widget.TextAlignLeft, widget.TextAlignCenter, widget.TextAlignRight}[a.Choice("align", 0)]).
+		MaxLines(int(a.Number("maxLines", 0)))
+}
+
+// disabled returns the opposite of the enabled property, or nil.
+func disabled(a *Args) func() bool {
+	if !a.Has("enabled") {
+		return nil
+	}
+	s := a.LiveBool("enabled", true)
+	return func() bool { return !s.Get() }
+}
+
+func newButton(a *Args) widget.Widget {
+	o := []button.Option{
+		button.TextReadonlySignal(label(a)), button.VariantOpt(button.Variant(a.Choice("variant", 0))),
+		button.SizeOpt([]button.Size{button.Small, button.Medium, button.Large}[a.Choice("size", 1)]),
+	}
+	if do := a.Action("action"); do != nil {
+		o = append(o, button.OnClick(do))
+	}
+	if a.Has("enabled") {
+		o = append(o, button.DisabledReadonlySignal(mapSignal(a.LiveBool("enabled", true), func(v bool) bool { return !v })))
+	}
+	if p := a.Look().Button; p != nil {
+		o = append(o, button.PainterOpt(p))
+	}
+	return button.New(o...)
+}
+
+func newIcon(a *Args) widget.Widget {
+	name := a.String("name")
+	data, ok := icon.DefaultRegistry().Get(name)
+	if !ok {
+		a.Fail("name", "there is no icon %q%s", name, near(name, icon.DefaultRegistry().Names()))
+	}
+	c, ok := a.LiveColor("color")
+	if !ok {
+		c = state.NewSignal(a.Look().Colors["onSurface"])
+	}
+	return icon.NewIcon(data, icon.Size(a.Number("size", 24)), icon.ColorSignal(c))
+}
+
+func newImage(a *Args) widget.Widget {
+	source := a.String("source")
+	var src primitives.ImageSource
+	if a.Files() == nil || source == "" {
+		a.Fail("source", "an Image needs a source")
+	} else if img, err := readImage(a.Files(), path.Join(path.Dir(a.b.name), source)); err != nil {
+		a.Fail("source", "cannot show %s: %v", source, err)
+	} else {
+		src = primitives.Picture(img)
+	}
+	w := primitives.Image(src).Rounded(a.Number("radius", 0)).Alt(a.String("alt"))
+	return w.Fit([]primitives.ImageFit{primitives.ImageFitContain, primitives.ImageFitCover, primitives.ImageFitFill, primitives.ImageFitNone}[a.Choice("fit", 0)])
+}
+
+func readImage(files fs.FS, name string) (image.Image, error) {
+	f, err := files.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	img, _, err := image.Decode(f)
+	return img, err
+}
+
+// set returns a signal that can be set: the program's, or one that only
+// the widget uses.
+func set[T any](a *Args, prop string, s state.ReadonlySignal[T]) state.Signal[T] {
+	if w, ok := s.(state.Signal[T]); ok {
+		return w
+	}
+	if _, ok := a.data(prop); ok {
+		a.Fail(prop, "%s cannot be changed, and %s would change it", a.values[prop].Text, prop)
+	}
+	return state.NewSignal(s.Get())
+}
+
+func float32Signal(s state.Signal[float64]) state.Signal[float32] {
+	to := func(v float64) float32 { return float32(v) }
+	// Rounded to what a float32 can tell, so that 0.8 does not come back as
+	// 0.800000011920929.
+	from := func(v float32) float64 {
+		f, _ := strconv.ParseFloat(strconv.FormatFloat(float64(v), 'g', -1, 32), 64)
+		return f
+	}
+	return settable[float64, float32]{mapped[float64, float32]{s.AsReadonly(), to}, s, from}
+}
+
+func newSlider(a *Args) widget.Widget {
+	low, high := a.Number("min", 0), a.Number("max", 1)
+	if low >= high {
+		a.Fail("max", "max must be greater than min")
+	}
+	o := []slider.Option{
+		slider.Min(low), slider.Max(high),
+		slider.ValueSignal(float32Signal(set(a, "value", a.LiveNumber("value", float64(low))))),
+	}
+	if a.Has("step") {
+		o = append(o, slider.Step(a.Number("step", 0)))
+	}
+	if do := a.Action("onChange"); do != nil {
+		o = append(o, slider.OnChange(func(float32) { do() }))
+	}
+	if off := disabled(a); off != nil {
+		o = append(o, slider.DisabledFn(off))
+	}
+	if p := a.Look().Slider; p != nil {
+		o = append(o, slider.PainterOpt(p))
+	}
+	return slider.New(o...)
+}
+
+func newCheckbox(a *Args) widget.Widget {
+	o := []checkbox.Option{
+		checkbox.LabelReadonlySignal(a.Text("text", "textKey", -1)),
+		checkbox.CheckedSignal(set(a, "checked", a.LiveBool("checked", false))),
+	}
+	if do := a.Action("onChange"); do != nil {
+		o = append(o, checkbox.OnToggle(func(bool) { do() }))
+	}
+	if off := disabled(a); off != nil {
+		o = append(o, checkbox.DisabledFn(off))
+	}
+	if p := a.Look().Checkbox; p != nil {
+		o = append(o, checkbox.PainterOpt(p))
+	}
+	return checkbox.New(o...)
+}
+
+func newTextField(a *Args) widget.Widget {
+	o := []textfield.Option{
+		textfield.ValueSignal(set(a, "value", a.LiveText("value", -1))), textfield.Placeholder(a.String("placeholder")),
+		textfield.InputTypeOpt([]textfield.InputType{textfield.TypeText, textfield.TypePassword, textfield.TypeNumber, textfield.TypeEmail}[a.Choice("kind", 0)]),
+	}
+	if n := a.Number("maxLength", 0); n > 0 {
+		o = append(o, textfield.MaxLength(int(n)))
+	}
+	if do := a.Action("onSubmit"); do != nil {
+		o = append(o, textfield.OnSubmit(func(string) { do() }))
+	}
+	if off := disabled(a); off != nil {
+		o = append(o, textfield.DisabledFn(off))
+	}
+	if p := a.Look().TextField; p != nil {
+		o = append(o, textfield.PainterOpt(p))
+	}
+	return textfield.New(o...)
+}
+
+func newDropdown(a *Args) widget.Widget {
+	s := set(a, "selected", a.LiveNumber("selected", -1))
+	if a.named("selected") {
+		s = state.NewSignal(0.0)
+	}
+	selected := settable[float64, int]{
+		mapped[float64, int]{s.AsReadonly(), func(v float64) int { return int(math.Round(v)) }}, s,
+		func(v int) float64 { return float64(v) },
+	}
+	o := []dropdown.Option{
+		dropdown.ItemsReadonlySignal(a.LiveTexts("items")), dropdown.SelectedSignal(selected),
+		dropdown.Placeholder(a.String("placeholder")),
+	}
+	if do := a.Action("onChange"); do != nil {
+		o = append(o, dropdown.OnChange(func(int, string) { do() }))
+	}
+	if off := disabled(a); off != nil {
+		o = append(o, dropdown.DisabledFn(off))
+	}
+	if p := a.Look().Dropdown; p != nil {
+		o = append(o, dropdown.PainterOpt(p))
+	}
+	return dropdown.New(o...)
+}
+
+func newRadio(a *Args) widget.Widget {
+	var items []radio.ItemDef
+	for _, s := range a.LiveTexts("items").Get() {
+		items = append(items, radio.ItemDef{Value: s, Label: s})
+	}
+	o := []radio.GroupOption{
+		radio.Items(items...), radio.SelectedSignal(set(a, "selected", a.LiveText("selected", -1))),
+		radio.DirectionOpt(radio.Direction(a.Choice("direction", 0))),
+	}
+	if do := a.Action("onChange"); do != nil {
+		o = append(o, radio.OnChange(func(string) { do() }))
+	}
+	if off := disabled(a); off != nil {
+		o = append(o, radio.GroupDisabledFn(off))
+	}
+	if p := a.Look().Radio; p != nil {
+		o = append(o, radio.GroupPainter(p))
+	}
+	return radio.NewGroup(o...)
+}
+
+func newProgressBar(a *Args) widget.Widget {
+	o := []progressbar.Option{
+		progressbar.ValueReadonlySignal(a.LiveNumber("value", 0)), progressbar.ShowLabel(a.Bool("label", false)),
+	}
+	if a.Has("radius") {
+		o = append(o, progressbar.Radius(a.Number("radius", 0)))
+	}
+	if a.Has("height") {
+		if h := a.Number("height", 0); h > 0 {
+			o = append(o, progressbar.Height(h))
+		}
+	}
+	if p := a.Look().ProgressBar; p != nil {
+		o = append(o, progressbar.PainterOpt(p))
+	}
+	return progressbar.New(o...)
+}
