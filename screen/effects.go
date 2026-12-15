@@ -472,9 +472,11 @@ func effectTypes() []Type {
 				live("size", "How far: in pixels, in degrees for swing, nod and flip, where 360 is a whole turn, and in percent for breathe, ripple, grow, shrink, bloom and jelly. The default is 4, which is little for flip, explode and bloom."),
 				number("speed", "Times per second. The default is 1, and 0 stands still."),
 				number("delay", "From one letter to the next, as a part of a turn. The default is 0.1."),
+				number("every", "Seconds from the start of one play to the next, with a rest between them. Without it the motion goes on and on."),
 			},
 			Effect: func(a *Args) textfx.Effect {
-				e := textfx.Move{Motion: textfx.Motion(a.Choice("motion", 0)), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a)}
+				e := textfx.Move{Motion: textfx.Motion(a.Choice("motion", 0)), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a),
+					Every: time.Duration(math.Round(float64(a.Number("every", 0))*1000)) * time.Millisecond}
 				if e.Speed == 0 {
 					return nil // stands still, which 0 does not mean in textfx
 				}
@@ -610,8 +612,9 @@ func effectTypes() []Type {
 				return textfx.Rough{Size: strength(a, "size"), Scale: strength(a, "scale"), Speed: a.Number("speed", 0), Seed: seed(a)}
 			}},
 		{Name: "Pixelate", Example: `Pixelate { size: 6 }`, Doc: "Turns the text and the effects before it into squares.",
-			Props:  []Prop{live("size", "Size of a square. The default is 6.")},
-			Effect: func(a *Args) textfx.Effect { return textfx.Pixelate{Size: strength(a, "size")} }},
+			Props:  []Prop{live("size", "Size of a square. The default is 6."),
+				{Name: "hard", Doc: "Squares are whole or not there, as in an old game.", Kind: KindBool}},
+			Effect: func(a *Args) textfx.Effect { return textfx.Pixelate{Size: strength(a, "size"), Hard: a.Bool("hard", false)} }},
 	}
 }
 

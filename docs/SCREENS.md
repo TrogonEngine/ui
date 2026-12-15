@@ -96,7 +96,7 @@ Text {
 | `Extrude` | Solid sides | `depth`, `angle`, `shade`, `spread` |
 | `Pattern` | Stripes, dots, checks or noise | `figure`, `size`, `amount`, `angle`, `soft`, `speed` |
 | `Shine` | A band of light that passes | `width`, `angle`, `every`, `at` |
-| `Move` | Moves each letter | `motion`, `size`, `speed`, `delay` |
+| `Move` | Moves each letter | `motion`, `size`, `speed`, `delay`, `every` |
 | `Reveal` | Shows the letters one by one | `entrance`, `amount`, `overlap` |
 | `Dissolve` | Burns holes into what is before it | `amount`, `size`, `edge`, `seed` |
 | `Glitch` | Tears what is before it | `size`, `speed`, `seed` |
@@ -110,7 +110,7 @@ Text {
 | `Lightning` | Sparks that jump along and off the edge | `reach`, `width`, `amount`, `speed`, `seed` |
 | `Echo` | Fainter and fainter copies behind what is before it | `count`, `x`, `y`, `grow`, `fade`, `speed` |
 | `Rough` | Uneven edges, as of chalk | `size`, `scale`, `speed`, `seed` |
-| `Pixelate` | Turns what is before it into squares | `size` |
+| `Pixelate` | Turns what is before it into squares | `size`, `hard` |
 
 Effects with a color take `color` (by default that of the text, black for `Shadow` and white for `Shine`), or `colors` with `stops`, `kind` (`linear`, `radial`, `sweep` or `contour`), `angle`, `perLetter` and `speed`. Where the effect has an angle or a speed of its own, those of the colors are `colorAngle` and `colorSpeed`. `Particles` takes only `color` or `colors`, one for each grain. `Extrude` lays its colors from front to back, so it has only `color`, `colors`, `stops` and `speed`. With a `spread` as wide as an `Outline` after it, the outline stands on the sides.
 

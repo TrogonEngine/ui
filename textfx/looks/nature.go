@@ -64,7 +64,7 @@ var fire = Look{
 			textfx.Fill{Paint: hot.paint(down(0x5a1404, 0xb83206, 0xff8a1e, 0xffd860))},
 			textfx.Pattern{Figure: textfx.Noise, Size: 26 * s, Amount: 0.45, Soft: 9 * s, Angle: -90, Speed: 0.9 * speed, Paint: hot.paint(solid(0xfff0a0, 0.6))},
 			textfx.Outline{Width: 1.5 * s, Offset: -1.5 * s, Soft: 0.6 * s, Paint: hot.paint(solid(0xffc85a, 0.9))},
-			when(o.num("sparks"), textfx.Particles{Grain: textfx.Sparks, Amount: 0.7 * o.num("sparks"), Size: 4 * s, Reach: 60 * s, Speed: still(speed), Paint: hot.paint(down(0xffd060, 0xff7a1a, 0xff4a10))}),
+			when(o.num("sparks"), textfx.Particles{Grain: textfx.Sparks, Amount: 0.7 * o.num("sparks"), Size: 4 * s, Reach: 60 * s, Speed: still(speed), Paint: hot.paint(textfx.Paint{Colors: []widget.Color{rgba(0xffd060, 1), rgba(0xff7a1a, 1), rgba(0xff4a10, 1)}})}),
 		)
 	},
 }

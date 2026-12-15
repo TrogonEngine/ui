@@ -38,8 +38,8 @@ func TestUnfold(t *testing.T) {
 			textfx.Flame{Height: 5, Heat: .5, Speed: 2, Seed: 3, Paint: full},
 			textfx.Lightning{Reach: 5, Width: 1, Amount: -1, Speed: 2, Seed: 3, Paint: full},
 			textfx.Echo{Count: 3, X: 1, Y: -2, Grow: 3, Fade: .5, Speed: 2, Paint: full}, textfx.Echo{Count: -1},
-			textfx.Rough{Size: 1, Scale: 2, Speed: 3, Seed: 4}, textfx.Pixelate{Size: 3}, textfx.Pixelate{},
-			textfx.Move{Motion: textfx.Flip, Size: 4, Speed: 1, Delay: .2}, textfx.Reveal{Entrance: textfx.Swirl, Amount: .5},
+			textfx.Rough{Size: 1, Scale: 2, Speed: 3, Seed: 4}, textfx.Pixelate{Size: 3, Hard: true}, textfx.Pixelate{},
+			textfx.Move{Motion: textfx.Flip, Size: 4, Speed: 1, Delay: .2, Every: 2 * time.Second}, textfx.Reveal{Entrance: textfx.Swirl, Amount: .5},
 		}
 	}}}
 	for _, k := range append(list, looks.All()...) {

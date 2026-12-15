@@ -46,7 +46,7 @@ func TestEffectProperties(t *testing.T) {
 			textfx.Pattern{Figure: textfx.Checks, Size: 1, Amount: .2, Angle: 3, Soft: 4, Speed: 5, Paint: all}},
 		{"Shine { width: 1; angle: 2; every: 1.5; at: 0.4; " + strings.Replace(rest, "angle", "colorAngle", 1) + " }",
 			textfx.Shine{Width: 1, Angle: 2, Every: 1500 * time.Millisecond, At: .4, Paint: all}},
-		{"Move { motion: bounce; size: 1; speed: 2; delay: 0.3 }", textfx.Move{Motion: textfx.Bounce, Size: 1, Speed: 2, Delay: .3}},
+		{"Move { motion: bounce; size: 1; speed: 2; delay: 0.3; every: 1.5 }", textfx.Move{Motion: textfx.Bounce, Size: 1, Speed: 2, Delay: .3, Every: 1500 * time.Millisecond}},
 		{"Reveal { entrance: focus; amount: 0.1; overlap: 2 }", textfx.Reveal{Entrance: textfx.Focus, Amount: .1, Overlap: 2}},
 		{"Dissolve { amount: 0.1; size: 2; edge: 3; seed: 4; " + rest + " }", textfx.Dissolve{Amount: .1, Size: 2, Edge: 3, Seed: 4, Paint: all}},
 		{"Glitch { size: 1; speed: 2; seed: 3 }", textfx.Glitch{Size: 1, Speed: 2, Seed: 3}},
@@ -63,7 +63,7 @@ func TestEffectProperties(t *testing.T) {
 			textfx.Lightning{Reach: 5, Width: 1, Amount: .2, Speed: 3, Seed: 4, Paint: all}},
 		{"Echo { count: 3; x: 1; y: -2; grow: 4; fade: 0.5; speed: 6; " + colorSpeed + " }", textfx.Echo{Count: 3, X: 1, Y: -2, Grow: 4, Fade: .5, Speed: 6, Paint: all}},
 		{"Rough { size: 1; scale: 2; speed: 3; seed: 4 }", textfx.Rough{Size: 1, Scale: 2, Speed: 3, Seed: 4}},
-		{"Pixelate { size: 3 }", textfx.Pixelate{Size: 3}},
+		{"Pixelate { size: 3; hard: true }", textfx.Pixelate{Size: 3, Hard: true}},
 	}
 	lib := NewLibrary()
 	seen := map[string]bool{"Effects": true}
