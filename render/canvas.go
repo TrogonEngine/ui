@@ -12,6 +12,7 @@ package render
 
 import (
 	"github.com/gogpu/gg"
+	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/widget"
 )
@@ -22,4 +23,17 @@ import (
 // The gg.Context should already be created with matching dimensions.
 func NewCanvas(dc *gg.Context, width, height int) widget.Canvas {
 	return render.NewCanvas(dc, width, height)
+}
+
+// MeasureText returns the size of s on a single line in the given style: the
+// advance width, and the line height from the font's ascent, descent and line
+// gap. Color and Align are ignored.
+//
+// It needs no canvas, so a custom widget can call it from Layout. The font is
+// the one a [widget.Canvas] paints the style with. The width is enough for
+// any canvas in this module, which can make it a few percent wider than what
+// [widget.Canvas.MeasureText] reports for one of them.
+func MeasureText(s string, style widget.TextStyle) geometry.Size {
+	m := render.NewTextMeasurer(style)
+	return geometry.Sz(m.Width(s), m.LineHeight())
 }

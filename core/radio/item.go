@@ -4,6 +4,7 @@ import (
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/gesture"
+	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -101,8 +102,7 @@ func (it *Item) Layout(_ widget.Context, constraints geometry.Constraints) geome
 	totalHeight := radius*2 + pad*2
 
 	if it.label != "" {
-		textWidth := float32(len(it.label)) * fontSize * charWidthRatio
-		totalWidth += gap + textWidth
+		totalWidth += gap + render.TextWidth(it.label, fontSize, false)
 	}
 
 	if totalHeight < itemMinHeight {
@@ -112,10 +112,6 @@ func (it *Item) Layout(_ widget.Context, constraints geometry.Constraints) geome
 	preferred := geometry.Sz(totalWidth, totalHeight)
 	return constraints.Constrain(preferred)
 }
-
-// charWidthRatio is an approximate ratio of character width to font size
-// for text width estimation in layout.
-const charWidthRatio float32 = 0.55
 
 // itemPadding is the padding around the radio circle.
 const itemPadding float32 = 4

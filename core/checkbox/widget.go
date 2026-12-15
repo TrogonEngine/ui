@@ -4,6 +4,7 @@ import (
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/gesture"
+	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/widget"
 )
@@ -115,8 +116,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 
 	label := w.cfg.ResolvedLabel()
 	if label != "" {
-		textWidth := float32(len(label)) * fontSize * charWidthRatio
-		totalWidth += gap + textWidth
+		totalWidth += gap + render.TextWidth(label, fontSize, false)
 	}
 
 	// Ensure minimum height.
@@ -127,10 +127,6 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	preferred := geometry.Sz(totalWidth, totalHeight)
 	return constraints.Constrain(preferred)
 }
-
-// charWidthRatio is an approximate ratio of character width to font size
-// for text width estimation in layout.
-const charWidthRatio float32 = 0.55
 
 // minHeight is the minimum checkbox height for comfortable touch targets.
 const minHeight float32 = 24

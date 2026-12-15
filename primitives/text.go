@@ -1,9 +1,12 @@
 package primitives
 
 import (
+	"math"
+
 	"github.com/gogpu/ui/a11y"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/widget"
 )
@@ -11,13 +14,15 @@ import (
 // defaultFontSize is the font size used when none is specified.
 const defaultFontSize float32 = 14
 
-// defaultLineHeight is the default line height multiplier relative to font size.
+// defaultLineHeight is the nominal line height multiplier reported by
+// [TextWidget.Style] until [TextWidget.LineHeight] sets one. Layout uses the
+// font's own line height instead.
 const defaultLineHeight float32 = 1.2
 
-// estimatedCharWidth is a rough ratio of character width to font size for
-// simple text measurement heuristics. Real measurement is provided by the
-// Canvas implementation.
-const estimatedCharWidth float32 = 0.6
+// widthSlack is how far, in logical pixels, text may exceed the available
+// width and still count as fitting. Parents snap and pad the sizes their
+// children report, and half a pixel of that must not push a word out.
+const widthSlack float32 = 0.5
 
 // TextStyle holds all visual styling for a [TextWidget].
 type TextStyle struct {
@@ -57,6 +62,8 @@ type TextWidget struct {
 	fn            func() string
 	contentSignal state.ReadonlySignal[string]
 	colorExplicit bool // true when Color() was called explicitly
+
+	lineHeightExplicit bool // true when LineHeight() was called explicitly
 }
 
 // Text creates a new text widget with static content.
@@ -178,9 +185,14 @@ func (t *TextWidget) Ellipsis() *TextWidget {
 	return t
 }
 
-// LineHeight sets the line height multiplier. The default is 1.2.
+// LineHeight sets the line height as a multiple of the font size.
+//
+// Until it is called, lines are as tall as the font asks for: its ascent,
+// descent and line gap, which for the default font is about 1.2 times the
+// font size.
 func (t *TextWidget) LineHeight(v float32) *TextWidget {
 	t.style.LineHeight = v
+	t.lineHeightExplicit = true
 	return t
 }
 
@@ -211,8 +223,9 @@ func (t *TextWidget) IsReactive() bool {
 
 // Layout measures the text and returns the constrained size.
 //
-// Text measurement uses a simple character-width heuristic. Real font
-// measurement is delegated to the Canvas implementation in production.
+// The size comes from the metrics of the font the text is painted with: glyph
+// advances for the width, and ascent, descent and line gap for the height
+// unless [TextWidget.LineHeight] overrides it.
 func (t *TextWidget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
 	text := t.Content()
 	size := t.measureText(text, constraints.MaxWidth)
@@ -247,24 +260,18 @@ func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 
-	color := t.resolveColor(ctx)
+	style := t.textStyle()
+	style.Color = t.resolveColor(ctx)
 
 	// Use StyledTextDrawer path when custom font family or italic is set.
-	if t.style.FontFamily != "" || t.style.Italic {
+	if style.FontFamily != "" || style.Italic {
 		if sd, ok := canvas.(widget.StyledTextDrawer); ok {
-			sd.DrawStyledText(text, bounds, widget.TextStyle{
-				FontFamily: t.style.FontFamily,
-				FontSize:   t.style.FontSize,
-				Bold:       t.style.Bold,
-				Italic:     t.style.Italic,
-				Color:      color,
-				Align:      t.style.Align,
-			})
+			sd.DrawStyledText(text, bounds, style)
 			return
 		}
 	}
 
-	canvas.DrawText(text, bounds, t.style.FontSize, color, t.style.Bold, t.style.Align)
+	canvas.DrawText(text, bounds, style.FontSize, style.Color, style.Bold, style.Align)
 }
 
 // resolveColor returns the text color using the priority chain:
@@ -327,57 +334,48 @@ func (t *TextWidget) AccessibilityActions() []a11y.Action {
 
 // --- internal ---
 
-// measureText estimates the size of text using a simple heuristic.
+// textStyle returns the style text is measured and painted with. Color is
+// left to the caller.
+func (t *TextWidget) textStyle() widget.TextStyle {
+	fontSize := t.style.FontSize
+	if fontSize <= 0 {
+		fontSize = defaultFontSize
+	}
+	return widget.TextStyle{
+		FontFamily: t.style.FontFamily,
+		FontSize:   fontSize,
+		Bold:       t.style.Bold,
+		Italic:     t.style.Italic,
+		Align:      t.style.Align,
+	}
+}
+
+// measureText returns the size of text in the widget's font.
 //
-// It counts runes, applies the character width ratio, and wraps lines
-// when the available width is bounded. MaxLines and Ellipsis are respected.
+// Text wider than a bounded maxWidth reserves the lines it needs, up to
+// MaxLines.
 func (t *TextWidget) measureText(text string, maxWidth float32) geometry.Size {
 	if text == "" {
 		return geometry.Size{}
 	}
 
-	fontSize := t.style.FontSize
-	if fontSize <= 0 {
-		fontSize = defaultFontSize
+	style := t.textStyle()
+	m := render.NewTextMeasurer(style)
+	lineH := m.LineHeight()
+	if t.lineHeightExplicit {
+		lineH = style.FontSize * t.style.LineHeight
 	}
-	lineH := fontSize * t.style.LineHeight
-	charW := fontSize * estimatedCharWidth
 
-	runes := []rune(text)
-	runeCount := len(runes)
-
-	if !isBoundedWidth(maxWidth) || maxWidth <= 0 {
-		// Unbounded: single line
-		width := float32(runeCount) * charW
+	width := m.Width(text)
+	if !isBoundedWidth(maxWidth) || maxWidth <= 0 || width <= maxWidth+widthSlack {
 		return geometry.Sz(width, lineH)
 	}
 
-	// Calculate characters per line
-	charsPerLine := int(maxWidth / charW)
-	if charsPerLine < 1 {
-		charsPerLine = 1
-	}
-
-	lines := (runeCount + charsPerLine - 1) / charsPerLine
-	if lines < 1 {
-		lines = 1
-	}
-
-	// Apply max lines
+	lines := int(math.Ceil(float64(width / maxWidth)))
 	if t.style.MaxLines > 0 && lines > t.style.MaxLines {
 		lines = t.style.MaxLines
 	}
-
-	width := maxWidth
-	if lines == 1 {
-		singleLineWidth := float32(runeCount) * charW
-		if singleLineWidth < maxWidth {
-			width = singleLineWidth
-		}
-	}
-
-	height := float32(lines) * lineH
-	return geometry.Sz(width, height)
+	return geometry.Sz(maxWidth, float32(lines)*lineH)
 }
 
 // isBoundedWidth returns true if the width value is bounded (not infinity).

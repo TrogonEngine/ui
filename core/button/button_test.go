@@ -8,6 +8,7 @@ import (
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/uitest"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -749,5 +750,19 @@ func TestNew_WithDisabledReadonlySignal(t *testing.T) {
 
 	if btn.IsFocusable() {
 		t.Error("disabled button (via readonly signal) should not be focusable")
+	}
+}
+
+func TestLayout_MeasuresLabel(t *testing.T) {
+	width := func(label string, v button.Variant) float32 {
+		return uitest.LayoutWidget(button.New(button.Text(label), button.VariantOpt(v)), 1000, 100).Width
+	}
+	narrow, wide := width("iiiiii", button.Outlined), width("WWWWWW", button.Outlined)
+	if wide < narrow+40 {
+		t.Errorf("WWWWWW = %v, iiiiii = %v: want glyph advances, not a per-rune estimate", wide, narrow)
+	}
+	// Material 3 and Cupertino paint filled buttons in bold.
+	if width("Wave", button.Filled) <= width("Wave", button.Outlined) {
+		t.Error("a filled button should have room for a bold label")
 	}
 }

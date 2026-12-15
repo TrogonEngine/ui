@@ -4,6 +4,7 @@ import (
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/gesture"
+	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/overlay"
 	"github.com/gogpu/ui/widget"
 )
@@ -94,7 +95,7 @@ func (b *Bar) computeMenuRects(barSize geometry.Size) {
 	b.menuRects = make([]geometry.Rect, len(b.menus))
 	x := float32(0)
 	for i, m := range b.menus {
-		labelWidth := estimateTextWidth(m.Label, dfltFontSize) + dfltBarPaddingH*2
+		labelWidth := render.TextWidth(m.Label, dfltFontSize, false) + dfltBarPaddingH*2
 		if labelWidth < dfltBarMinLabelWidth {
 			labelWidth = dfltBarMinLabelWidth
 		}

@@ -8,6 +8,7 @@ import (
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/uitest"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -935,5 +936,14 @@ func TestCheckboxBoxRect_StrokeWithinBounds(t *testing.T) {
 			t.Errorf("strokeRoundRect[%d]: stroke left edge (%v) extends outside bounds.Min.X (%v)",
 				i, strokeLeft, bounds.Min.X)
 		}
+	}
+}
+
+func TestLayout_MeasuresLabel(t *testing.T) {
+	width := func(label string) float32 {
+		return uitest.LayoutWidget(checkbox.New(checkbox.Label(label)), 1000, 100).Width
+	}
+	if narrow, wide := width("iiiiii"), width("WWWWWW"); wide < narrow+40 {
+		t.Errorf("WWWWWW = %v, iiiiii = %v: want glyph advances, not a per-rune estimate", wide, narrow)
 	}
 }

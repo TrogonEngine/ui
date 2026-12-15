@@ -639,12 +639,11 @@ func TestSurfaceWidget_ActionClick(t *testing.T) {
 
 	// Calculate where the OK button should be in dialog bounds.
 	dialogBounds := w.computeDialogBounds(widget.NewContext(), geometry.Sz(800, 600))
-	btnX := dialogBounds.Max.X - dialogPadding - (float32(len("OK"))*actionCharWidth + actionPaddingX*2)
-	btnY := dialogBounds.Max.Y - dialogPadding - actionHeight
+	btn := computeActionRects(dialogBounds, w.cfg.actions)[0]
 
 	// Click in the center of the action button.
-	clickX := btnX + (float32(len("OK"))*actionCharWidth+actionPaddingX*2)/2
-	clickY := btnY + actionHeight/2
+	clickX := btn.Min.X + btn.Width()/2
+	clickY := btn.Min.Y + btn.Height()/2
 
 	click := event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft,
 		geometry.Pt(clickX, clickY), geometry.Pt(clickX, clickY), event.ModNone)
@@ -652,6 +651,42 @@ func TestSurfaceWidget_ActionClick(t *testing.T) {
 
 	if !clicked {
 		t.Error("clicking action button should trigger OnClick")
+	}
+}
+
+// A wide label used to be painted at its measured width but hit-tested at a
+// character-count estimate, so its edges did not respond to clicks.
+func TestSurfaceWidget_ActionClick_AtPaintedEdges(t *testing.T) {
+	for _, label := range []string{"WWWWWWWWWW", "iiiiiiiiii", "Löschen", "إلغاء"} {
+		for _, left := range []bool{true, false} {
+			painter := &testPainter{}
+			var got string
+			w := New(
+				Title("Test"),
+				PainterOpt(painter),
+				Actions(
+					Action{Label: label, OnClick: func() { got = label }},
+					Action{Label: label + "2", OnClick: func() { got = label + "2" }},
+				),
+			)
+			ctx := widget.NewContext()
+			ctx.SetWindowSize(geometry.Sz(800, 600))
+			ctx.SetOverlayManager(&internalMockOverlayManager{})
+			w.Show(ctx)
+			w.surface.Draw(ctx, &internalRecordingCanvas{})
+
+			rect := painter.state.ActionRects[0]
+			x := rect.Max.X - 1
+			if left {
+				x = rect.Min.X + 1
+			}
+			pos := geometry.Pt(x, rect.Min.Y+rect.Height()/2)
+			w.surface.Event(ctx, event.NewMouseEvent(event.MousePress, event.ButtonLeft,
+				event.ButtonStateLeft, pos, pos, event.ModNone))
+			if got != label {
+				t.Errorf("click at %v in painted rect %v hit %q, want %q", pos, rect, got, label)
+			}
+		}
 	}
 }
 

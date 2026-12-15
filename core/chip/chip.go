@@ -4,6 +4,7 @@ import (
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/gesture"
+	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/widget"
 )
@@ -93,10 +94,7 @@ const (
 	defaultChipRadius float32 = 8
 	defaultFontSize   float32 = 14
 	labelPaddingX     float32 = 12
-	// charWidthRatio approximates character width as a fraction of font size
-	// for layout estimation.
-	charWidthRatio float32 = 0.55
-	minChipWidth   float32 = 32
+	minChipWidth      float32 = 32
 )
 
 // IsFocusable reports whether the chip can currently receive focus.
@@ -147,8 +145,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	minW := lm.ChipMinWidth()
 	padX := lm.ChipPadding()
 
-	text := w.cfg.ResolvedLabel()
-	textWidth := float32(len(text)) * fontSize * charWidthRatio
+	textWidth := render.TextWidth(w.cfg.ResolvedLabel(), fontSize, false)
 
 	contentW := textWidth + padX*2
 	if contentW < minW {
