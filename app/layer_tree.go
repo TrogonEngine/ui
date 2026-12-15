@@ -555,15 +555,20 @@ func recordBoundary(bi boundaryInfo, ctx widget.Context) {
 	// Without this, nested boundaries (ScrollView → items) get ScreenOrigin
 	// relative to (0,0) instead of the boundary's actual screen position.
 	//
-	// ScreenOriginBase must compensate for the PushTransform(-bounds.Min) below.
-	// After PushTransform, TransformOffset = -bounds.Min. StampScreenOrigin
-	// computes: offset = TransformOffset + ScreenOriginBase = -bounds.Min + base.
-	// For a child at childBounds.Min, screenOrigin = offset + childBounds.Min.
-	// We want: screenOrigin = bi.ScreenOrigin() + childBounds.Min.
-	// So: base = bi.ScreenOrigin() + bounds.Min.
+	// The base is the screen position of the recorder's (0,0), the
+	// boundary's top-left corner: bi.ScreenOrigin(). Draw works in the
+	// parent's coordinates, where the boundary sits at bounds.Min; the
+	// PushTransform(-bounds.Min) below moves that point to the recorder's
+	// (0,0). A child at childBounds.Min inside a container that pushes its
+	// own bounds.Min (Box, SplitView) therefore lands at
+	// bi.ScreenOrigin() + childBounds.Min. Adding bounds.Min to the base
+	// would count the boundary's offset twice, misplacing every boundary
+	// nested in one that is not at its parent's origin (a GPUView in a
+	// boundary panel, items of an overlay). drawBoundaryWidget computes the
+	// same base from the parent canvas.
 	type screenBaseSetter interface{ SetScreenOriginBase(geometry.Point) }
 	if sbs, ok := recorder.(screenBaseSetter); ok {
-		sbs.SetScreenOriginBase(bi.ScreenOrigin().Add(bounds.Min))
+		sbs.SetScreenOriginBase(bi.ScreenOrigin())
 	}
 
 	// Record in local coordinates.

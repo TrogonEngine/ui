@@ -228,7 +228,7 @@ func TestUnmount_ReleasesTexture(t *testing.T) {
 	var dummy int
 	w.texture = gpucontext.NewTextureView(unsafe.Pointer(&dummy))
 	w.release = func() { released = true }
-	w.initialized = true
+	w.texWidth, w.texHeight = 100, 100
 
 	w.Unmount()
 
@@ -237,6 +237,9 @@ func TestUnmount_ReleasesTexture(t *testing.T) {
 	}
 	if !w.Texture().IsNil() {
 		t.Error("texture should be nil after Unmount")
+	}
+	if tw, th := w.TextureSize(); tw != 0 || th != 0 {
+		t.Errorf("TextureSize after Unmount = %dx%d, want 0x0", tw, th)
 	}
 }
 
