@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gogpu/ui/a11y"
 	"github.com/gogpu/ui/core/popover"
@@ -138,6 +139,23 @@ func TestLookMenu_Place(t *testing.T) {
 		if r := m.tiles[0].Bounds(); r.Min.Y < m.view().Min.Y || r.Max.X > one.Max.X {
 			t.Errorf("%v: the tile is at %v in %v", size, r, one)
 		}
+	}
+}
+
+// A file that changes on the disk may take looks away from under the menu.
+func TestLookMenu_Reload(t *testing.T) {
+	countPictures(t)
+	for _, text := range []string{inText("        Fire {}\n"), "Column {}\n", "Column {"} {
+		e := openMetal(t, inText("        Gold {}\n"))
+		e.Select(at(e, 0))
+		w, _ := menuIn(t, e, 420, 700)
+		delete(e.options.Files.(fstest.MapFS), "Fire.screen")
+		e.SetText(text)
+		w.look()
+		if w.panel.menu != nil || w.App.Window().HasOverlays() || e.trial != nil {
+			t.Errorf("with %q the menu stays", text)
+		}
+		w.keys(event.KeyEnter, event.KeyEnd, event.KeyEscape)
 	}
 }
 

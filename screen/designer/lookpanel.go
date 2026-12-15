@@ -123,12 +123,14 @@ func (p *lookPanel) update() bool {
 		p.showOptions(nil, nil)
 		p.ask(false)
 		p.itemsOf = ""
+		p.dropMenu()
 		return false
 	}
 	p.previews.begin(text)
 	// The forms may have changed if something was loaded.
 	if of := fmt.Sprint(p.ed.loads, text == nil); of != p.itemsOf {
 		p.itemsOf = of
+		p.dropMenu() // it shows the looks from before
 		p.previews.kept = map[string]*preview{}
 		p.items = p.ed.looks()
 		if text != nil {
@@ -154,6 +156,13 @@ func (p *lookPanel) update() bool {
 	p.showOptions(p.look, look)
 	p.SetNeedsRedraw(true)
 	return true
+}
+
+// dropMenu closes the menu if it is open.
+func (p *lookPanel) dropMenu() {
+	if p.menu != nil {
+		p.closeMenu(p.menu.ctx)
+	}
 }
 
 // choose gives the text an item of the picker.
