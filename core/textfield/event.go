@@ -12,6 +12,10 @@ func handleEvent(w *Widget, ctx widget.Context, e event.Event) bool {
 		return false
 	}
 
+	// A bound signal may have made the text shorter.
+	n := len(w.textRunes())
+	w.sel.cursor, w.sel.anchor = clampPos(w.sel.cursor, n), clampPos(w.sel.anchor, n)
+
 	switch ev := e.(type) {
 	case *event.MouseEvent:
 		return handleMouseEvent(w, ctx, ev)

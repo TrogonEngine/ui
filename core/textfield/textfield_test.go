@@ -1803,6 +1803,26 @@ func TestMount_CreatesBindings(t *testing.T) {
 	}
 }
 
+// A signal that makes the text shorter leaves the cursor behind its end.
+func TestValueSignal_ShorterWhileEditing(t *testing.T) {
+	sig := state.NewSignal("hello")
+	tf := textfield.New(textfield.ValueSignal(sig))
+	ctx := widget.NewContext()
+	ctx.RequestFocus(tf)
+	key := func(k event.Key, r rune) { tf.Event(ctx, event.NewKeyEvent(event.KeyPress, k, r, 0)) }
+	key(event.KeyEnd, 0)
+	sig.Set("a")
+	key(event.KeyUnknown, 'b')
+	if sig.Get() != "ab" {
+		t.Errorf("got %q", sig.Get())
+	}
+	sig.Set("")
+	key(event.KeyBackspace, 0)
+	if sig.Get() != "" {
+		t.Errorf("got %q", sig.Get())
+	}
+}
+
 func TestUnmount_CleansBindings(t *testing.T) {
 	sig := state.NewSignal("hello")
 	tf := textfield.New(textfield.ValueSignal(sig))
