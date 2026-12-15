@@ -115,9 +115,9 @@ func TestGuide(t *testing.T) {
 		write(t, dir, name, src)
 		count++
 	}
-	write(t, dir, "form.screen", `Column { Field { label: "Name"; value: user.name } }`)
+	write(t, dir, "form.screen", `Column { Field { label: "Name"; value: user.name }; Text { text: "Level 3"; Lava { heat: 0.8 } } }`)
 	var out strings.Builder
-	if err := run([]string{"check", "-game", dir}, &out); err != nil || count != 3 {
+	if err := run([]string{"check", "-game", dir}, &out); err != nil || count != 5 {
 		t.Errorf("%d files: %v\n%s", count, err, &out)
 	}
 	if err := run([]string{"check", filepath.Join(dir, "hud.screen")}, &out); err == nil {

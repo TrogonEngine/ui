@@ -47,8 +47,8 @@ func (f *follower) Unmount() {
 }
 
 // NewPalette makes the list of what can be added. A click adds it to the
-// selected container, or after the selected widget. Effects show while a text
-// or one of its effects is selected, and go there.
+// selected container, or after the selected widget. Effects show while a text,
+// a button or one of their effects is selected, and go there.
 func NewPalette(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	var shown []Item

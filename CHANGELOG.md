@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Screen files** — `screen` makes widgets from `.screen` files and shows a saved change at once. `screen/designer` is a visual editor for them, `cmd/uiscreen` edits, checks, draws and formats them, and `screen/game` shows them over a game with gamepad focus, a HUD and ready-made forms. See [docs/SCREENS.md](docs/SCREENS.md).
+- **Text effects** — `Effects`, `EffectsFn` and `EffectsSignal` of a `TextWidget` paint its text with the effects of package `textfx`: shadows, outlines, glows, bevels, gradients, moving letters and more. `button.Effects` does it for a button's label. In `.screen` files they are elements inside a `Text` or a `Button`, `Effects { ... }` makes a list of them for other files, and the visual editor adds, orders and edits them. The letters stand where they would without effects, an unchanged text is painted once, and an animated one follows the window's clock.
+- **`widget.PaintOverflower`** — a widget that paints outside its bounds says how far, so that repaint boundaries, damage and culling neither cut it off nor leave it behind.
+- **`widget.ScaledImageDrawer`** — an optional Canvas interface that reports the pixels of a point and draws a picture made for them, on whole pixels.
+- **`offscreen.WithNow`** and `Renderer.Animated` — draw a widget as it looks at a time, and tell whether it moves.
 - **`primitives.Extent`** — a widget's width and height are `Fixed`, `Hug` or `Fill` with a weight, each with a least and a most. Rows, columns, stacks and grids share one layout engine, and `widget.LayoutProblems` lists what does not fit.
 - **`offscreen.Window`** — a window that draws into an image, with input, overlays and animations.
 - **`WidgetBase.MoveChild`** ([#243](https://github.com/gogpu/ui/issues/243)) — reorders a child without detaching it, so a moved child keeps its state and its signal bindings.
@@ -18,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`offscreen.Window` rests after an animation** — it never cleared the wish for another frame, so it drew forever after the first one.
+- **Repaint boundaries in a window in memory** — a clean boundary was missing from its first frame, and at fractional scales boundaries and the pictures in them stood between pixels.
+- **`primitives.RepaintBoundary` at other scales** — its scene now knows the display's scale, and an animation inside it goes on.
+- **Translucent pictures on the CPU** — they were drawn too dark.
+- **The inspector of the visual editor keeps what is typed** — the start of a color such as `#f` was reset, and the next key crashed, as a `textfield` kept its cursor behind the end of a text that its signal had made shorter.
 - **A changed signal takes one frame** — applying it at the start of a frame asked for another frame and started the animation timer, so every change was drawn two times or more. What a frame changes before it draws no longer asks for the next one.
 - **`datatable.InvalidateData` repaints** — the method promised to "signal that the underlying data has changed", but its body was empty, so a table whose data changed outside an event (a filtered row set, a background load) kept rendering the old cells until an unrelated event forced a frame. It now requests a layout pass and a repaint; the godoc says which path covers a row-count change.
 - **Pointer capture and hover stay on live widgets added at runtime** — the window dropped the capture and hover of any widget that was not mounted, taking "not mounted" to mean "removed". Content added without a mount pass, such as a panel docked with `docking.Host.Dock` after `SetRoot`, lost its capture on the next event, so a slider or scrollbar drag inside it stuck, and its hover restarted on every move. The window now drops only widgets that `widget.UnmountTree` removed (a `RemoveChild`, a replaced root, a closed overlay); the new `widget.IsDetached` reports that state.

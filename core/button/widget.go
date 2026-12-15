@@ -36,6 +36,7 @@ type Widget struct {
 	cfg     config
 	state   interactionState
 	painter Painter
+	label   render.EffectPainter // of a label with effects
 
 	// Gesture recognizer for click handling (ADR-049).
 	clickRec *gesture.ClickRecognizer
@@ -162,6 +163,10 @@ func (*Widget) LayoutFlex(bool) widget.Flex {
 
 // Draw renders the button to the canvas.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
+	label := &labelCanvas{w: w, ctx: ctx, effects: w.cfg.ResolvedEffects(), Canvas: canvas}
+	if len(label.effects) > 0 {
+		canvas = label
+	}
 	w.painter.PaintButton(canvas, PaintState{
 		Text:       w.cfg.ResolvedText(),
 		Variant:    w.cfg.variant,
@@ -174,6 +179,9 @@ func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 		Background: w.cfg.background,
 		Radius:     w.cfg.rounded,
 	})
+	if !label.drawn {
+		w.label.Plain()
+	}
 }
 
 // Event handles an input event and returns true if consumed.
@@ -207,6 +215,9 @@ func (w *Widget) Mount(ctx widget.Context) {
 		b := state.BindToScheduler(w.cfg.disabledSignal, w, sched)
 		w.AddBinding(b)
 	}
+	if w.cfg.readonlyEffectsSignal != nil {
+		w.AddBinding(state.BindToScheduler(w.cfg.readonlyEffectsSignal, w, sched))
+	}
 }
 
 // Unmount is called when the button is removed from the widget tree.
@@ -215,6 +226,7 @@ func (w *Widget) Unmount() {
 	if w.clickRec != nil {
 		w.clickRec.Dispose()
 	}
+	w.label = render.EffectPainter{} // its pictures are large
 	// Bindings are cleaned up automatically by WidgetBase.CleanupBindings().
 }
 
@@ -231,8 +243,9 @@ func (w *Widget) GestureHitTest(_ geometry.Point) []gesture.Recognizer {
 
 // Verify Widget implements required interfaces at compile time.
 var (
-	_ widget.Widget        = (*Widget)(nil)
-	_ widget.Focusable     = (*Widget)(nil)
-	_ widget.Lifecycle     = (*Widget)(nil)
-	_ gesture.GestureAware = (*Widget)(nil)
+	_ widget.Widget          = (*Widget)(nil)
+	_ widget.Focusable       = (*Widget)(nil)
+	_ widget.Lifecycle       = (*Widget)(nil)
+	_ widget.PaintOverflower = (*Widget)(nil)
+	_ gesture.GestureAware   = (*Widget)(nil)
 )

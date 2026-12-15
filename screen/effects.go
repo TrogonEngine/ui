@@ -277,7 +277,7 @@ func effectTypes() []Type {
 			Effect: func(a *Args) textfx.Effect { return textfx.Fill{Paint: paint(a, "angle", "speed")} }},
 		{Name: "Outline", Example: `Outline { width: 2; color: "#000" }`, Doc: "A line around the letters, or in them.",
 			Props: props([]Prop{
-				live("width", "The default is 2."),
+				live("width", "How thick it is. The default is 2."),
 				live("offset", "Distance from the edge of the letters. Less than 0 is inside."),
 				live("soft", "Blur of the line."),
 			}, paintProps("angle", "speed")),

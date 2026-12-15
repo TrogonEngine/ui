@@ -82,9 +82,9 @@ func TestEditEffects(t *testing.T) {
 		do   func(e *Editor) error
 		want string
 	}{
-		"add without a text": {screen.Path{2, 0}, add("Glow {}"), "select one first"},
+		"add without a text": {screen.Path{2}, add("Glow {}"), "select one first"},
 		"wrap":               {screen.Path{0, 0}, func(e *Editor) error { return e.Wrap("Row") }, "Text takes only effects inside"},
-		"unwrap a text":      {screen.Path{0}, (*Editor).Unwrap, "is an effect, and stands only inside a Text"},
+		"unwrap a text":      {screen.Path{0}, (*Editor).Unwrap, "is an effect, and stands only inside a Text or a Button"},
 		"a wrong color":      {screen.Path{0, 1}, func(e *Editor) error { return e.Set("color", screen.StringValue("red")) }, "color takes"},
 		"a size":             {screen.Path{0, 0}, func(e *Editor) error { return e.Set("width", screen.NumberValue(3)) }, "Shadow has no property width"},
 	} {
@@ -190,7 +190,7 @@ func TestEffectPanels(t *testing.T) {
 	for _, c := range []struct {
 		pick screen.Path
 		want bool
-	}{{screen.Path{0}, true}, {screen.Path{0, 2}, true}, {screen.Path{2}, false}, {screen.Path{2, 0}, false}, {screen.Path{1}, true}} {
+	}{{screen.Path{0}, true}, {screen.Path{0, 2}, true}, {screen.Path{2}, false}, {screen.Path{2, 0}, true}, {screen.Path{1}, true}} {
 		w.ed.Select(w.ed.File().At(c.pick))
 		w.Frame()
 		if offered("Glow") != c.want || offered("Fire") != c.want || !offered("Slider") {

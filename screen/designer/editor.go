@@ -533,7 +533,7 @@ func (e *Editor) Paste() error {
 
 // Add adds a widget, written as in a screen file: inside the selected one if
 // that takes several, or else after it. The new one is selected. An effect
-// goes into the selected text, or after the selected effect.
+// goes into the selected text or button, or after the selected effect.
 func (e *Editor) Add(text string) error {
 	x, err := screen.Parse("", text)
 	if err != nil {
@@ -544,7 +544,7 @@ func (e *Editor) Add(text string) error {
 	}
 	effect := e.isEffect(x.Root)
 	if to, _ := e.place(e.file, effect); effect && to == nil {
-		err := errors.New("an effect goes into a text, select one first")
+		err := errors.New("an effect goes into a text or a button, select one first")
 		e.Say(err.Error())
 		return err
 	}

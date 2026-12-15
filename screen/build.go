@@ -257,7 +257,7 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 		return b.use(n, s, top)
 	}
 	if t.IsEffect() {
-		b.fail(s, n.Pos, "%s is an effect, and stands only inside a Text", n.Type)
+		b.fail(s, n.Pos, "%s is an effect, and stands only inside a Text or a Button", n.Type)
 		return nil
 	}
 	before := b.fails
@@ -340,7 +340,7 @@ func (b *builder) rootOf(s *scope) *Node {
 func (b *builder) use(n *Node, s *scope, top bool) widget.Widget {
 	f := b.form(n, s)
 	if f != nil && f.root != nil && b.role(n, s) == effectRole {
-		b.fail(s, n.Pos, "%s is an effect, and stands only inside a Text", n.Type)
+		b.fail(s, n.Pos, "%s is an effect, and stands only inside a Text or a Button", n.Type)
 		return nil
 	}
 	inner, a := b.enter(n, s, f, &Type{Name: n.Type})

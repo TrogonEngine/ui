@@ -73,7 +73,7 @@ type Type struct {
 	Example string
 	// New makes the widget. The values in a have been checked.
 	New func(a *Args) widget.Widget
-	// Effect makes an effect of a Text instead of a widget, such as a
+	// Effect makes an effect of a text instead of a widget, such as a
 	// [textfx.Func]. It runs again when the value of a Live property has
 	// changed, and then [Args.Number] and [Args.Color] return the new one.
 	// Effects have only their own properties, and no children.
@@ -84,8 +84,8 @@ type Type struct {
 	group bool // whether it stands for the effects inside
 }
 
-// IsEffect reports whether the type stands inside a Text, and not among
-// widgets.
+// IsEffect reports whether the type stands inside a Text or a Button, and not
+// among widgets.
 func (t *Type) IsEffect() bool { return t.Effect != nil || t.group }
 
 // common returns the properties besides its own.
@@ -243,8 +243,8 @@ Column {
 const effectsDoc = `
 ## Effects
 
-A Text takes effects inside it, and nothing else does. They paint in order, the first at the
-bottom, and do not change the layout. They have no id, size or place.
+A Text takes effects inside it, and so does a Button for its label. They paint in order, the
+first at the bottom, and do not change the layout. They have no id, size or place.
 
 ` + "```" + `
 Text {

@@ -138,7 +138,7 @@ func NewLibrary() *Library {
 				{Name: "maxLines", Kind: KindNumber, Doc: "The most lines to show. 1 turns wrapping off."},
 				{Name: "ellipsis", Kind: KindBool, Doc: "Whether text that is cut off ends in three dots."},
 			}), New: newText},
-		{Name: "Button", Example: `Button { text: "Button" }`, Doc: "Runs an action.", Props: props(textProps, []Prop{
+		{Name: "Button", Example: `Button { text: "Button" }`, Doc: "Runs an action. Effects inside it are those of its text.", Children: EffectChildren, Props: props(textProps, []Prop{
 			{Name: "action", Kind: KindAction, Doc: "What it does."},
 			{Name: "variant", Kind: KindChoice, Choices: []string{"filled", "outlined", "text", "tonal"}, Doc: "How much it stands out. The default is filled."},
 			{Name: "size", Kind: KindChoice, Choices: []string{"small", "medium", "large"}, Doc: "The default is medium."},
@@ -296,6 +296,9 @@ func newButton(a *Args) widget.Widget {
 	}
 	if do := a.Action("action"); do != nil {
 		o = append(o, button.OnClick(do))
+	}
+	if fx := a.Effects(); fx != nil {
+		o = append(o, button.EffectsReadonlySignal(fx))
 	}
 	if a.Has("enabled") {
 		o = append(o, button.DisabledReadonlySignal(mapSignal(a.LiveBool("enabled", true), func(v bool) bool { return !v })))

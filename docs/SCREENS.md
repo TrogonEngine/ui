@@ -68,6 +68,57 @@ Row {
 
 `Field { label: "Name"; value: user.name }` uses it. Widgets written in Go join through `Library.Register`.
 
+## Text effects
+
+A `Text` takes effects, and so does a `Button` for its label. They paint in order, the first at the bottom, and do not change the layout.
+
+```qml
+// title.screen
+Text {
+    text: "GAME OVER"
+    size: 96
+    Shadow { y: 6; blur: 8; color: "#0008" }
+    Outline { width: 4; color: "#2a0500" }
+    Fill { colors: ["#fff3b0", "#ff8a00", "#c01800"]; angle: 90 }
+    Bevel { depth: 3; light: 225 }
+    Shine { every: 3 }
+    Move { motion: wave; size: 4 }
+}
+```
+
+| Effect | | Its own properties |
+|---|---|---|
+| `Fill` | Paints the letters | |
+| `Outline` | A line around the letters | `width`, `offset`, `soft` |
+| `Shadow` | The shape of the letters behind them | `x`, `y`, `blur`, `spread`, `inner` |
+| `Glow` | Light around the letters | `size`, `strength`, `heat`, `inner`, `flicker`, `pulse`, `speed` |
+| `Bevel` | A raised edge | `depth`, `round`, `light`, `elevation`, `shine`, `sunken`, `highlight`, `shade` |
+| `Extrude` | Solid sides | `depth`, `angle`, `shade` |
+| `Pattern` | Stripes, dots, checks or noise | `figure`, `size`, `amount`, `angle`, `soft`, `speed` |
+| `Shine` | A band of light that passes | `width`, `angle`, `every`, `at` |
+| `Move` | Moves each letter | `motion`, `size`, `speed`, `delay` |
+| `Reveal` | Shows the letters one by one | `entrance`, `amount`, `overlap` |
+| `Dissolve` | Burns holes into what is before it | `amount`, `size`, `edge`, `seed` |
+| `Glitch` | Tears what is before it | `size`, `speed`, `seed` |
+| `Reflection` | Mirrors what is before it | `height`, `gap`, `opacity` |
+
+Effects with a color take `color`, or `colors` with `stops`, `kind` (`linear`, `radial`, `sweep` or `contour`), `angle`, `perLetter` and `speed`. Where the effect has an angle or a speed of its own, those of the colors are `colorAngle` and `colorSpeed`. `Extrude` lays its colors from front to back, so it has only `color`, `colors`, `stops` and `speed`.
+
+A value of the program can drive most of the numbers, such as `Reveal { amount: intro.progress }`. `uiscreen docs` marks them.
+
+A form keeps a style for other files: a `Text` of its own, or only the effects.
+
+```qml
+// Lava.screen
+Effects {
+    property heat: 0.5
+    Glow { size: 14; heat: heat; color: "#ff5000" }
+    Fill { colors: ["#fff3b0", "#ff8a00", "#c01800"]; angle: 90 }
+}
+```
+
+`Text { text: "Level 3"; Lava { heat: 0.8 } }` uses it. A program adds effects with `Library.Register` and a `Type` that has `Effect`, for example one that returns a `textfx.Func`.
+
 ## Editing
 
 ```sh
