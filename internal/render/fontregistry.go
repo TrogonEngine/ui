@@ -1,6 +1,7 @@
 package render
 
 import (
+	"bytes"
 	"fmt"
 	"sync"
 
@@ -24,8 +25,8 @@ const defaultFontFamily = "Inter"
 //  2. CSS weight matching via [font.Registry.Resolve]
 //  3. Fallback to embedded Inter (Regular or Bold)
 //
-// FontSource instances are cached by the raw font data pointer to avoid
-// re-parsing identical font files.
+// Requests that resolve to the same face share one FontSource, so a font is
+// parsed and its glyphs are cached once.
 type FontRegistry struct {
 	mu sync.RWMutex
 
@@ -33,8 +34,12 @@ type FontRegistry struct {
 	metadata *font.Registry
 
 	// sources caches *text.FontSource by a composite key of
-	// (family, weight, style) that was resolved.
+	// (family, weight, style) that was requested.
 	sources map[sourceKey]*text.FontSource
+
+	// parsed holds the FontSource of each registered face, by the address of
+	// its data in metadata.
+	parsed map[*byte]*text.FontSource
 }
 
 // sourceKey identifies a resolved font source in the cache.
@@ -50,6 +55,7 @@ func NewFontRegistry() *FontRegistry {
 	r := &FontRegistry{
 		metadata: font.NewRegistry(),
 		sources:  make(map[sourceKey]*text.FontSource),
+		parsed:   make(map[*byte]*text.FontSource),
 	}
 
 	// Pre-register embedded Inter font as the default family so that
@@ -65,10 +71,10 @@ func NewFontRegistry() *FontRegistry {
 	return r
 }
 
-// Register adds a font face to the registry.
+// Register adds a font face to the registry, or replaces the one with the same
+// family, weight and style. Requests resolved before now see the new face.
 //
-// The data parameter must contain valid TTF or OTF font data. It is stored
-// by the underlying [font.Registry] which makes a defensive copy.
+// The data parameter must contain valid TTF or OTF font data, which is copied.
 //
 // Returns an error if the font data cannot be parsed into a [text.FontSource].
 func (r *FontRegistry) Register(family string, weight font.Weight, style font.Style, data []byte) error {
@@ -85,16 +91,18 @@ func (r *FontRegistry) Register(family string, weight font.Weight, style font.St
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	data = bytes.Clone(data)
 	r.metadata.RegisterFamily(font.Family{
 		Name: family,
 		Faces: []font.Face{
 			{Weight: weight, Style: style, Data: data},
 		},
 	})
+	r.parsed[&data[0]] = src
 
-	// Cache the pre-built FontSource for this exact key.
-	key := sourceKey{family: family, weight: weight, style: style}
-	r.sources[key] = src
+	// A request that settled for another weight, or for the default family,
+	// may match the new face better.
+	clear(r.sources)
 
 	return nil
 }
@@ -106,40 +114,36 @@ func (r *FontRegistry) Register(family string, weight font.Weight, style font.St
 // Resolution uses CSS font-matching via [font.Registry.Resolve], then
 // creates and caches a [text.FontSource] from the resolved data.
 func (r *FontRegistry) Resolve(family string, weight font.Weight, style font.Style) *text.FontSource {
-	r.mu.RLock()
 	key := sourceKey{family: family, weight: weight, style: style}
-	if src, ok := r.sources[key]; ok {
-		r.mu.RUnlock()
+	r.mu.RLock()
+	src, ok := r.sources[key]
+	r.mu.RUnlock()
+	if ok {
 		return src
 	}
-	r.mu.RUnlock()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
 	// Resolve font data via CSS weight matching.
 	data, ok := r.metadata.Resolve(family, weight, style)
 	if !ok {
 		// Fall back to default family (Inter).
 		data, ok = r.metadata.Resolve(defaultFontFamily, weight, style)
-		if !ok {
-			return nil
-		}
 	}
-
-	// Create FontSource from resolved data.
-	src, err := text.NewFontSource(data)
-	if err != nil {
+	if !ok || len(data) == 0 {
 		return nil
 	}
 
-	// Cache for future lookups.
-	r.mu.Lock()
-	// Double-check: another goroutine might have created it.
-	if existing, ok := r.sources[key]; ok {
-		r.mu.Unlock()
-		return existing
+	src, ok = r.parsed[&data[0]]
+	if !ok {
+		var err error
+		if src, err = text.NewFontSource(data); err != nil {
+			return nil
+		}
+		r.parsed[&data[0]] = src
 	}
 	r.sources[key] = src
-	r.mu.Unlock()
-
 	return src
 }
 
