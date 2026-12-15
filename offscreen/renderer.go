@@ -149,6 +149,8 @@ func (r *Renderer) Render(w widget.Widget) {
 
 	widget.DrawTree(w, ctx, canvas)
 
+	// In a program that draws on the GPU, shapes and texts wait for this.
+	_ = dc.FlushGPU() // without a GPU there is nothing to wait for
 	r.img = internalRender.ToRGBA(dc.Image())
 	_ = dc.Close()
 }

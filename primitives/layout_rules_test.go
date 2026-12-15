@@ -191,6 +191,8 @@ func TestLayoutRules(t *testing.T) {
 			"0,0 130×30 | 0,0 20×10 | 0,10 130×20", ""},
 		{"also one whose width is set", p.VBox(p.HBox(block(30, 10), p.Spacer(), block(30, 10)).Hug(true)).Hug(true), tight(300, 90),
 			"0,0 300×90 | 0,0 300×10", ""},
+		{"a row that hugs stretches to place its children at the end", p.VBox(block(200, 10), p.HBox(block(30, 10)).MainAlign(p.MainAxisEnd).Hug(true)).Hug(true), at(600, 90),
+			"0,0 200×20 | 0,0 200×10 | 0,10 200×10", ""},
 		{"hidden children leave no gap", p.HBox(block(10, 10), p.Sized(block(50, 50), none, none).Show(false), block(10, 10)).Gap(5), at(600, 90),
 			"0,0 25×10 | 0,0 10×10 | 0,0 0×0 | 15,0 10×10", ""},
 		{"a hidden filling child takes no share", p.HBox(p.Sized(block(5, 10), p.Fill(), none).Show(false), p.Sized(block(5, 10), p.Fill(), none)), at(100, 90),

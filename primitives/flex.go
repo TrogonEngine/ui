@@ -601,7 +601,8 @@ func (b *BoxWidget) LayoutProblems() []widget.LayoutProblem { return b.problems 
 
 // LayoutFlex returns how the box follows the space it gets, which its
 // children decide: it fills if one of them does, and it is rigid if none of
-// them gives way.
+// them gives way. A box that hugs also fills if [BoxWidget.MainAlign] shares
+// out the space that is left.
 func (b *BoxWidget) LayoutFlex(horizontal bool) widget.Flex {
 	if b.extent(horizontal, false).mode == extentFixed {
 		return widget.FlexRigid
@@ -609,6 +610,9 @@ func (b *BoxWidget) LayoutFlex(horizontal bool) widget.Flex {
 	main := b.kind == kindFlex && horizontal == (b.ResolvedDirection() == DirectionHorizontal)
 	if b.wrap && main {
 		return widget.FlexShrink
+	}
+	if main && b.hug && b.mainAlign != MainAxisStart {
+		return widget.FlexFill // or there is no space to share out
 	}
 	return flexOf(b.Children(), horizontal, main)
 }
