@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`offscreen.Window` rests after an animation** — it never cleared the wish for another frame, so it drew forever after the first one.
 - **Repaint boundaries in a window in memory** — a clean boundary was missing from its first frame, and at fractional scales boundaries and the pictures in them stood between pixels.
 - **`primitives.RepaintBoundary` at other scales** — its scene now knows the display's scale, and an animation inside it goes on.
+- **Boundaries in boundaries** — one that moves, such as a row of a list, takes those in it along, and a scroll view clips them too. Those in a `primitives.RepaintBoundary` also show in an `offscreen.Renderer`.
+- **Animations in a `primitives.RepaintBoundary`** let the window rest while they are out of view.
+- **A boundary that becomes empty** no longer stays on the screen of a window.
 - **Translucent pictures on the CPU** — they were drawn too dark.
 - **The inspector of the visual editor keeps what is typed** — the start of a color such as `#f` was reset, and the next key crashed, as a `textfield` kept its cursor behind the end of a text that its signal had made shorter.
 - **A changed signal takes one frame** — applying it at the start of a frame asked for another frame and started the animation timer, so every change was drawn two times or more. What a frame changes before it draws no longer asks for the next one.
