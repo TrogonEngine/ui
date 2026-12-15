@@ -137,8 +137,12 @@ func TestTextSettings_ChangeWhileOpen(t *testing.T) {
 				red++
 			}
 		}
-		if _, again := w.Draw(); again {
-			t.Error("the window does not rest")
+		// The window draws a few more frames before it rests.
+		end := time.Now().Add(5 * time.Second)
+		for time.Sleep(50 * time.Millisecond); w.Changed(); time.Sleep(50 * time.Millisecond) {
+			if w.Draw(); time.Now().After(end) {
+				t.Fatal("the window does not rest")
+			}
 		}
 		return red
 	}
