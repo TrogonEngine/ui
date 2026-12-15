@@ -602,3 +602,35 @@ func BenchmarkCanvas_Clear(b *testing.B) {
 		canvas.Clear(color)
 	}
 }
+
+// An outline thinner than a pixel of the screen stays an outline.
+func TestThinOutlineIsEmptyInside(t *testing.T) {
+	for _, scale := range []float64{.3, .55, .95, 1, 1.5} {
+		for name, stroke := range map[string]func(*Canvas, geometry.Rect){
+			"rect":      func(c *Canvas, r geometry.Rect) { c.StrokeRect(r, widget.ColorWhite, 1) },
+			"roundrect": func(c *Canvas, r geometry.Rect) { c.StrokeRoundRect(r, widget.ColorWhite, 4, 1) },
+		} {
+			dc := gg.NewContext(250, 64, gg.WithDeviceScale(scale))
+			c := NewCanvas(dc, 250, 64)
+			c.Clear(widget.ColorBlack)
+			stroke(c, geometry.NewRect(10, 8, 200, 48))
+			img := dc.Image()
+			at := func(x, y float64) uint32 { r, _, _, _ := img.At(int(x*scale), int(y*scale)).RGBA(); return r >> 8 }
+			edge := uint32(0)
+			for y := 4.0; y < 12; y += .25 {
+				edge = max(edge, at(110, y))
+			}
+			if edge < 60 {
+				t.Errorf("%s at %g: the edge is at most %d", name, scale, edge)
+			}
+			for y := 16.0; y < 48; y += .5 {
+				for x := 20.0; x < 200; x += .5 {
+					if v := at(x, y); v != 0 {
+						t.Fatalf("%s at %g: %d inside, at %g, %g", name, scale, v, x, y)
+					}
+				}
+			}
+			_ = dc.Close()
+		}
+	}
+}

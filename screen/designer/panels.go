@@ -315,7 +315,7 @@ func placeholder(p screen.Prop) string {
 	case screen.KindTexts:
 		return "One, Two"
 	case screen.KindAction:
-		return "game.resume"
+		return "app.save"
 	case screen.KindText:
 		if p.Live {
 			return "text or {value}"

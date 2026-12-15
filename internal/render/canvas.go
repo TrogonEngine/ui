@@ -132,8 +132,7 @@ func (c *Canvas) StrokeRect(r geometry.Rect, color widget.Color, strokeWidth flo
 		return
 	}
 
-	c.dc.SetRGBA(float64(color.R), float64(color.G), float64(color.B), float64(color.A))
-	c.dc.SetLineWidth(float64(strokeWidth))
+	c.setOutline(color, strokeWidth)
 	c.dc.DrawRectangle(
 		float64(r.Min.X),
 		float64(r.Min.Y),
@@ -166,6 +165,18 @@ func (c *Canvas) DrawRoundRect(r geometry.Rect, color widget.Color, radius float
 	c.dc.ClearPath()
 }
 
+// setOutline sets the color and the width of a closed outline. One thinner
+// than a pixel of the screen, as at a scale below 1, becomes a fainter one of
+// a pixel: gg draws thinner closed paths with a line across them.
+func (c *Canvas) setOutline(color widget.Color, width float32) {
+	w, a := float64(width), float64(color.A)
+	if on := w * c.dc.DeviceScale(); on > 0 && on < 1 {
+		w, a = 1.001/c.dc.DeviceScale(), a*on // a bit more, so that rounding keeps it a pixel
+	}
+	c.dc.SetRGBA(float64(color.R), float64(color.G), float64(color.B), a)
+	c.dc.SetLineWidth(w)
+}
+
 // StrokeRoundRect draws the outline of a rounded rectangle.
 func (c *Canvas) StrokeRoundRect(r geometry.Rect, color widget.Color, radius float32, strokeWidth float32) {
 	// Apply current transform
@@ -177,8 +188,7 @@ func (c *Canvas) StrokeRoundRect(r geometry.Rect, color widget.Color, radius flo
 		return
 	}
 
-	c.dc.SetRGBA(float64(color.R), float64(color.G), float64(color.B), float64(color.A))
-	c.dc.SetLineWidth(float64(strokeWidth))
+	c.setOutline(color, strokeWidth)
 	c.dc.DrawRoundedRectangle(
 		float64(r.Min.X),
 		float64(r.Min.Y),
