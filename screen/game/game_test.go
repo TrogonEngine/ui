@@ -252,6 +252,48 @@ func TestFade(t *testing.T) {
 	}
 }
 
+// A game drives an effect with a value, and what is translucent in it covers
+// the game as it does a screen of its own color.
+func TestTextEffects(t *testing.T) {
+	amount := state.NewSignal(0.0)
+	w := New(Options{Options: screen.Options{
+		Files: fstest.MapFS{"title.screen": {Data: []byte(`Stack { Text {
+			anchor: center; text: "GO"; size: 200; color: "#ff800080"
+			Shadow { blur: amount }
+		} }`)}},
+		Data: screen.Data{Values: map[string]any{"amount": amount}},
+	}})
+	defer w.CloseAll()
+	if err := w.Show("title"); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		w.Image()
+	}
+	img, changed := w.Image()
+	if changed {
+		t.Error("it draws although nothing changes")
+	}
+	covered := false
+	for i := 0; i < len(img.Pix); i += 4 {
+		if p := img.Pix[i : i+4]; p[3] == 128 {
+			covered = true
+			if p[0] != 128 || p[1] < 63 || p[1] > 65 || p[2] != 0 {
+				t.Fatalf("a pixel is %v", p)
+			}
+		} else if p[0] > p[3] || p[1] > p[3] {
+			t.Fatalf("the alpha of %v is not premultiplied", p)
+		}
+	}
+	if !covered {
+		t.Error("the letters are not there")
+	}
+	amount.Set(3)
+	if _, changed = w.Image(); !changed {
+		t.Error("a new value changes nothing")
+	}
+}
+
 func TestMistakesAndFiles(t *testing.T) {
 	w := start(t)
 	if err := w.Open("bad"); err == nil || w.Top() != "" {

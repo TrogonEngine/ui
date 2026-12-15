@@ -304,8 +304,8 @@ func TestEffects_AnimationLetsTheWindowRest(t *testing.T) {
 	}
 }
 
-// Without an engine, a text that is filled with its color looks like a plain
-// one: the same place, size and shape.
+// A text that is filled with its own color looks like a plain one: the same
+// place, size and shape.
 func TestEffects_SameAsPlainText(t *testing.T) {
 	texts := map[string]func() *primitives.TextWidget{
 		"line":  func() *primitives.TextWidget { return primitives.Text("Game Over").FontSize(27).Bold() },
@@ -326,7 +326,7 @@ func TestEffects_SameAsPlainText(t *testing.T) {
 				return img
 			}
 			plain := picture(text())
-			got := picture(text().Effects(textfx.Fill{Paint: textfx.Solid(widget.ColorBlack)}))
+			got := picture(text().Effects(textfx.Fill{}))
 			worst := 0
 			for i := range got.Pix {
 				d := int(got.Pix[i]) - int(plain.Pix[i])
