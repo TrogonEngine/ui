@@ -141,6 +141,7 @@ func (w *Window) syncIME() {
 		return
 	}
 
+	in.CursorArea = w.pointArea(in.CursorArea)
 	b.sendInput(in)
 }
 
