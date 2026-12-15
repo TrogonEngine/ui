@@ -9,6 +9,7 @@ import (
 	"github.com/gogpu/ui/compositor"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -1260,4 +1261,19 @@ func buildWidgetTreeWithBoundaries(n int) *testContainer {
 	}
 
 	return root
+}
+
+// A boundary that the layout gave a fraction of a unit keeps its last row.
+func TestBoundaryWithFraction(t *testing.T) {
+	half := primitives.Box()
+	half.SetRepaintBoundary(true)
+	a := New(WithWindowProvider(&mockWindowProvider{width: 20, height: 43, scale: 1}))
+	a.SetRoot(primitives.VBox(primitives.Expanded(half), primitives.Expanded(primitives.Box())).
+		CrossAlign(primitives.CrossAxisStretch))
+	a.Frame()
+	pic := compositor.NewPictureLayer()
+	placePictureLayer(pic, half)
+	if w, h := pic.Size(); half.Bounds().Height() != 21.5 || w != 20 || h != 22 {
+		t.Errorf("%v has a picture of %d × %d", half.Bounds(), w, h)
+	}
 }
