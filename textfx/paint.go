@@ -413,7 +413,7 @@ const (
 // depths returns how deep in the letters a pixel is, as [field.dist] says it,
 // but round in the middle of the strokes.
 func (r *Renderer) depths() []float32 {
-	return r.layer(layerKey{kind: depthLayer}, 1, func(data []float32) {
+	return r.layer(layerKey{kind: depthLayer}, r.field.w*r.field.h, func(data []float32) {
 		f := r.field
 		sigma := f.core * depthBlur
 		room := sigma * blurReach

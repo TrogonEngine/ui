@@ -72,6 +72,8 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 	rect := outset(l.ink, moveReach(effects, size), scale).Inset(-far)
 	if rect = rect.Union(picture.Inset(-border)); rect.Dx()*rect.Dy() > 2*maxArea || rect.Dx() > 2*maxSide {
 		rect = picture.Inset(-border)
+	} else {
+		rect = roomy(l.ink, rect)
 	}
 
 	key := fieldKey{l.hash, rect}
@@ -102,6 +104,22 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 func outset(r image.Rectangle, by geometry.Insets, scale float32) image.Rectangle {
 	up := func(v float32) int { return int(math.Ceil(float64(v * scale))) }
 	return image.Rect(r.Min.X-up(by.Left), r.Min.Y-up(by.Top), r.Max.X+up(by.Right), r.Max.Y+up(by.Bottom))
+}
+
+// roomy makes r, which is around ink, a little larger. So it mostly stays the
+// same while the reach of the effects changes.
+func roomy(ink, r image.Rectangle) image.Rectangle {
+	up := func(n int) int {
+		step := 16
+		for step < 64 && step*6 < n {
+			step *= 2
+		}
+		return (n + step - 1) / step * step
+	}
+	return image.Rect(
+		ink.Min.X-up(ink.Min.X-r.Min.X), ink.Min.Y-up(ink.Min.Y-r.Min.Y),
+		ink.Max.X+up(r.Max.X-ink.Max.X), ink.Max.Y+up(r.Max.Y-ink.Max.Y),
+	)
 }
 
 // limit cuts a picture that is too large, around the middle of the letters.
@@ -157,7 +175,7 @@ func give[T any](spare *[][]T, b []T) {
 	*spare = append(*spare, b)
 }
 
-// layer is something about every pixel of the field that stays the same while
+// layer is something about the pixels of the field that stays the same while
 // the colors change.
 type layer struct {
 	data []float32
@@ -184,14 +202,13 @@ const (
 	depthLayer
 )
 
-// layer returns planes of the size of the field, which build fills when they
-// are new.
-func (r *Renderer) layer(key layerKey, planes int, build func(data []float32)) []float32 {
+// layer returns n numbers, which build fills when they are new.
+func (r *Renderer) layer(key layerKey, n int, build func(data []float32)) []float32 {
 	if l := r.layers[key]; l != nil {
 		l.used = true
 		return l.data
 	}
-	data := r.floats(planes * r.field.w * r.field.h)
+	data := r.floats(n)
 	build(data)
 	if r.layers == nil {
 		r.layers = map[layerKey]*layer{}

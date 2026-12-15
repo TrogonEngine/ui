@@ -107,14 +107,18 @@ type blurred struct {
 	shift float32 // where the middle of the first one is in the source
 }
 
-// newBlur returns a blur of src. It takes its memory from r.
-func (r *Renderer) newBlur(src []float32, w, h int, sigma float32) blurred {
+// newBlurred returns what a blur of w x h pixels needs, without its data.
+func newBlurred(w, h int, sigma float32) blurred {
 	step := 1
 	for float32(step)*8 <= sigma && step < 64 {
 		step *= 2
 	}
-	lw, lh := (w+step-1)/step, (h+step-1)/step
-	b := blurred{data: r.floats(lw * lh), w: lw, h: lh, step: float32(step), shift: float32(step-1) / 2}
+	return blurred{w: (w + step - 1) / step, h: (h + step - 1) / step, step: float32(step), shift: float32(step-1) / 2}
+}
+
+// fill writes the blur of src to the data.
+func (b *blurred) fill(r *Renderer, src []float32, w, h int, sigma float32) {
+	step, lw, lh := int(b.step), b.w, b.h
 	if step == 1 {
 		copy(b.data, src)
 	} else {
@@ -145,7 +149,6 @@ func (r *Renderer) newBlur(src []float32, w, h int, sigma float32) blurred {
 	tmp := r.floats(lw * lh)
 	blurWith(parallel, b.data, tmp, lw, lh, float32(math.Sqrt(float64(v))))
 	r.free(tmp)
-	return b
 }
 
 // row writes the blur at x, x+1 and so on, y, in pixels of the source.

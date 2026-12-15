@@ -311,10 +311,10 @@ func opaque(p Paint, text widget.Color) bool {
 	return true
 }
 
-// shape writes the coverage of the letters, moved and made larger, and with a
-// blur, to data. Letters that fade do so in it, unless it is for something in
+// shape writes the coverage of the letters, made larger and with a blur, to
+// the data of b. Letters that fade do so in it, unless it is for something in
 // them, which fades with them.
-func (r *Renderer) shape(data []float32, x, y, spread, sigma float32, inner bool) {
+func (r *Renderer) shape(b *blurred, spread, sigma float32, inner bool) {
 	f := r.field
 	source := f.cover
 	fades := f.alpha != nil && !inner
@@ -337,32 +337,26 @@ func (r *Renderer) shape(data []float32, x, y, spread, sigma float32, inner bool
 			}
 		})
 	}
-	b := blurred{data: source, w: f.w, h: f.h, step: 1}
-	if sigma >= 0.2 {
-		b = r.newBlur(source, f.w, f.h, sigma)
-		defer r.free(b.data)
-	}
-	parallel(f.h, rowGrain(f.w), func(from, to int) {
-		for j := from; j < to; j++ {
-			b.row(data[j*f.w:(j+1)*f.w], -x, float32(j)-y)
-		}
-	})
+	b.fill(r, source, f.w, f.h, sigma)
 }
 
 func (p *plan) shadow(r *Renderer, e Shadow, filled bool) step {
 	f, s := p.field, p.shader(e.Paint, false)
 	x, y := e.X*p.scale, e.Y*p.scale
-	spread := e.Spread * p.scale
+	spread, sigma := e.Spread*p.scale, e.Blur*p.scale/2
 	kind := shadowLayer
 	if e.Inner {
 		spread, kind = -spread, innerShadowLayer
 	}
-	data := r.layer(layerKey{kind, [2]float32{x, y}, [2]float32{spread, e.Blur * p.scale}, [2]float32{}}, 1,
-		func(data []float32) { r.shape(data, x, y, spread, e.Blur*p.scale/2, e.Inner) })
+	b := newBlurred(f.w, f.h, sigma)
+	// Without its offset, which may change all the time.
+	b.data = r.layer(layerKey{kind: kind, a: [2]float32{spread, sigma}}, b.w*b.h,
+		func(data []float32) { b.data = data; r.shape(&b, spread, sigma, e.Inner) })
 	return func(c *canvas, row int) {
-		shape := data[row*f.w : (row+1)*f.w]
+		shape := c.cover
 		if e.Inner {
 			for _, sp := range f.spans[row] {
+				b.row(shape[sp.from:sp.to], float32(sp.from)-x, float32(row)-y)
 				way := c.way[sp.from:sp.to]
 				s.ways(way, f, sp.from, row, 0, 0, func(i int) float32 { return shape[i] })
 				for i := range way {
@@ -372,6 +366,7 @@ func (p *plan) shadow(r *Renderer, e Shadow, filled bool) step {
 			}
 			return
 		}
+		b.row(shape, -x, float32(row)-y)
 		s.ways(c.way, f, 0, row, x, y, func(i int) float32 { return 1 - shape[i] })
 		p.around(c, row, shape, &s, filled)
 	}
@@ -405,10 +400,15 @@ const (
 // shineAround fills data with the light around the letters, or in them.
 func (r *Renderer) shineAround(data []float32, size, stroke float32, inner bool) {
 	f := r.field
-	r.shape(data, 0, 0, 0, size*nearSize, inner)
-	far := r.floats(f.w * f.h)
-	defer r.free(far)
-	r.shape(far, 0, 0, 0, size*farSize, inner)
+	blur := func(sigma float32) blurred {
+		b := newBlurred(f.w, f.h, sigma)
+		b.data = r.floats(b.w * b.h)
+		r.shape(&b, 0, sigma, inner)
+		return b
+	}
+	near, far := blur(size*nearSize), blur(size*farSize)
+	defer r.free(near.data)
+	defer r.free(far.data)
 	// A thin stroke gives less light to a wide blur. Give it back, or else a
 	// glow would get weaker as it gets larger.
 	gain := func(sigma float32) float32 {
@@ -418,8 +418,11 @@ func (r *Renderer) shineAround(data []float32, size, stroke float32, inner bool)
 	nearGain, farGain := nearLight*gain(size*nearSize), farLight*gain(size*farSize)
 	fade := 1 / (size*coreSize + 0.5)
 	parallel(f.h, rowGrain(f.w), func(from, to int) {
+		wide := make([]float32, f.w)
 		for y := from; y < to; y++ {
-			out, wide, dist := data[y*f.w:(y+1)*f.w], far[y*f.w:(y+1)*f.w], f.dist[y*f.w:(y+1)*f.w]
+			out, dist := data[y*f.w:(y+1)*f.w], f.dist[y*f.w:(y+1)*f.w]
+			near.row(out, 0, float32(y))
+			far.row(wide, 0, float32(y))
 			for x, d := range dist {
 				if inner {
 					core := exp(-max(d, 0) * fade)
@@ -506,7 +509,7 @@ func (p *plan) glow(r *Renderer, e Glow, filled bool) step {
 	if e.Inner {
 		kind = innerGlowLayer
 	}
-	data := r.layer(layerKey{kind: kind, a: [2]float32{size}}, 1,
+	data := r.layer(layerKey{kind: kind, a: [2]float32{size}}, f.w*f.h,
 		func(data []float32) { r.shineAround(data, size, p.letters.stroke, e.Inner) })
 	table := lights(e.strengthAt(p.now), e.Heat)
 	const index = lightSteps / (2 * fullLight)
@@ -518,15 +521,9 @@ func (p *plan) glow(r *Renderer, e Glow, filled bool) step {
 		}
 	}
 	by := 1 / size
-	// at returns the light of a paint with colors. It writes to l.
-	at := func(l *pixel, i int, way float32) *pixel {
-		*l = glowing(s.at(way), table[i])
-		return l
-	}
 	return func(c *canvas, y int) {
 		dist, light, letters := f.dist[y*f.w:(y+1)*f.w], data[y*f.w:(y+1)*f.w], f.cover[y*f.w:(y+1)*f.w]
 		depth := func(x int) float32 { return abs(dist[x]) * by }
-		var l pixel
 		if e.Inner {
 			for _, sp := range f.spans[y] {
 				s.ways(c.way[sp.from:sp.to], f, sp.from, y, 0, 0, depth)
@@ -535,7 +532,8 @@ func (p *plan) glow(r *Renderer, e Glow, filled bool) step {
 					if ready != nil {
 						c.face[x].light(&ready[i], 1)
 					} else {
-						c.face[x].light(at(&l, i, c.way[x]), 1)
+						l := glowing(s.at(c.way[x]), table[i])
+						c.face[x].light(&l, 1)
 					}
 				}
 			}
@@ -556,7 +554,8 @@ func (p *plan) glow(r *Renderer, e Glow, filled bool) step {
 			if ready != nil {
 				c.row[x].light(&ready[i], cover)
 			} else {
-				c.row[x].light(at(&l, i, c.way[x]), cover)
+				l := glowing(s.at(c.way[x]), table[i])
+				c.row[x].light(&l, cover)
 			}
 		}
 	}
@@ -586,7 +585,7 @@ func (p *plan) bevel(r *Renderer, e Bevel) step {
 		key.c[1] = 1
 	}
 	n := f.w * f.h
-	data := r.layer(key, 2, func(data []float32) {
+	data := r.layer(key, 2*n, func(data []float32) {
 		f.addSlopes(r)
 		light := newLamp(e)
 		parallel(f.h, rowGrain(f.w), func(from, to int) {
@@ -674,7 +673,7 @@ func (l *lamp) at(dist, slopeX, slopeY, depth float32) (bright, dark float32) {
 func (p *plan) extrude(r *Renderer, e Extrude, light float32, filled bool) step {
 	f, s := p.field, p.shader(Paint{Colors: e.Paint.Colors, Stops: e.Paint.Stops, Speed: e.Paint.Speed, Kind: Contour}, false)
 	n, spread := f.w*f.h, e.Spread*p.scale
-	data := r.layer(layerKey{sideLayer, [2]float32{e.Depth * p.scale, e.Angle}, [2]float32{light}, [2]float32{spread}}, 3,
+	data := r.layer(layerKey{sideLayer, [2]float32{e.Depth * p.scale, e.Angle}, [2]float32{light}, [2]float32{spread}}, 3*n,
 		func(data []float32) {
 			f.addSlopes(r)
 			f.sides(data[:n], data[n:2*n], data[2*n:], march{depth: e.Depth * p.scale, spread: spread}, e.Angle, light)
@@ -853,7 +852,7 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 	var still []float32
 	if e.Figure == Noise && e.Speed == 0 {
 		key := layerKey{cloudLayer, [2]float32{size, e.Amount}, [2]float32{e.Angle, e.Soft}, [2]float32{}}
-		still = r.layer(key, 1, func(data []float32) {
+		still = r.layer(key, f.w*f.h, func(data []float32) {
 			parallel(f.h, rowGrain(f.w), func(from, to int) {
 				for y := from; y < to; y++ {
 					row(data[y*f.w:(y+1)*f.w], y)
@@ -1066,7 +1065,7 @@ func (p *plan) dissolve(r *Renderer, e Dissolve) step {
 	}
 	f, s := p.field, p.shader(e.Paint, false)
 	size := e.Size * p.scale
-	data := r.layer(layerKey{kind: holesLayer, a: [2]float32{size, math.Float32frombits(e.Seed & 0xffff)}, b: [2]float32{math.Float32frombits(e.Seed >> 16)}}, 1,
+	data := r.layer(layerKey{kind: holesLayer, a: [2]float32{size, math.Float32frombits(e.Seed & 0xffff)}, b: [2]float32{math.Float32frombits(e.Seed >> 16)}}, f.w*f.h,
 		func(data []float32) {
 			parallel(f.h, rowGrain(f.w), func(from, to int) {
 				for y := from; y < to; y++ {

@@ -1,8 +1,10 @@
 package textfx
 
 import (
+	"bytes"
 	"image"
 	"math"
+	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -227,5 +229,69 @@ func TestSmoothForever(t *testing.T) {
 			t.Fatalf("the time goes from %f to %f", last, now)
 		}
 		last = now
+	}
+}
+
+// Whatever a Renderer has kept, it paints the same as a new one.
+func TestKeptIsFresh(t *testing.T) {
+	random := rand.New(rand.NewPCG(3, 9))
+	texts := []*Text{textOf(t, "Sage", 24, 1.5), textOf(t, "Rx 8", 20, 2)}
+	var r Renderer
+	kept := 0
+	v := [6]float32{6, 2, 3, 4, 1, 10}
+	var order []int
+	for i := range 400 {
+		v[random.IntN(len(v))] = random.Float32() * 12
+		two := colors(Linear, v[0]*30, 0xff0000, uint32(v[5]))
+		effects := []Effect{
+			Shadow{X: v[0], Y: v[1], Blur: v[2], Spread: v[3] - 5}, Shadow{Inner: true, X: v[1], Blur: v[4], Spread: v[3] - 5},
+			Extrude{Depth: v[0], Angle: v[3] * 30, Spread: v[4], Paint: solid(0xff00ff), Shade: 1},
+			Glow{Size: v[2] * 4, Paint: two}, Glow{Inner: true, Size: v[5]},
+			Fill{Paint: two}, Bevel{Depth: v[4], Light: v[3] * 30},
+			Pattern{Figure: Noise, Size: v[5], Amount: v[0] / 12, Angle: v[1]},
+			Dissolve{Amount: 0.3, Size: v[5], Seed: uint32(v[4])},
+			Outline{Width: v[2] * 3}, Move{Size: v[4]}, Reveal{Amount: v[3] / 12, Entrance: Entrance(i % 6), Overlap: 2},
+		}
+		if i%10 == 0 {
+			order = random.Perm(len(effects))[:1+random.IntN(6)]
+		}
+		list := effects
+		effects = nil
+		for _, at := range order {
+			effects = append(effects, list[at])
+		}
+		text, now := texts[i/20%2], time.Duration(i/4)*100*time.Millisecond
+		before := r.field
+		got, at := r.Draw(text, effects, now)
+		if r.field == before {
+			kept++
+		}
+		var fresh Renderer
+		want, to := fresh.Draw(text, effects, now)
+		if (got == nil) != (want == nil) || got != nil && (at != to || got.Rect != want.Rect || !bytes.Equal(got.Pix, want.Pix)) {
+			t.Fatalf("step %d: %+v differs", i, effects)
+		}
+	}
+	if kept < 100 {
+		t.Errorf("only %d of 400 fields were kept", kept)
+	}
+}
+
+// An animation of the reach pays for a new field only now and then.
+func TestFieldStays(t *testing.T) {
+	text := textOf(t, "Sage", 30, 2)
+	var r Renderer
+	fields := 0
+	var last *field
+	for i := range 100 {
+		v := float32(i) / 5
+		r.Draw(text, []Effect{Shadow{X: -v, Y: v, Blur: 8}, Outline{Width: 2 + v}}, 0)
+		if r.field != last {
+			fields++
+		}
+		last = r.field
+	}
+	if fields > 6 {
+		t.Errorf("%d fields for 100 frames", fields)
 	}
 }
