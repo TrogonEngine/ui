@@ -2,6 +2,7 @@ package textfx
 
 import (
 	"math"
+	"slices"
 
 	"github.com/gogpu/ui/widget"
 )
@@ -48,7 +49,7 @@ func (r *Renderer) plan(l *layout, effects []Effect, scale float32) *plan {
 		case Reflection:
 			s = p.reflection(e, len(p.steps))
 		case Func:
-			r.field.addSlopes(r)
+			r.field.addSlopes(r, true)
 			r.field.steep = true
 			s = p.custom(e)
 		default:
@@ -291,13 +292,46 @@ func (f *field) bandRow(out []float32, y int, start, end, soft float32, atEdge b
 		}
 		a := float32(0)
 		if -d < end+spread+1 && -d > start-spread-1 {
-			a = band(end+d, spread)
+			a = f.band(end+d, spread)
 			if !atEdge {
-				a = max(a-band(start+d, spread), 0)
+				a = max(a-f.band(start+d, spread), 0)
 			}
 		}
 		out[x] = a
 	}
+}
+
+func whole(v float32) float32 { return float32(floor(v + 0.5)) }
+
+// wholeLengths returns effects for hard pixels: lines and sides that are one
+// pixel thick or several, and still touch where they did.
+func wholeLengths(effects []Effect, scale float32) []Effect {
+	out := slices.Clone(effects)
+	for i, e := range out {
+		switch e := e.(type) {
+		case Outline:
+			if e.Soft > 0 || e.Width <= 0 {
+				continue
+			}
+			lo, hi := whole(e.Offset*scale), whole((e.Offset+e.Width)*scale)
+			if e.Offset < 0 && e.Offset+e.Width <= 0 {
+				lo = min(lo, hi-1)
+			} else {
+				hi = max(hi, lo+1)
+			}
+			e.Offset, e.Width = lo/scale, (hi-lo)/scale
+			out[i] = e
+		case Extrude:
+			if e.Spread > 0 {
+				e.Spread = max(whole(e.Spread*scale), 1) / scale
+			}
+			if e.Depth > 0 {
+				e.Depth = max(whole(e.Depth*scale), 1) / scale
+			}
+			out[i] = e
+		}
+	}
+	return out
 }
 
 func opaque(p Paint, text widget.Color) bool {
@@ -329,7 +363,7 @@ func (r *Renderer) shape(b *blurred, spread, sigma float32, inner bool) {
 					copy(row, f.cover[j*f.w:])
 				} else {
 					for i, d := range f.dist[j*f.w : (j+1)*f.w] {
-						row[i] = band(d+spread, 0)
+						row[i] = f.band(d+spread, 0)
 					}
 				}
 				if fades {
@@ -345,6 +379,9 @@ func (p *plan) shadow(r *Renderer, e Shadow, filled bool) step {
 	f, s := p.field, p.shader(e.Paint, false)
 	x, y := e.X*p.scale, e.Y*p.scale
 	spread, sigma := e.Spread*p.scale, e.Blur*p.scale/2
+	if f.hard {
+		x, y = whole(x), whole(y)
+	}
 	kind := shadowLayer
 	if e.Inner {
 		spread, kind = -spread, innerShadowLayer
@@ -579,98 +616,6 @@ func glowing(c *pixel, l [2]float32) pixel {
 	}
 }
 
-func (p *plan) bevel(r *Renderer, e Bevel) step {
-	f := p.field
-	key := layerKey{bevelLayer, [2]float32{e.Depth * p.scale, e.Round}, [2]float32{e.Light, e.Elevation}, [2]float32{e.Shine}}
-	if e.Sunken {
-		key.c[1] = 1
-	}
-	n := f.w * f.h
-	data := r.layer(key, 2*n, func(data []float32) {
-		f.addSlopes(r)
-		light := newLamp(e)
-		parallel(f.h, rowGrain(f.w), func(from, to int) {
-			for y := from; y < to; y++ {
-				for _, sp := range f.spans[y] {
-					for i := y*f.w + sp.from; i < y*f.w+sp.to; i++ {
-						data[i], data[n+i] = light.at(f.dist[i], f.slopeX[i], f.slopeY[i], e.Depth*p.scale)
-					}
-				}
-			}
-		})
-	})
-	bright, dark := premultiply(e.Highlight), premultiply(e.Shade)
-	return func(c *canvas, y int) {
-		up, down := data[y*f.w:(y+1)*f.w], data[n+y*f.w:n+(y+1)*f.w]
-		for _, sp := range f.spans[y] {
-			for x := sp.from; x < sp.to; x++ {
-				if v := down[x]; v > 0 {
-					c.face[x].over(&dark, v)
-				}
-				if v := up[x]; v > 0 {
-					c.face[x].light(&bright, v)
-				}
-			}
-		}
-	}
-}
-
-// lamp is the light on a bevel.
-type lamp struct {
-	x, y, z float32 // to the light
-	half    [3]float32
-	round   float32
-	shine   float32
-	power   float64
-	flat    float32 // the bright spot on a flat surface
-	side    float32 // -1 for a sunken bevel
-}
-
-func newLamp(e Bevel) lamp {
-	x, y := direction(e.Light)
-	out, up := direction(e.Elevation)
-	l := lamp{x: x * out, y: y * out, z: up, round: e.Round, shine: e.Shine, side: 1}
-	if e.Sunken {
-		l.side = -1
-	}
-	// Halfway between the light and the eye, which is above the text.
-	n := float32(math.Sqrt(float64(l.x*l.x + l.y*l.y + (l.z+1)*(l.z+1))))
-	l.half = [3]float32{l.x / n, l.y / n, (l.z + 1) / n}
-	l.power = 6 * math.Pow(16, float64(e.Shine))
-	l.flat = float32(math.Pow(float64(l.half[2]), l.power))
-	return l
-}
-
-// at returns how much light and shadow falls on a place in the letters. A flat
-// surface has none of both.
-func (l *lamp) at(dist, slopeX, slopeY, depth float32) (bright, dark float32) {
-	const ambient = 0.2
-	if dist > depth+1 {
-		return 0, 0
-	}
-	// The height grows by steep for a pixel away from the edge.
-	left := 1 - min(max(dist/depth, 0), 1)
-	arc := left / float32(math.Sqrt(float64(1-left*left+0.04)))
-	steep := lerp(1, arc, l.round) * l.side
-	x, y := -steep*slopeX, -steep*slopeY
-	n := 1 / float32(math.Sqrt(float64(x*x+y*y+1)))
-	x, y = x*n, y*n
-	diffuse := max(x*l.x+y*l.y+n*l.z, 0) - l.z
-	if diffuse > 0 {
-		bright = 0.75 * diffuse / max(1-l.z, 0.15)
-	} else {
-		dark = (1 - ambient) * -diffuse / max(l.z, 0.15)
-	}
-	if l.shine > 0 {
-		spot := float32(math.Pow(float64(max(x*l.half[0]+y*l.half[1]+n*l.half[2], 0)), l.power))
-		bright += l.shine * max(spot-l.flat, 0) / max(1-l.flat, 0.05)
-	}
-	// The pixel where the bevel ends has a part of its light, and not that of
-	// a surface between the two, which may face the lamp.
-	part := min(max(depth-dist+0.5, 0), 1)
-	return min(bright, 1) * part, min(dark, 1) * part
-}
-
 // outlined reports whether one of the effects after a board is a line that ends
 // where its front does.
 func (p *plan) outlined(e Extrude, after []Effect) bool {
@@ -686,9 +631,9 @@ func (p *plan) outlined(e Extrude, after []Effect) bool {
 func (p *plan) extrude(r *Renderer, e Extrude, light float32, after []Effect, filled bool) step {
 	f, s := p.field, p.shader(Paint{Colors: e.Paint.Colors, Stops: e.Paint.Stops, Speed: e.Paint.Speed, Kind: Contour}, false)
 	n, spread := f.w*f.h, e.Spread*p.scale
-	data := r.layer(layerKey{sideLayer, [2]float32{e.Depth * p.scale, e.Angle}, [2]float32{light}, [2]float32{spread}}, 3*n,
+	data := r.layer(layerKey{kind: sideLayer, a: [2]float32{e.Depth * p.scale, e.Angle}, b: [2]float32{light, spread}}, 3*n,
 		func(data []float32) {
-			f.addSlopes(r)
+			f.addSlopes(r, true)
 			f.sides(data[:n], data[n:2*n], data[2*n:], march{depth: e.Depth * p.scale, spread: spread}, e.Angle, light)
 		})
 	outlined := p.outlined(e, after)
@@ -698,7 +643,7 @@ func (p *plan) extrude(r *Renderer, e Extrude, light float32, after []Effect, fi
 		// How much of each pixel is in the front, which faces the eye.
 		front := c.cover
 		for x, d := range dist {
-			front[x] = band(d+spread, 0)
+			front[x] = f.band(d+spread, 0)
 		}
 		over := letters // what comes on top of the board
 		if outlined {
@@ -826,7 +771,7 @@ func (m *march) touch(best, t float32) {
 	px, py := m.x-t*m.dx, m.y-t*m.dy
 	sx, sy := f.sample(f.slopeX, px, py), f.sample(f.slopeY, px, py)
 	n := float32(math.Sqrt(float64(sx*sx+sy*sy))) + 1e-3
-	a := band(best, 0)
+	a := f.band(best, 0)
 	if f.alpha != nil {
 		x, y := min(max(floor(px+0.5), 0), f.w-1), min(max(floor(py+0.5), 0), f.h-1)
 		a *= f.alpha[f.near[y*f.w+x]]
@@ -839,7 +784,10 @@ func (m *march) touch(best, t float32) {
 
 func (p *plan) pattern(r *Renderer, e Pattern) step {
 	f, s := p.field, p.faceShader(r, e.Paint)
-	size := e.Size * p.scale
+	size, soft := e.Size*p.scale, e.Soft*p.scale
+	if f.hard {
+		size = max(whole(size), 2)
+	}
 	dx, dy := direction(e.Angle)
 	// In repetitions, from the top left of the text.
 	m := affine{dx / size, dy / size, 0, -dy / size, dx / size, 0}
@@ -853,7 +801,11 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 			}
 		}
 	}
-	draw := figure(e, p.now*float64(e.Speed), size, e.Soft*p.scale)
+	draw := figure(e, p.now*float64(e.Speed), size, soft)
+	if f.hard && soft == 0 {
+		smooth := draw
+		draw = func(u, v float32) float32 { return f.band(smooth(u, v)-0.5, 0) }
+	}
 	row := func(out []float32, y int) {
 		near := f.near[y*f.w : (y+1)*f.w]
 		py := float32(f.rect.Min.Y+y) + 0.5
@@ -870,7 +822,7 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 	// Clouds take much longer than the rest, so those that stand still stay.
 	var still []float32
 	if e.Figure == Noise && e.Speed == 0 {
-		key := layerKey{cloudLayer, [2]float32{size, e.Amount}, [2]float32{e.Angle, e.Soft}, [2]float32{}}
+		key := layerKey{kind: cloudLayer, a: [2]float32{size, e.Amount}, b: [2]float32{e.Angle, e.Soft}}
 		still = r.layer(key, f.w*f.h, func(data []float32) {
 			parallel(f.h, rowGrain(f.w), func(from, to int) {
 				for y := from; y < to; y++ {
@@ -1127,7 +1079,7 @@ func (p *plan) dissolve(r *Renderer, e Dissolve) step {
 					px[i] = lerp(px[i], burn[i], k)
 				}
 			}
-			px.scale(band(d, 0))
+			px.scale(f.band(d, 0))
 		}
 	}
 }
@@ -1145,13 +1097,17 @@ func (p *plan) glitch(e Glitch) step {
 	// Strips from the top of the field, by the height of the text.
 	ink := p.letters.ink
 	shifts := make([]float32, f.h)
-	for y, i := ink.Min.Y-f.rect.Min.Y, uint32(10); y < f.h; i += 3 {
-		high := 1 + int(hashUnit(seed, i)*hashUnit(seed, i)*0.35*float32(ink.Dy()))
+	end := float32(ink.Min.Y - f.rect.Min.Y)
+	for y, i := floor(end), uint32(10); y < f.h; i += 3 {
+		end += max(hashUnit(seed, i)*hashUnit(seed, i)*0.35*float32(ink.Dy()), 0.02*float32(ink.Dy()), 1)
 		var by float32
 		if hashUnit(seed, i+1) < 0.45 {
 			by = hashSigned(seed, i+2) * 0.7 * size * force
+			if f.hard {
+				by = whole(by)
+			}
 		}
-		for end := y + high; y < end; y++ {
+		for ; float32(y) < end-0.5; y++ {
 			if y >= 0 && y < f.h {
 				shifts[y] = by
 			}
@@ -1160,6 +1116,9 @@ func (p *plan) glitch(e Glitch) step {
 	split := (0.12 + 0.18*hashUnit(seed, 2)) * size * force
 	if hashUnit(seed, 3) < 0.5 {
 		split = -split
+	}
+	if f.hard {
+		split = whole(split)
 	}
 	return func(c *canvas, y int) {
 		copy(c.copy, c.row)
@@ -1224,7 +1183,7 @@ func (p *plan) custom(e Func) step {
 		v := (float32(f.rect.Min.Y+y) + 0.5) / p.scale
 		for x := range c.row {
 			i := y*f.w + x
-			cover := band(f.dist[i]+reach+0.5, 0)
+			cover := f.band(f.dist[i]+reach+0.5, 0)
 			if cover <= 0 {
 				continue
 			}

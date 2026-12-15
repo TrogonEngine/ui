@@ -207,6 +207,16 @@ func (l *letters) poses(effects []Effect, now float64, lineHeight, scale float32
 	return nil
 }
 
+// wholePixels moves letters by no part of a pixel, so that their stems keep
+// their width.
+func wholePixels(poses []pose) {
+	for i := range poses {
+		for j, v := range poses[i].move {
+			poses[i].move[j] = float32(math.Round(float64(v)))
+		}
+	}
+}
+
 func (p *pose) rotate(radians float64) {
 	s64, c64 := math.Sincos(radians)
 	s, c := float32(s64), float32(c64)

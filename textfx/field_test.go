@@ -54,8 +54,8 @@ func rectangle(cx, cy, w, h, turn float64) func(x, y float64) float64 {
 func fieldOf(t *Text, margin int) *field {
 	var r Renderer
 	l := newLetters(t, 1)
-	f := r.newField(l, nil, l.ink.Inset(-margin))
-	f.addSlopes(&r)
+	f := r.newField(l, nil, l.ink.Inset(-margin), false)
+	f.addSlopes(&r, true)
 	return f
 }
 
@@ -90,7 +90,8 @@ func TestDistance(t *testing.T) {
 						continue
 					}
 					worst = max(worst, off)
-					if tt.corner == 0 && want < 20 && x > 2 && y > 2 && x < f.w-3 && y < f.h-3 && tt.name == "circle" {
+					// The middle of a circle has no direction.
+					if tt.corner == 0 && want < 26 && x > 2 && y > 2 && x < f.w-3 && y < f.h-3 && tt.name == "circle" {
 						a := math.Atan2(float64(f.slopeY[y*f.w+x]), float64(f.slopeX[y*f.w+x]))
 						turn = max(turn, math.Abs(math.Remainder(a-math.Atan2(gy, gx), 2*math.Pi)))
 					}

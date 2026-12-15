@@ -35,7 +35,8 @@ type Text struct {
 	// Antialias is how smooth the edges are. With [High] the masks and
 	// baselines of the letters are twice as fine as the display: they have two
 	// pixels for each of its pixels, both ways. Scale and the picture that
-	// [Renderer.Draw] returns are in those of the display all the same.
+	// [Renderer.Draw] returns are in those of the display all the same, and so
+	// are the limits above.
 	Antialias Antialias
 }
 
@@ -47,7 +48,11 @@ type Antialias uint8
 const (
 	Normal Antialias = iota // every edge is smoothed on its own
 	High                    // four samples for each pixel, which takes about four times as long
-	Off                     // hard pixels. What is blurred stays so
+	// Off has hard pixels, as pixel art has: each is painted or not. Letters
+	// move by whole pixels, and outlines, sides and patterns are as large as
+	// whole ones, but at least one. What is blurred stays soft, and letters
+	// that a [Reveal] fades stay transparent.
+	Off
 )
 
 // Letter is one grapheme cluster, or the glyphs that can only be drawn
@@ -169,6 +174,16 @@ type Bevel struct {
 	// from what is above the text to what is below it, whatever their Kind,
 	// and each part of the edge shows those that it faces. Without colors
 	// nothing is reflected.
+	//
+	// The flat front is a little round from the top of a line to its bottom. So
+	// it shows the colors from about a quarter to three quarters of the way,
+	// with the one halfway, the horizon, in the middle of the letters. The sky
+	// is also a little towards the Light, so that the left and the right side
+	// of a letter differ.
+	//
+	// The mirror covers the [Fill] and all else that is on the letters so far,
+	// as much as its colors are opaque, and highlight and shade fall on it.
+	// With Speed the colors run down the letters, as if the text turned.
 	Mirror Paint
 }
 

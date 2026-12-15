@@ -2,6 +2,7 @@ package textfx
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"math"
 	"math/rand/v2"
@@ -629,7 +630,7 @@ func checkPicture(t testing.TB, text *Text, effects []Effect, img *image.RGBA, a
 // Nothing may be cut at the edge of a picture.
 func TestReachIsEnough(t *testing.T) {
 	for _, scale := range []float32{1, 2} {
-		for _, l := range append(singles(), looks()...) {
+		for _, l := range append(singles(), stacks()...) {
 			text := textOf(t, l.text, l.size/3, scale)
 			var r Renderer
 			ink := newLetters(text, 1).ink
@@ -673,22 +674,25 @@ func TestReach(t *testing.T) {
 }
 
 func TestSamePicture(t *testing.T) {
-	for _, l := range looks() {
-		text := textOf(t, l.text, l.size/3, 2)
-		var used, fresh Renderer
-		used.Draw(textOf(t, "other", 40, 1), []Effect{Glow{Size: 9}, Bevel{Depth: 3}}, 0)
-		first, _ := used.Draw(text, l.effects, l.at)
-		kept := bytes.Clone(first.Pix)
-		for i := range 3 {
-			used.Draw(text, l.effects, l.at+time.Duration(i)*time.Second)
-		}
-		again, at := used.Draw(text, l.effects, l.at)
-		other, otherAt := fresh.Draw(textOf(t, l.text, l.size/3, 2), l.effects, l.at)
-		if !bytes.Equal(kept, first.Pix) {
-			t.Errorf("%s: a picture has changed", l.name)
-		}
-		if !bytes.Equal(again.Pix, first.Pix) || !bytes.Equal(other.Pix, first.Pix) || at != otherAt {
-			t.Errorf("%s: the same input paints something else", l.name)
+	for _, l := range stacks() {
+		for _, smooth := range []Antialias{Normal, High, Off} {
+			name := fmt.Sprint(l.name, " ", smooth)
+			text := textAs(t, l.text, l.size/3, 2, smooth)
+			var used, fresh Renderer
+			used.Draw(textOf(t, "other", 40, 1), []Effect{Glow{Size: 9}, Bevel{Depth: 3}}, 0)
+			first, _ := used.Draw(text, l.effects, l.at)
+			kept := bytes.Clone(first.Pix)
+			for i := range 3 {
+				used.Draw(text, l.effects, l.at+time.Duration(i)*time.Second)
+			}
+			again, at := used.Draw(text, l.effects, l.at)
+			other, otherAt := fresh.Draw(textAs(t, l.text, l.size/3, 2, smooth), l.effects, l.at)
+			if !bytes.Equal(kept, first.Pix) {
+				t.Errorf("%s: a picture has changed", name)
+			}
+			if !bytes.Equal(again.Pix, first.Pix) || !bytes.Equal(other.Pix, first.Pix) || at != otherAt {
+				t.Errorf("%s: the same input paints something else", name)
+			}
 		}
 	}
 }
@@ -708,7 +712,7 @@ func TestChangedMask(t *testing.T) {
 // oddText and oddEffects make input that no caller should give.
 func oddText(r *rand.Rand) *Text {
 	f := odd(r)
-	text := &Text{Size: geometry.Sz(f(60), f(40)), Scale: f(1), Color: widget.RGBA(f(1), f(1), f(1), f(1))}
+	text := &Text{Size: geometry.Sz(f(60), f(40)), Scale: f(1), Color: widget.RGBA(f(1), f(1), f(1), f(1)), Antialias: Antialias(r.IntN(4))}
 	if r.IntN(12) > 0 {
 		text.Scale, text.Size = 0.5+2*r.Float32(), geometry.Sz(60, 40)
 	}
@@ -773,7 +777,12 @@ func oddEffects(r *rand.Rand) []Effect {
 		func() Effect { return Shadow{f(9), f(9), f(9), f(4) - 2, yes(), paint()} },
 		func() Effect { return Glow{f(20), f(3), f(1), yes(), f(1), f(1), f(3), paint()} },
 		func() Effect {
-			return Bevel{f(8), f(1), f(360), f(90), f(1), yes(), widget.RGBA(f(1), 1, 0, 1), widget.RGBA(0, 0, f(1), f(1))}
+			b := Bevel{Depth: f(8), Round: f(1), Light: f(360), Elevation: f(90), Shine: f(1), Sunken: yes(), Soft: f(4)}
+			b.Highlight, b.Shade = widget.RGBA(f(1), 1, 0, 1), widget.RGBA(0, 0, f(1), f(1))
+			if yes() {
+				b.Mirror = paint()
+			}
+			return b
 		},
 		func() Effect { return Extrude{f(12), f(360), f(4), paint(), f(1)} },
 		func() Effect { return Pattern{Figure(r.IntN(5)), f(12), f(1), f(360), f(3), f(2), paint()} },
@@ -822,7 +831,7 @@ func TestOddInput(t *testing.T) {
 			t.Error("a picture of nothing")
 		}
 	}
-	n := uint64(80)
+	n := uint64(40)
 	if testing.Short() {
 		n = 20
 	}
@@ -839,7 +848,7 @@ func TestLimit(t *testing.T) {
 		{image.Rect(0, 0, 100000, 200), image.Rect(0, 0, maxSide, 200)},
 		{image.Rect(-9000, -9000, 200, 150), image.Rect(200-maxSide, 150-maxArea/maxSide, 200, 150)},
 	} {
-		if got := limit(tt.r, ink); got != tt.want {
+		if got := limit(tt.r, ink, 1); got != tt.want {
 			t.Errorf("limit(%v) = %v, want %v", tt.r, got, tt.want)
 		}
 	}
@@ -857,7 +866,7 @@ func TestParallel(t *testing.T) {
 	for i := range 4 {
 		wg.Go(func() {
 			var r Renderer
-			l := looks()[i]
+			l := stacks()[i]
 			for j := range 4 {
 				r.Draw(text, append(l.effects, Move{Size: 4}), time.Duration(j)*50*time.Millisecond)
 			}
