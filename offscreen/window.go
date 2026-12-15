@@ -28,6 +28,7 @@ type Window struct {
 	scale         float64
 	dirty         atomic.Bool
 	img           *image.RGBA
+	dc            *gg.Context // draws at the size of img
 }
 
 // NewWindow makes a window of 800 × 600 points.
@@ -46,6 +47,7 @@ func (w *Window) Resize(width, height int, scale float64) {
 		scale = 1
 	}
 	if width != w.width || height != w.height || scale != w.scale {
+		w.release()
 		w.width, w.height, w.scale = width, height, scale
 		w.dirty.Store(true)
 	}
@@ -76,15 +78,26 @@ func (w *Window) Draw() (img *image.RGBA, changed bool) {
 	if w.img == nil || w.img.Rect.Max != size {
 		w.img = image.NewRGBA(image.Rectangle{Max: size})
 	}
-	dc := gg.NewContext(w.width, w.height, gg.WithDeviceScale(w.scale))
-	canvas := render.NewCanvas(dc, w.width, w.height)
+	if w.dc == nil {
+		w.dc = gg.NewContext(w.width, w.height, gg.WithDeviceScale(w.scale))
+	}
+	canvas := render.NewCanvas(w.dc, w.width, w.height)
 	canvas.Clear(w.Background)
 	w.Window().DrawTo(canvas)
-	_ = dc.FlushGPU() // without a GPU there is nothing to wait for
-	draw.Draw(w.img, w.img.Rect, dc.Image(), image.Point{}, draw.Src)
-	_ = dc.Close()
+	_ = w.dc.FlushGPU() // without a GPU there is nothing to wait for
+	draw.Draw(w.img, w.img.Rect, w.dc.ResizeTarget().ImageView(), image.Point{}, draw.Src)
 	return w.img, true
 }
 
 // Close ends the window's animations and timers.
-func (w *Window) Close() { w.Window().Close() }
+func (w *Window) Close() {
+	w.Window().Close()
+	w.release()
+}
+
+func (w *Window) release() {
+	if w.dc != nil {
+		_ = w.dc.Close()
+		w.dc = nil
+	}
+}

@@ -1,6 +1,7 @@
 package offscreen_test
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"testing"
@@ -38,6 +39,18 @@ func TestWindow(t *testing.T) {
 	text.Set("Stop")
 	if again, changed := w.Draw(); !changed || again != img {
 		t.Error("a changed value is not drawn into the same image")
+	}
+	// Nothing of the last frame is left behind.
+	text.Set("Go")
+	again, _ := w.Draw()
+	fresh := offscreen.NewWindow(primitives.Stack(
+		primitives.Sized(primitives.Box().Background(widget.ColorRed), primitives.Fixed(20), primitives.Fixed(10)),
+		button.New(button.Text("Go")),
+	))
+	defer fresh.Close()
+	fresh.Resize(200, 100, 1.5)
+	if want, _ := fresh.Draw(); !bytes.Equal(again.Pix, want.Pix) {
+		t.Error("a second frame differs from a first one")
 	}
 	p := geometry.Pt(10, 10)
 	w.HandleEvent(event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft, p, p, 0))
