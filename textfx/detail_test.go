@@ -173,3 +173,20 @@ func TestFrontHasNoShade(t *testing.T) {
 		}
 	}
 }
+
+// A shape that lets light through is not cut where the effects end.
+func TestInnerShadowSpread(t *testing.T) {
+	text := boxText(0, 0, 100, 60)
+	for _, spread := range []float32{0, -10, -30} {
+		img, at := paint(t, text, 0, Fill{Paint: solid(0xffffff)}, Shadow{Inner: true, X: 20, Spread: spread})
+		dark := 0
+		for x := range 100 {
+			if pixelAt(img, at, x, 30)[0] < 128 {
+				dark++
+			}
+		}
+		if want := max(20+int(spread), 0); dark != want {
+			t.Errorf("spread %g: the shadow is %d wide, want %d", spread, dark, want)
+		}
+	}
+}
