@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -322,4 +323,48 @@ func BenchmarkLetters(b *testing.B) {
 			}
 		})
 	}
+}
+
+// Fine letters are the same as normal ones: four of their pixels make one.
+func TestLetters_Fine(t *testing.T) {
+	registerFallbacks(t)
+	// middle returns the middle of the ink in pixels of the display, and how much it is.
+	middle := func(m *image.Alpha, fine float64) (x, y, ink float64) {
+		for i := range m.Rect.Dy() {
+			for j := range m.Rect.Dx() {
+				a := float64(m.Pix[i*m.Stride+j])
+				x, y, ink = x+a*(float64(m.Rect.Min.X+j)+.5), y+a*(float64(m.Rect.Min.Y+i)+.5), ink+a
+			}
+		}
+		return x / ink / fine, y / ink / fine, ink / fine / fine
+	}
+	eachScale(t, func(t *testing.T, scale float64, recorded bool) {
+		for _, size := range []float32{12, 17, 48, 300} {
+			for _, at := range []geometry.Point{{X: 3, Y: 2}, {X: 3.6, Y: 2.8}} {
+				var normal, fine []textfx.Letter
+				paintAt(t, 100, 100, scale, recorded, func(c widget.Canvas) {
+					box := geometry.NewRect(at.X, at.Y, 700, 400)
+					l, _ := NewLetterLayout(c, float32(scale), box, []TextLine{{"Áe\u0301 fi", box}}, widget.TextStyle{FontSize: size, Align: widget.TextAlignCenter})
+					normal = l.Text().Letters
+					l.antialias = textfx.High
+					fine = l.Text().Letters
+				})
+				if len(fine) != len(normal) || len(fine) == 0 {
+					t.Fatalf("size %v: %d letters instead of %d", size, len(fine), len(normal))
+				}
+				for i, n := range normal {
+					f := fine[i]
+					if d := f.Baseline.Sub(n.Baseline.Scale(2)); d.X*d.X+d.Y*d.Y > .01 || f.Line != n.Line {
+						t.Errorf("size %v: letter %d stands at %v, want twice %v", size, i, f.Baseline, n.Baseline)
+					}
+					x, y, ink := middle(n.Mask, 1)
+					fx, fy, fink := middle(f.Mask, 2)
+					// The smooth edges of gg's rasterizer are not exact.
+					if math.Abs(fx-x) > .15 || math.Abs(fy-y) > .15 || math.Abs(fink/ink-1) > .06 {
+						t.Errorf("size %v at %v: the middle of letter %d is off by %.3f, %.3f, and it has %.3f of the ink", size, at, i, fx-x, fy-y, fink/ink)
+					}
+				}
+			}
+		}
+	})
 }

@@ -38,6 +38,8 @@ type LetterLayout struct {
 	shaped bool
 	phase  geometry.Point // of the text's corner within its pixel
 	shaper text.Shaper
+
+	antialias textfx.Antialias
 }
 
 // NewLetterLayout prepares the letters of lines in the coordinates that canvas
@@ -68,7 +70,7 @@ func NewLetterLayout(canvas widget.Canvas, scale float32, bounds geometry.Rect, 
 
 // Equal reports whether two layouts have the same letters.
 func (l LetterLayout) Equal(o LetterLayout) bool {
-	if len(l.lines) != len(o.lines) || l.size != o.size || l.scale != o.scale || l.shaped != o.shaped ||
+	if len(l.lines) != len(o.lines) || l.size != o.size || l.scale != o.scale || l.shaped != o.shaped || l.antialias != o.antialias ||
 		l.phase != o.phase || !sameShaper(l.shaper, o.shaper) || !l.fonts.Equal(o.fonts) {
 		return false
 	}
@@ -113,17 +115,25 @@ func (l LetterLayout) height() float32 {
 	return (last.Bounds.Min.Y - first.Bounds.Min.Y) * l.scale
 }
 
+// fine returns how many pixels of a mask one of the display has, in a row.
+func (l LetterLayout) fine() int {
+	if l.antialias == textfx.High {
+		return 2
+	}
+	return 1
+}
+
 // sameShaper compares without a panic for shapers that cannot be compared.
 func sameShaper(a, b text.Shaper) bool { return reflect.ValueOf(a).Comparable() && a == b }
 
 // Text makes the letters. This is expensive: it paints every glyph.
 func (l LetterLayout) Text() *textfx.Text {
-	t := &textfx.Text{Size: l.size, Scale: l.scale, Color: l.style.Color}
+	t := &textfx.Text{Size: l.size, Scale: l.scale, Color: l.style.Color, Antialias: l.antialias}
 	faces := resolveTextFaces(l.style, l.fonts)
 	if faces.face == nil {
 		return t
 	}
-	p := letterPainter{scale: float64(l.scale), extractor: text.NewOutlineExtractor()}
+	p := letterPainter{scale: float64(l.scale), fine: l.fine(), extractor: text.NewOutlineExtractor()}
 	for i, line := range l.lines {
 		if line.Text == "" {
 			continue
@@ -148,12 +158,18 @@ func (l LetterLayout) Text() *textfx.Text {
 	return t
 }
 
-type point struct{ x, y float64 } // in pixels
+type point struct{ x, y float64 } // in pixels of the display
 
-// letterPainter paints glyphs into masks, in pixels.
+// letterPainter paints glyphs into masks.
 type letterPainter struct {
 	scale     float64
+	fine      int // how many pixels of a mask one of the display has, in a row
 	extractor *text.OutlineExtractor
+}
+
+// baseline returns the place of a letter in pixels of the masks.
+func (p *letterPainter) baseline(x, y float64) geometry.Point {
+	return geometry.Pt(float32(x*float64(p.fine)), float32(y*float64(p.fine)))
 }
 
 // shapedLetters adds the letters of a run as gg.Context.DrawShapedGlyphs
@@ -197,7 +213,7 @@ func (p *letterPainter) shapedLetters(all []textfx.Letter, run textRun, at point
 	for _, l := range letters {
 		if l.mask != nil {
 			all = append(all, textfx.Letter{
-				Mask: l.mask, Baseline: geometry.Pt(float32(at.x+(l.start+l.end)/2*p.scale), float32(at.y)), Line: line,
+				Mask: l.mask, Baseline: p.baseline(at.x+(l.start+l.end)/2*p.scale, at.y), Line: line,
 			})
 		}
 	}
@@ -225,7 +241,7 @@ func (p *letterPainter) drawnLetters(all []textfx.Letter, run textRun, at point,
 		s := string(runes[start:end])
 		advance := face.Advance(s)
 		if mask := p.drawn(face, s, advance, at); mask != nil {
-			all = append(all, textfx.Letter{Mask: mask, Baseline: geometry.Pt(float32(at.x+advance/2), float32(at.y)), Line: line})
+			all = append(all, textfx.Letter{Mask: mask, Baseline: p.baseline(at.x+advance/2, at.y), Line: line})
 		}
 		at.x += advance
 		start = end
@@ -238,7 +254,13 @@ func (p *letterPainter) drawnLetters(all []textfx.Letter, run textRun, at point,
 func (p *letterPainter) drawn(face text.Face, s string, advance float64, at point) *image.Alpha {
 	size := face.Size()
 	box := image.Rect(int(at.x-size)-1, int(at.y-1.5*size)-1, int(at.x+advance+size)+2, int(at.y+size)+2)
-	if size <= maxGlyph {
+	switch {
+	case size > maxGlyph:
+	case p.fine > 1:
+		if mask := p.drawnFine(face, s, at); mask != nil {
+			return mask
+		}
+	default:
 		canvas := image.NewAlpha(box)
 		text.Draw(canvas, s, face, at.x, at.y, color.Opaque)
 		if mask := trim(canvas); mask != nil {
@@ -258,6 +280,30 @@ func (p *letterPainter) drawn(face text.Face, s string, advance float64, at poin
 	return mask
 }
 
+// drawnFine paints a letter as text.Draw does, with the same hinting and on the
+// same pixels, but finer.
+func (p *letterPainter) drawnFine(face text.Face, s string, at point) *image.Alpha {
+	var mask *image.Alpha
+	font, rasterizer := face.Source().Parsed(), text.NewGlyphMaskRasterizer()
+	for _, r := range s {
+		if gid := text.GlyphID(font.GlyphIndex(r)); gid != 0 {
+			outline, err := p.extractor.ExtractOutlineHintedVar(font, gid, face.Size(), text.HintingFull, face.Variations())
+			fx, fy := at.x-math.Floor(at.x), at.y-math.Floor(at.y)
+			if err == nil && outline != nil {
+				// text.Draw rounds the corner of the glyph together with the place
+				// within a pixel, which moves it by one pixel after the middle.
+				if g, err := rasterizer.RasterizeOutline(outline, fx, fy); err == nil && g != nil {
+					x, y := float64(g.BearingX), float64(g.BearingY)
+					to := point{at.x + math.Round(x) - math.Round(x+fx), at.y - math.Round(y) + math.Round(y-fy)}
+					mask = over(mask, fillOutline(outline, to, p.fine))
+				}
+			}
+		}
+		at.x += face.Advance(string(r))
+	}
+	return trim(mask)
+}
+
 // maxGlyph is the font size in pixels up to which the glyphs of gg's own
 // rasterizer are complete. It leaves out those that are larger than 512.
 const maxGlyph = 256
@@ -273,17 +319,19 @@ func (p *letterPainter) glyph(face text.Face, gid text.GlyphID, at point) *image
 	if err != nil || outline == nil || outline.IsEmpty() {
 		return nil
 	}
-	return trim(fillOutline(outline, at))
+	return trim(fillOutline(outline, at, p.fine))
 }
 
-// maxLetter bounds the size of a mask, in pixels.
+// maxLetter bounds the size of a letter, in pixels of the display.
 const maxLetter = 8192
 
-// fillOutline paints an outline of any size.
-func fillOutline(outline *text.GlyphOutline, at point) *image.Alpha {
-	b := outline.Bounds
-	box := image.Rect(int(math.Floor(at.x+b.MinX))-1, int(math.Floor(at.y+b.MinY))-1, int(math.Ceil(at.x+b.MaxX))+1, int(math.Ceil(at.y+b.MaxY))+1)
-	if box.Empty() || box.Dx() > maxLetter || box.Dy() > maxLetter {
+// fillOutline paints an outline of any size, with fine pixels for each of the
+// display, in a row.
+func fillOutline(outline *text.GlyphOutline, at point, fine int) *image.Alpha {
+	b, k := outline.Bounds, float64(fine)
+	at = point{at.x * k, at.y * k}
+	box := image.Rect(int(math.Floor(at.x+b.MinX*k))-1, int(math.Floor(at.y+b.MinY*k))-1, int(math.Ceil(at.x+b.MaxX*k))+1, int(math.Ceil(at.y+b.MaxY*k))+1)
+	if box.Empty() || box.Dx() > maxLetter*fine || box.Dy() > maxLetter*fine {
 		return nil
 	}
 	dc := gg.NewContext(box.Dx(), box.Dy())
@@ -292,7 +340,7 @@ func fillOutline(outline *text.GlyphOutline, at point) *image.Alpha {
 	dc.SetFillRule(gg.FillRuleNonZero)
 	dc.SetRGBA(1, 1, 1, 1)
 	dx, dy := at.x-float64(box.Min.X), at.y-float64(box.Min.Y)
-	px := func(q text.OutlinePoint) (x, y float64) { return dx + float64(q.X), dy + float64(q.Y) }
+	px := func(q text.OutlinePoint) (x, y float64) { return dx + float64(q.X)*k, dy + float64(q.Y)*k }
 	path := gg.NewPath()
 	for _, s := range outline.Segments {
 		x0, y0 := px(s.Points[0])
