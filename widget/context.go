@@ -136,6 +136,15 @@ type OverlayManager interface {
 	RemoveOverlay(w Widget)
 }
 
+// PassiveOverlay is an overlay that only shows something, such as a tooltip. The
+// pointer and the keys go to what is below it, and a press or a key closes it.
+type PassiveOverlay interface {
+	Widget
+
+	// IsPassiveOverlay reports whether it is one.
+	IsPassiveOverlay() bool
+}
+
 // DirtyTrackerRef is a minimal interface for querying spatial dirty regions
 // during the draw pass. It is defined in the widget package (rather than
 // importing internal/dirty) so that widgets like RepaintBoundary can check

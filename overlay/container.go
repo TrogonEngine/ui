@@ -19,6 +19,7 @@ type Container struct {
 
 	onDismiss  func()
 	modal      bool
+	passive    bool
 	windowSize geometry.Size
 }
 
@@ -38,6 +39,14 @@ func WithOnDismiss(fn func()) ContainerOption {
 func WithModal(modal bool) ContainerOption {
 	return func(c *Container) {
 		c.modal = modal
+	}
+}
+
+// WithPassive makes the container one that gets no events, such as that of a
+// tooltip. See [widget.PassiveOverlay].
+func WithPassive(passive bool) ContainerOption {
+	return func(c *Container) {
+		c.passive = passive
 	}
 }
 
@@ -153,6 +162,11 @@ func (c *Container) Dismiss() {
 // Modal returns true if this container blocks interaction with content below.
 func (c *Container) Modal() bool {
 	return c.modal
+}
+
+// Passive returns true if events go to what is below this container.
+func (c *Container) Passive() bool {
+	return c.passive
 }
 
 // Content returns the wrapped content widget, or nil if there is none.

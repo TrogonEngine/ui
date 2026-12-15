@@ -1,6 +1,7 @@
 package popover
 
 import (
+	"slices"
 	"time"
 
 	"github.com/gogpu/ui/event"
@@ -13,9 +14,10 @@ import (
 // defaultTooltipDelay is the default hover delay before showing a tooltip.
 const defaultTooltipDelay = 500 * time.Millisecond
 
-// Tooltip is a hover-triggered floating label anchored to a trigger widget.
-// It appears after a configurable delay when the mouse enters the trigger,
-// and disappears when the mouse leaves.
+// Tooltip is a floating label beside a trigger widget. It appears a moment after
+// the pointer enters the trigger, or the keyboard focus, and disappears when they
+// leave, and when the user presses a button or a key. Events go to what is below
+// it.
 //
 // Create with [NewTooltip] using functional options.
 type Tooltip struct {
@@ -25,9 +27,13 @@ type Tooltip struct {
 	painter Painter
 	visible bool
 	hovered bool
+	focused bool // whether the trigger had the focus in the last frame
 
-	// hoverStart tracks when the mouse entered the trigger for delay timing.
+	// hoverStart tracks when the pointer or the focus entered the trigger. It is
+	// zero while the tooltip is not to appear.
 	hoverStart time.Time
+
+	ctx widget.Context // that it was shown in
 
 	// overlayWidget is the tooltip overlay pushed to the stack.
 	overlayWidget *tooltipOverlay
@@ -67,17 +73,75 @@ func NewTooltip(opts ...Option) *Tooltip {
 // Layout calculates the tooltip's size. The tooltip itself takes the size
 // of its trigger widget.
 func (t *Tooltip) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
-	// Check if delay has elapsed and tooltip should appear.
-	if t.hovered && !t.visible && !t.hoverStart.IsZero() {
-		if ctx.Now().Sub(t.hoverStart) >= t.cfg.delay {
-			t.show(ctx)
-		}
-	}
+	t.showWhenDue(ctx)
 
 	if t.cfg.trigger != nil {
 		return widget.LayoutChild(t.cfg.trigger, ctx, constraints)
 	}
 	return constraints.Constrain(geometry.Sz(0, 0))
+}
+
+// showWhenDue shows the tooltip if the delay is over. It returns whether the
+// delay goes on.
+func (t *Tooltip) showWhenDue(ctx widget.Context) bool {
+	if t.visible || t.hoverStart.IsZero() {
+		return false
+	}
+	if ctx.Now().Sub(t.hoverStart) < t.cfg.delay {
+		return true
+	}
+	t.show(ctx)
+	return false
+}
+
+// TickAnimation waits for the delay, and looks for the focus.
+func (t *Tooltip) TickAnimation(ctx widget.Context) {
+	if focused := hasFocus(t.cfg.trigger); focused != t.focused {
+		t.focused = focused
+		switch {
+		case focused && !t.hovered: // it came from the keys
+			t.hoverStart = ctx.Now()
+		case !focused && !t.hovered:
+			t.cancel(ctx)
+		}
+	}
+	if t.showWhenDue(ctx) {
+		if s, ok := ctx.(widget.AnimationScheduler); ok {
+			s.ScheduleAnimationFrame()
+		}
+	}
+}
+
+func hasFocus(w widget.Widget) bool {
+	if w == nil {
+		return false
+	}
+	if f, ok := w.(interface{ IsFocused() bool }); ok && f.IsFocused() {
+		return true
+	}
+	return slices.ContainsFunc(w.Children(), hasFocus)
+}
+
+// HoverChanged follows the pointer, which may be over a widget in the trigger.
+func (t *Tooltip) HoverChanged(ctx widget.Context, inside bool) {
+	if t.cfg.ResolvedDisabled() || t.hovered == inside {
+		return
+	}
+	t.hovered = inside
+	if !inside {
+		t.cancel(ctx)
+		return
+	}
+	t.hoverStart = ctx.Now()
+	// ADR-028: visual only — request frame for delay check.
+	t.SetNeedsRedraw(true)
+	ctx.InvalidateRect(t.Bounds())
+}
+
+// cancel hides the tooltip, until the pointer or the focus enters again.
+func (t *Tooltip) cancel(ctx widget.Context) {
+	t.hoverStart = time.Time{}
+	t.hide(ctx)
 }
 
 // LayoutFlex returns what the trigger does with the space it gets.
@@ -88,6 +152,12 @@ func (t *Tooltip) LayoutFlex(horizontal bool) widget.Flex {
 	return widget.LayoutFlexOf(t.cfg.trigger, horizontal)
 }
 
+// SetBounds places the trigger, which covers the whole widget.
+func (t *Tooltip) SetBounds(b geometry.Rect) {
+	t.WidgetBase.SetBounds(b)
+	setTriggerBounds(t.cfg.trigger, b)
+}
+
 // Draw renders the trigger widget. The tooltip content is drawn by the
 // overlay stack.
 func (t *Tooltip) Draw(ctx widget.Context, canvas widget.Canvas) {
@@ -95,7 +165,8 @@ func (t *Tooltip) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 	if t.cfg.trigger != nil {
-		t.cfg.trigger.Draw(ctx, canvas)
+		widget.StampScreenOrigin(t.cfg.trigger, canvas)
+		widget.DrawChild(t.cfg.trigger, ctx, canvas)
 	}
 }
 
@@ -103,6 +174,11 @@ func (t *Tooltip) Draw(ctx widget.Context, canvas widget.Canvas) {
 func (t *Tooltip) Event(ctx widget.Context, e event.Event) bool {
 	if t.cfg.ResolvedDisabled() {
 		return false
+	}
+
+	// A press on the trigger is for it alone.
+	if me, ok := e.(*event.MouseEvent); ok && me.MouseType == event.MousePress {
+		t.cancel(ctx)
 	}
 
 	// Delegate to trigger first.
@@ -136,36 +212,16 @@ func (t *Tooltip) Text() string {
 	return t.cfg.tooltipText
 }
 
-// handleMouseEvent processes mouse events for hover detection.
+// handleMouseEvent follows the pointer where the trigger leaves that to the
+// tooltip. It consumes nothing.
 func (t *Tooltip) handleMouseEvent(ctx widget.Context, e *event.MouseEvent) bool {
 	switch e.MouseType {
 	case event.MouseEnter:
-		t.hovered = true
-		t.hoverStart = ctx.Now()
-		// ADR-028: visual only — request frame for delay check.
-		t.SetNeedsRedraw(true)
-		ctx.InvalidateRect(t.Bounds())
-		return false // Don't consume enter events.
-
+		t.HoverChanged(ctx, true)
 	case event.MouseLeave:
-		t.hovered = false
-		t.hoverStart = time.Time{}
-		if t.visible {
-			t.hide(ctx)
-		}
-		return false // Don't consume leave events.
-
-	case event.MouseMove:
-		// If already showing, update position if needed.
-		return false
-
-	default:
-		// Any click hides the tooltip.
-		if t.visible && (e.MouseType == event.MousePress) {
-			t.hide(ctx)
-		}
-		return false
+		t.HoverChanged(ctx, false)
 	}
+	return false
 }
 
 // show displays the tooltip overlay.
@@ -180,6 +236,7 @@ func (t *Tooltip) show(ctx widget.Context) {
 	}
 
 	t.visible = true
+	t.ctx = ctx
 
 	// Update signal if bound.
 	if t.cfg.visibleSignal != nil {
@@ -192,9 +249,9 @@ func (t *Tooltip) show(ctx widget.Context) {
 	t.overlayWidget = newTooltipOverlay(ctx, t.cfg.tooltipText, lines, t.painter, t.cfg.placement, tooltipSize)
 
 	// Position relative to trigger.
-	triggerBounds := triggerBoundsOf(t.cfg.trigger)
+	triggerBounds := triggerScreenBoundsOf(t.cfg.trigger)
 	if triggerBounds.IsEmpty() {
-		triggerBounds = t.Bounds()
+		triggerBounds = t.ScreenBounds()
 	}
 	windowSize := ctx.WindowSize()
 	pos := CalculatePosition(t.cfg.placement, triggerBounds, tooltipSize, windowSize, t.cfg.gap)
@@ -203,7 +260,7 @@ func (t *Tooltip) show(ctx widget.Context) {
 
 	// Push to overlay stack. Tooltip is non-modal, dismiss on any outside event.
 	om.PushOverlay(t.overlayWidget, func() {
-		t.hide(ctx)
+		t.cancel(ctx)
 	})
 
 	if t.cfg.onShow != nil {
@@ -281,6 +338,10 @@ func (t *Tooltip) Mount(ctx widget.Context) {
 
 // Unmount is called when the tooltip is removed from the widget tree.
 func (t *Tooltip) Unmount() {
+	t.hovered, t.focused, t.hoverStart = false, false, time.Time{}
+	if t.visible {
+		t.hide(t.ctx)
+	}
 	// Bindings are cleaned up automatically by WidgetBase.CleanupBindings().
 }
 
@@ -337,6 +398,9 @@ func (to *tooltipOverlay) Draw(_ widget.Context, canvas widget.Canvas) {
 	})
 }
 
+// IsPassiveOverlay lets events go to what is below the tooltip.
+func (*tooltipOverlay) IsPassiveOverlay() bool { return true }
+
 // Event returns false; tooltips do not consume events.
 func (to *tooltipOverlay) Event(_ widget.Context, _ event.Event) bool {
 	return false
@@ -349,7 +413,8 @@ func (to *tooltipOverlay) Children() []widget.Widget {
 
 // Compile-time interface checks.
 var (
-	_ widget.Widget    = (*Tooltip)(nil)
-	_ widget.Lifecycle = (*Tooltip)(nil)
-	_ widget.Widget    = (*tooltipOverlay)(nil)
+	_ widget.Lifecycle       = (*Tooltip)(nil)
+	_ widget.HoverWatcher    = (*Tooltip)(nil)
+	_ widget.AnimationTicker = (*Tooltip)(nil)
+	_ widget.PassiveOverlay  = (*tooltipOverlay)(nil)
 )

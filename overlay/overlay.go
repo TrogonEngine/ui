@@ -13,6 +13,8 @@
 package overlay
 
 import (
+	"slices"
+
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/widget"
@@ -113,16 +115,60 @@ func (s *Stack) List() []Overlay {
 	return s.overlays
 }
 
+// IsPassive reports whether an overlay only shows something, and gets no events.
+func IsPassive(o Overlay) bool {
+	p, ok := o.(interface{ Passive() bool })
+	return ok && p.Passive()
+}
+
+// Active returns the topmost overlay that takes events, or nil if there is
+// none.
+func (s *Stack) Active() Overlay {
+	for i := len(s.overlays) - 1; i >= 0; i-- {
+		if !IsPassive(s.overlays[i]) {
+			return s.overlays[i]
+		}
+	}
+	return nil
+}
+
+// dismissPassive closes the passive overlays when the user does something.
+func (s *Stack) dismissPassive(e event.Event) {
+	switch e := e.(type) {
+	case *event.MouseEvent:
+		if e.MouseType != event.MousePress {
+			return
+		}
+	case *event.KeyEvent:
+		if e.KeyType != event.KeyPress {
+			return
+		}
+	case *event.WheelEvent:
+	default:
+		return
+	}
+	for _, o := range slices.Clone(s.overlays) {
+		if IsPassive(o) {
+			o.Dismiss()
+		}
+	}
+}
+
 // HandleEvent dispatches an event to the overlay stack. Events are sent to
-// the top overlay first. If the top overlay is modal and does not consume
-// the event, the event is still blocked from reaching the normal widget tree.
+// the top overlay first, apart from passive ones. If it is modal and does not
+// consume the event, the event is still blocked from reaching the normal widget
+// tree.
 //
 // Returns true if the event was consumed or blocked by a modal overlay.
 func (s *Stack) HandleEvent(ctx widget.Context, e event.Event) bool {
 	if len(s.overlays) == 0 {
 		return false
 	}
-	top := s.overlays[len(s.overlays)-1]
+	s.dismissPassive(e)
+	top := s.Active()
+	if top == nil {
+		return false
+	}
 	if top.Event(ctx, e) {
 		return true
 	}

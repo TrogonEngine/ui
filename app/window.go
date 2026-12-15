@@ -828,7 +828,9 @@ func (w *Window) Frame() {
 	// Layout must be a pure function of (constraints + widget state) for
 	// RelayoutBoundary correctness (Phase 5). Animation ticks mutate state
 	// (e.g., Collapsible.progress) so they must complete before layout reads it.
-	tickAnimationsInTree(w.root, w.ctx)
+	for _, root := range append([]widget.Widget{w.root}, w.OverlayContentWidgets()...) {
+		tickAnimationsInTree(root, w.ctx)
+	}
 
 	// Update scale factor (may change between frames on multi-monitor setups).
 	w.updateScale()
@@ -1659,11 +1661,17 @@ func (m *windowOverlayManager) PushOverlay(w widget.Widget, onDismiss func()) {
 				onDismiss()
 			}
 		}),
+		overlay.WithPassive(isPassive(w)),
 	)
 	m.window.overlays.Push(container)
 
 	// Mount the overlay container tree so signal bindings activate (#171).
 	widget.MountTree(container, m.window.ctx)
+}
+
+func isPassive(w widget.Widget) bool {
+	p, ok := w.(widget.PassiveOverlay)
+	return ok && p.IsPassiveOverlay()
 }
 
 // PopOverlay removes the topmost overlay and unmounts its widget tree.
@@ -1724,6 +1732,9 @@ func (w *Window) updateHover(pos geometry.Point, buttons event.ButtonState, mods
 		return
 	}
 
+	old := w.hoveredWidget
+	defer w.tellHoverWatchers(old, target)
+
 	// Hover target changed — reset cursor to Default.
 	// Old widget's MouseLeave will set Default, new widget's MouseEnter
 	// will set Pointer if it's interactive.
@@ -1771,7 +1782,37 @@ func (w *Window) clearHover(buttons event.ButtonState, mods event.Modifiers) {
 		mods,
 	)
 	_ = w.hoveredWidget.Event(w.ctx, leave)
+	w.tellHoverWatchers(w.hoveredWidget, nil)
 	w.hoveredWidget = nil
+}
+
+// tellHoverWatchers calls the [widget.HoverWatcher]s that the pointer has left or
+// entered on its way from one widget to another.
+func (w *Window) tellHoverWatchers(from, to widget.Widget) {
+	around := func(x widget.Widget) (all []widget.HoverWatcher) {
+		for x != nil {
+			if h, ok := x.(widget.HoverWatcher); ok {
+				all = append(all, h)
+			}
+			p, ok := x.(interface{ Parent() widget.Widget })
+			if !ok {
+				break
+			}
+			x = p.Parent()
+		}
+		return all
+	}
+	left, entered := around(from), around(to)
+	for _, h := range left {
+		if !slices.Contains(entered, h) {
+			h.HoverChanged(w.ctx, false)
+		}
+	}
+	for _, h := range entered {
+		if !slices.Contains(left, h) {
+			h.HoverChanged(w.ctx, true)
+		}
+	}
 }
 
 // HoveredWidget returns the widget currently under the mouse pointer,
@@ -1809,11 +1850,14 @@ func (w *Window) clearStalePointerRefs() {
 //
 // When no overlays are open, falls through to normal root tree hit-testing.
 func (w *Window) overlayAwareHitTest(pos geometry.Point) widget.Widget {
-	if w.overlays != nil && w.overlays.Len() > 0 {
+	if w.overlays != nil && w.overlays.Active() != nil {
 		// Walk overlays top-to-bottom (highest z-order first).
 		overlayList := w.overlays.List()
 		for i := len(overlayList) - 1; i >= 0; i-- {
 			o := overlayList[i]
+			if overlay.IsPassive(o) {
+				continue
+			}
 			// Hit-test the overlay widget tree (Container + content).
 			if hit := hitTest(o, pos); hit != nil {
 				// Ignore hits on the Container itself (full-window backdrop).
