@@ -54,7 +54,7 @@ func rectangle(cx, cy, w, h, turn float64) func(x, y float64) float64 {
 func fieldOf(t *Text, margin int) *field {
 	var r Renderer
 	l := newLetters(t, 1)
-	f := r.newField(l, nil, l.ink.Inset(-margin), false)
+	f := r.newField(l, nil, nil, l.ink.Inset(-margin), false)
 	f.addSlopes(&r, true)
 	return f
 }

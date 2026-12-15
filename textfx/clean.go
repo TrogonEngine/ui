@@ -187,7 +187,8 @@ func cleanWhole(e Effect) Effect {
 		if e.Delay == 0 {
 			e.Delay = 0.1
 		}
-		if e.Size != 0 && e.Motion <= Breathe {
+		e.Every = max(e.Every, 0)
+		if e.Size != 0 && e.Motion <= Flip {
 			return e
 		}
 	case Reveal:
@@ -213,6 +214,13 @@ func cleanWhole(e Effect) Effect {
 		if e.Height > 0 && e.Opacity > 0 {
 			return e
 		}
+	case Rough:
+		if e.Size < 0 {
+			return nil
+		}
+		e.Size, e.Scale = length(or(e.Size, 1.5)), max(length(or(e.Scale, 8)), 1)
+		e.Speed = num(e.Speed, 0, maxSpeed, 0)
+		return e
 	case Func:
 		e.Reach = length(e.Reach)
 		if e.Color != nil {
@@ -244,6 +252,10 @@ func Animated(effects []Effect) bool {
 		case Move:
 			return true
 		case Glitch:
+			if e.Speed > 0 {
+				return true
+			}
+		case Rough:
 			if e.Speed > 0 {
 				return true
 			}

@@ -35,6 +35,7 @@ func cleanSize(s geometry.Size) geometry.Size {
 func reachOf(effects []Effect, size geometry.Size) geometry.Insets {
 	move := moveReach(effects, size)
 	var all geometry.Insets
+	var rough float32
 	grow := func(x, y, by float32) {
 		all.Left = max(all.Left, by-x)
 		all.Right = max(all.Right, by+x)
@@ -59,6 +60,8 @@ func reachOf(effects []Effect, size geometry.Size) geometry.Insets {
 			grow(0, 0, e.Spread+1)
 		case Func:
 			grow(0, 0, e.Reach)
+		case Rough:
+			rough += e.Size
 		case Glitch:
 			all.Left += e.Size
 			all.Right += e.Size
@@ -67,19 +70,21 @@ func reachOf(effects []Effect, size geometry.Size) geometry.Insets {
 			all.Bottom = max(all.Bottom, e.Gap+e.Height*size.Height-move.Bottom)
 		}
 	}
-	all.Left += move.Left
-	all.Right += move.Right
-	all.Top += move.Top
-	all.Bottom += move.Bottom
+	all.Left += move.Left + rough
+	all.Right += move.Right + rough
+	all.Top += move.Top + rough
+	all.Bottom += move.Bottom + rough
 	return all
 }
 
 // sourceReach returns how far around the letters, in points, the effects must
 // know the distance and the blur, wherever they then paint it.
 func sourceReach(effects []Effect) float32 {
-	var far float32
+	var far, rough float32
 	for _, e := range effects {
 		switch e := e.(type) {
+		case Rough:
+			rough += e.Size
 		case Outline:
 			far = max(far, e.Offset+e.Width+e.Soft)
 		case Shadow:
@@ -96,58 +101,7 @@ func sourceReach(effects []Effect) float32 {
 			far = max(far, e.Soft/2*blurReach)
 		}
 	}
-	return far
-}
-
-// moveReach returns how far letters leave their place.
-func moveReach(effects []Effect, size geometry.Size) geometry.Insets {
-	var left, up, down float32
-	for _, e := range effects {
-		switch e := e.(type) {
-		case Move:
-			by := abs(e.Size)
-			switch e.Motion {
-			case Wave:
-				up, down = up+by, down+by
-			case Shake:
-				left, up, down = left+by, up+by, down+by
-			case Swing:
-				// No letter is wider than the text, which may be one word.
-				turn := min(float64(by), 180) * math.Pi / 180
-				sin := float32(math.Sin(min(turn, math.Pi/2)))
-				back := float32(1 - math.Cos(turn))
-				left += sin*size.Height + back*size.Width/2
-				up += sin*size.Width/2 + back*size.Height
-				down += sin*size.Width/2 + back*size.Height
-			case Bounce:
-				up += max(e.Size, 0)
-				down += max(-e.Size, 0)
-			case Breathe:
-				left += by / 100 * size.Width / 2
-				up += by / 100 * size.Height
-				down += by / 100 * size.Height
-			}
-		case Reveal:
-			switch e.Entrance {
-			case Rise:
-				down += riseHeight * size.Height
-			case Drop:
-				up += riseHeight * size.Height
-			case Zoom:
-				left += zoomOver * size.Width / 2
-				up += zoomOver * size.Height
-				down += zoomOver * size.Height
-			case Focus:
-				by := focusBlur * blurReach * size.Height
-				left, up, down = left+by, up+by, down+by
-			}
-		}
-	}
-	if left+up+down > 0 {
-		// Letters between two pixels have softer edges.
-		left, up, down = left+1, up+1, down+1
-	}
-	return geometry.Insets{Left: left, Right: left, Top: up, Bottom: down}
+	return far + rough
 }
 
 // direction returns the unit vector of an angle in degrees.

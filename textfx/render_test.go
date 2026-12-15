@@ -491,6 +491,7 @@ func TestAnimated(t *testing.T) {
 		{Pattern{}, false}, {Pattern{Speed: -1}, true}, {Shine{}, false}, {Shine{Every: 1}, true},
 		{Move{Size: 2}, true}, {Move{}, false}, {Reveal{Amount: 0.5}, false}, {Dissolve{Amount: 0.5}, false},
 		{Dissolve{Amount: 0.5, Paint: moving}, true},
+		{Rough{}, false}, {Rough{Speed: 2}, true}, {Rough{Size: -1, Speed: 2}, false},
 		{Glitch{Size: 2}, false}, {Glitch{Size: 2, Speed: 1}, true}, {Reflection{}, false}, {Bevel{Depth: 2}, false},
 		{Func{Color: func(Pixel) widget.Color { return widget.Color{} }}, false},
 		{Func{Animated: true, Color: func(Pixel) widget.Color { return widget.Color{} }}, true},
@@ -554,7 +555,7 @@ func TestReveal(t *testing.T) {
 	text := textOf(t, "abcd", 40, 1)
 	whole, wholeAt := paint(t, text, 0, Fill{})
 	_, _, all := middle(whole, wholeAt)
-	for e := Fade; e <= Focus; e++ {
+	for e := Fade; e <= Swirl; e++ {
 		var r Renderer
 		if img, _ := r.Draw(text, []Effect{Reveal{Entrance: e, Overlap: 2}}, 0); img != nil {
 			t.Errorf("entrance %d shows something at the start", e)
@@ -789,10 +790,13 @@ func oddEffects(r *rand.Rand) []Effect {
 		func() Effect {
 			return Shine{Width: f(30), Angle: f(90), Every: time.Duration(r.Int64N(4)-1) * time.Second, At: f(1), Paint: paint()}
 		},
-		func() Effect { return Move{Motion(r.IntN(6)), f(12), f(3), f(1)} },
-		func() Effect { return Reveal{Entrance(r.IntN(7)), f(1), f(4)} },
+		func() Effect {
+			return Move{Motion(r.IntN(17)), f(12), f(3), f(1), time.Duration(f(2) * float32(time.Second))}
+		},
+		func() Effect { return Reveal{Entrance(r.IntN(11)), f(1), f(4)} },
 		func() Effect { return Dissolve{f(1), f(12), f(3), paint(), r.Uint32()} },
 		func() Effect { return Glitch{f(12), f(9), r.Uint32()} },
+		func() Effect { return Rough{f(6), f(12), f(5), r.Uint32()} },
 		func() Effect { return Reflection{f(1), f(6), f(1)} },
 		func() Effect {
 			c := widget.RGBA(f(1), f(1), f(1), f(1))

@@ -100,7 +100,7 @@ func withFill(effects []Effect) []Effect {
 	at, found := -1, false
 	for _, e := range effects {
 		switch e.(type) {
-		case Move, Reveal:
+		case Move, Reveal, Rough:
 			continue
 		case Fill:
 			found = true
@@ -153,6 +153,9 @@ func (p *plan) joinFace(c *canvas, y int) {
 			}
 			if f.alpha != nil {
 				a *= f.alpha[near[x]]
+			}
+			if f.bright != nil {
+				c.face[x].light(&pixel{1, 1, 1, 1}, f.bright[near[x]])
 			}
 			c.face[x].join(&c.row[x], a)
 		}

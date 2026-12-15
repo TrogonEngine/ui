@@ -259,16 +259,23 @@ const (
 )
 
 // Move moves every letter on its own, with all effects on it. It may stand
-// anywhere in the list.
+// anywhere in the list. [Nod], [Grow] and [Shrink] move the text as a whole.
 type Move struct {
 	Motion Motion
-	Size   float32 // how far, in points, or degrees for Swing, or percent for Breathe
+	// Size is how far, in points. It is in degrees for [Swing], [Nod] and
+	// [Flip], where 360 is a whole turn, and in percent for [Breathe],
+	// [Ripple], [Grow], [Shrink], [Bloom] and [Jelly].
+	Size float32
 	// Speed is in times per second. 0 is once, and below 0 the letters move
 	// backwards.
 	Speed float32
 	// Delay is the time from one letter to the next, in parts of a turn. 0 is a
 	// tenth. Below 0 the last letter is the first to move.
 	Delay float32
+	// Every is the time from the start of one play to the next, with a rest
+	// between them. A play is one time of Speed for each letter, and is faster
+	// if it would not fit. Without Every the motion goes on and on.
+	Every time.Duration
 }
 
 // Entrance is how letters appear.

@@ -26,8 +26,9 @@ type field struct {
 	slopeX, slopeY []float32
 	steep          bool // every picture needs them
 	wide           bool // they are known everywhere, not only at the letters
-	// alpha and blur of each letter, or nil if all letters fully show.
-	alpha, blur []float32
+	// alpha and blur of each letter, or nil if all letters fully show, and how
+	// much light is on it, or nil if there is none.
+	alpha, blur, bright []float32
 	// core is the largest distance in the letters, and cores in each of them.
 	core  float32
 	cores []float32
@@ -51,15 +52,15 @@ func (e *edge) middle() (x, y float32) { return (e.x0 + e.x1) / 2, (e.y0 + e.y1)
 // nothing is the distance where there are no letters.
 const nothing = -1e5
 
-func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle, hard bool) *field {
+func (r *Renderer) newField(l *letters, poses []pose, rough []ragged, rect image.Rectangle, hard bool) *field {
 	f := &field{rect: rect, w: rect.Dx(), h: rect.Dy(), hard: hard}
 	n := f.w * f.h
 	f.cover, f.dist, f.near = r.floats(n), r.floats(n), r.ints(n)
 	f.spans = make([][]span, f.h)
 	if poses != nil {
-		f.alpha, f.blur = make([]float32, len(poses)), make([]float32, len(poses))
+		f.alpha, f.blur, f.bright = make([]float32, len(poses)), make([]float32, len(poses)), make([]float32, len(poses))
 		for i := range poses {
-			f.alpha[i], f.blur[i] = poses[i].alpha, poses[i].blur
+			f.alpha[i], f.blur[i], f.bright[i] = poses[i].alpha, poses[i].blur, poses[i].bright
 		}
 		if !slices.ContainsFunc(f.alpha, func(a float32) bool { return a != 1 }) {
 			f.alpha = nil
@@ -67,8 +68,11 @@ func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle, hard
 		if !slices.ContainsFunc(f.blur, func(b float32) bool { return b > 0 }) {
 			f.blur = nil
 		}
+		if !slices.ContainsFunc(f.bright, func(b float32) bool { return b > 0 }) {
+			f.bright = nil
+		}
 	}
-	f.compose(l.stamps(poses))
+	f.compose(l.stamps(poses, rough))
 	if hard {
 		f.thicken(r)
 	}

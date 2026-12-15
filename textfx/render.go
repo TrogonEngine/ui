@@ -17,6 +17,7 @@ type Renderer struct {
 	field   *field
 	key     fieldKey
 	poses   []pose
+	rough   []ragged
 	layers  map[layerKey]*layer
 	spare   [][]float32
 	spareI  [][]int32
@@ -96,9 +97,10 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 	}
 
 	key := fieldKey{l.hash, rect, t.Antialias}
-	if r.field == nil || r.key != key || !slices.Equal(r.poses, poses) {
+	rough := roughOf(effects, seconds(now), scale)
+	if r.field == nil || r.key != key || !slices.Equal(r.poses, poses) || !slices.Equal(r.rough, rough) {
 		r.reset()
-		r.field, r.key, r.poses = r.newField(l, poses, rect, t.Antialias == Off), key, poses
+		r.field, r.key, r.poses, r.rough = r.newField(l, poses, rough, rect, t.Antialias == Off), key, poses, rough
 	}
 	p := r.plan(&layout{
 		letters: l, poses: poses, field: r.field, now: seconds(now), color: cleanColor(t.Color), size: size, mixes: &r.mixes,
