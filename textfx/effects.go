@@ -823,11 +823,6 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 	f, s := p.field, p.faceShader(r, e.Paint)
 	size := e.Size * p.scale
 	dx, dy := direction(e.Angle)
-	turns := p.now * float64(e.Speed)
-	if e.Figure != Noise {
-		turns = math.Mod(turns, 2) // checks repeat after two fields
-	}
-	shift := float32(math.Mod(turns, 4096))
 	// In repetitions, from the top left of the text.
 	m := affine{dx / size, dy / size, 0, -dy / size, dx / size, 0}
 	places := []affine{m}
@@ -840,7 +835,7 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 			}
 		}
 	}
-	draw := figure(e, shift, size, e.Soft*p.scale)
+	draw := figure(e, p.now*float64(e.Speed), size, e.Soft*p.scale)
 	return func(c *canvas, y int) {
 		near := f.near[y*f.w : (y+1)*f.w]
 		py := float32(f.rect.Min.Y+y) + 0.5
@@ -863,9 +858,10 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 }
 
 // figure returns how much of a pattern is at a place, in repetitions. size is
-// one of them in pixels.
-func figure(e Pattern, shift, size, soft float32) func(u, v float32) float32 {
+// one of them in pixels, and turns how many the pattern has moved.
+func figure(e Pattern, turns float64, size, soft float32) func(u, v float32) float32 {
 	amount := e.Amount
+	shift := float32(math.Mod(turns, 2)) // checks repeat after two
 	switch e.Figure {
 	case Dots:
 		return dots(amount, shift, size, soft)
@@ -889,8 +885,9 @@ func figure(e Pattern, shift, size, soft float32) func(u, v float32) float32 {
 		// Only near the ends it must make room for the edges.
 		k := 2*amount - 1
 		room := k * k * k * k * k * (soft + 0.5)
+		by := newDrift(turns)
 		return func(u, v float32) float32 {
-			n := clouds(u, v, shift, 0, 7)
+			n := clouds(u, v, &by, 7)
 			return band((n-(1-amount))*steep+room, soft)
 		}
 	}
@@ -1052,7 +1049,7 @@ func (p *plan) dissolve(r *Renderer, e Dissolve) step {
 				for y := from; y < to; y++ {
 					v := (float32(f.rect.Min.Y+y) + 0.5) / size
 					for x := range f.w {
-						data[y*f.w+x] = clouds((float32(f.rect.Min.X+x)+0.5)/size, v, 0, 0, e.Seed*3+101)
+						data[y*f.w+x] = clouds((float32(f.rect.Min.X+x)+0.5)/size, v, &drift{}, e.Seed*3+101)
 					}
 				}
 			})
@@ -1197,7 +1194,7 @@ func (p *plan) custom(e Func) step {
 			at := Pixel{
 				X: u, Y: v, U: u / wide, V: v / high,
 				Distance: f.dist[i] / p.scale, EdgeX: sx / n, EdgeY: sy / n,
-				Letter: int(f.near[i]), Time: float32(p.now),
+				Letter: int(f.near[i]), Time: p.now,
 			}
 			if px[3] > 0 {
 				at.Below = widget.Color{R: px[0] / px[3], G: px[1] / px[3], B: px[2] / px[3], A: px[3]}

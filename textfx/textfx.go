@@ -278,7 +278,7 @@ type Pixel struct {
 	EdgeX, EdgeY float32
 	// Letter is the index of the nearest letter.
 	Letter int
-	Time   float32 // in seconds
+	Time   float64 // in seconds
 	// Below is what has been painted so far.
 	Below widget.Color
 }

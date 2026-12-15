@@ -2,7 +2,9 @@ package textfx
 
 import (
 	"image"
+	"math"
 	"testing"
+	"time"
 
 	"github.com/gogpu/ui/widget"
 )
@@ -188,5 +190,42 @@ func TestInnerShadowSpread(t *testing.T) {
 		if want := max(20+int(spread), 0); dark != want {
 			t.Errorf("spread %g: the shadow is %d wide, want %d", spread, dark, want)
 		}
+	}
+}
+
+// What moves still does so in small steps after days.
+func TestSmoothForever(t *testing.T) {
+	const frame = 16 * time.Millisecond
+	text := boxText(20, 10, 80, 70)
+	change := func(at time.Duration) float64 {
+		effects := []Effect{Fill{Paint: solid(0)}, Pattern{Figure: Noise, Size: 12, Speed: 1, Paint: solid(0xffffff)}}
+		a, _ := paint(t, text, at, effects...)
+		b, _ := paint(t, text, at+frame, effects...)
+		var sum float64
+		for i, v := range a.Pix {
+			sum += math.Abs(float64(v) - float64(b.Pix[i]))
+		}
+		return sum / float64(len(a.Pix))
+	}
+	usual := change(time.Second)
+	for _, at := range []time.Duration{4096*time.Second - frame/2, 8192*time.Second - frame/2, 1 << 31 * time.Second, 1 << 32 * time.Second} {
+		if got := change(at); got < usual/2 || got > usual*2 {
+			t.Errorf("a step after %v is %.2f, want about %.2f", at, got, usual)
+		}
+	}
+
+	last := -1.0
+	for i := range 20 {
+		var now float64
+		paint(t, text, 1000*24*time.Hour+time.Duration(i)*time.Millisecond, Fill{}, Func{Color: func(p Pixel) widget.Color {
+			if p.X == 50.5 && p.Y == 40.5 {
+				now = p.Time
+			}
+			return widget.Color{}
+		}})
+		if now <= last {
+			t.Fatalf("the time goes from %f to %f", last, now)
+		}
+		last = now
 	}
 }

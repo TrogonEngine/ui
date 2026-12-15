@@ -26,12 +26,12 @@ var slopes = func() (s [64][2]float32) {
 }()
 
 // noise is gradient noise, about from -0.7 to 0.7, with one hill or hollow
-// for a unit.
-func noise(x, y float32, seed uint32) float32 {
+// for a unit. It has moved to the right by a number of units.
+func noise(x, y float32, moved int, seed uint32) float32 {
 	ix, iy := floor(x), floor(y)
 	fx, fy := x-float32(ix), y-float32(iy)
 	at := func(cx, cy int, dx, dy float32) float32 {
-		s := &slopes[hash(uint32(cx), uint32(cy), seed)%64]
+		s := &slopes[hash(uint32(cx-moved), uint32(cy), seed)%64]
 		return s[0]*dx + s[1]*dy
 	}
 	u := fx * fx * fx * (fx*(fx*6-15) + 10)
@@ -41,12 +41,27 @@ func noise(x, y float32, seed uint32) float32 {
 	return lerp(top, bottom, v)
 }
 
+// drift is how far the clouds of each size have moved: whole units, and the
+// rest of one. So they move as smoothly after a year as at the start.
+type drift [3]struct {
+	whole int
+	rest  float32
+}
+
+// newDrift moves small clouds faster, so that the whole changes its shape.
+func newDrift(by float64) (d drift) {
+	for i, rate := range [3]float64{1, 2.9, 7} {
+		whole := math.Floor(by * rate)
+		d[i].whole, d[i].rest = int(whole), float32(by*rate-whole)
+	}
+	return d
+}
+
 // clouds adds up noise of several sizes, and spreads it evenly from 0 to 1.
-// Smaller clouds move faster by drift, so that they change their shape.
-func clouds(x, y, driftX, driftY float32, seed uint32) float32 {
-	n := noise(x-driftX, y-driftY, seed) +
-		noise(x*2.03-driftX*2.9+17.3, y*2.03-driftY*2.9+5.1, seed+1)*0.5 +
-		noise(x*4.11-driftX*7+3.7, y*4.11-driftY*7+11.9, seed+2)*0.25
+func clouds(x, y float32, by *drift, seed uint32) float32 {
+	n := noise(x-by[0].rest, y, by[0].whole, seed) +
+		noise(x*2.03+17.3-by[1].rest, y*2.03+5.1, by[1].whole, seed+1)*0.5 +
+		noise(x*4.11+3.7-by[2].rest, y*4.11+11.9, by[2].whole, seed+2)*0.25
 	return spread(n)
 }
 
