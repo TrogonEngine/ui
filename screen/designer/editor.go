@@ -33,6 +33,7 @@ type Editor struct {
 	view    *screen.View // nil as long as err is set
 	root    widget.Widget
 	size    geometry.Size
+	rects   map[*screen.Node]geometry.Rect
 
 	selected screen.Path // nil is nothing
 	problems []Problem
@@ -100,7 +101,7 @@ func (e *Editor) load(text string) {
 
 // shown lays the view out after a change.
 func (e *Editor) shown() {
-	e.problems, e.root = nil, nil
+	e.problems, e.root, e.rects = nil, nil, map[*screen.Node]geometry.Rect{}
 	if e.file == nil || e.file.At(e.selected) == nil {
 		e.selected = nil
 	}
@@ -110,6 +111,7 @@ func (e *Editor) shown() {
 	// As in a window: an anchor places the screen, and it fills otherwise.
 	e.root = primitives.Stack(e.view.Root).Width(e.size.Width).Height(e.size.Height)
 	widget.LayoutChild(e.root, widget.NewContext(), geometry.Tight(e.size))
+	e.measure(e.root, geometry.Point{})
 	for _, p := range widget.LayoutProblems(e.root) {
 		n := e.view.NodeOf(p.Child)
 		if n == nil {
@@ -120,6 +122,52 @@ func (e *Editor) shown() {
 			e.problems = append(e.problems, Problem{n, text})
 		}
 	}
+}
+
+// measure notes where the widgets of the file's nodes are.
+func (e *Editor) measure(w widget.Widget, at geometry.Point) {
+	b, ok := w.(interface{ Bounds() geometry.Rect })
+	if !ok {
+		return
+	}
+	r := b.Bounds().Translate(at)
+	if n := e.view.NodeOf(w); n != nil && e.view.WidgetOf(n) == w {
+		e.rects[n] = r
+	}
+	for _, c := range w.Children() {
+		e.measure(c, r.Min)
+	}
+}
+
+// Rect returns where the widget of a node stands on the screen.
+func (e *Editor) Rect(n *screen.Node) geometry.Rect { return e.rects[n] }
+
+// NodeAt returns the node at a point of the screen: the front one, and the
+// innermost.
+func (e *Editor) NodeAt(p geometry.Point) *screen.Node { return e.nodeAtBut(nil, p) }
+
+// nodeAtBut looks through one widget.
+func (e *Editor) nodeAtBut(but *screen.Node, p geometry.Point) *screen.Node {
+	if e.view == nil {
+		return nil
+	}
+	var find func(n *screen.Node) *screen.Node
+	find = func(n *screen.Node) *screen.Node {
+		if n == but {
+			return nil
+		}
+		kids := n.Kids()
+		for i := len(kids) - 1; i >= 0; i-- {
+			if found := find(kids[i]); found != nil {
+				return found
+			}
+		}
+		if e.rects[n].Contains(p) {
+			return n
+		}
+		return nil
+	}
+	return find(e.file.Root)
 }
 
 // OnChange adds a function to call after the text, the selection, the size
@@ -178,6 +226,8 @@ func (e *Editor) Err() error { return e.err }
 
 // Message returns why the last change was refused, or "".
 func (e *Editor) Message() string { return e.message }
+
+func (e *Editor) say(message string) { e.message = message; e.notify() }
 
 // Problems returns what does not fit at the current size.
 func (e *Editor) Problems() []Problem { return e.problems }

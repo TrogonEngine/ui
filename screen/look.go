@@ -55,6 +55,16 @@ type BoxStyle struct {
 	Gap         float32
 }
 
+// Color returns the color that a value stands for: a "#rrggbb" or the name
+// of a color.
+func (l *Look) Color(v Value) (widget.Color, bool) {
+	if v.Kind == String {
+		return parseColor(v.Text)
+	}
+	c, ok := l.Colors[v.Text]
+	return c, ok
+}
+
 // ThemeLook takes the colors, text styles and panel styles of a theme.
 // Set the painters of the same theme to match them, for example
 // look.Button = material3.ButtonPainter{Theme: m3}.
