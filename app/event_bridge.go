@@ -107,7 +107,7 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 			// only when there is a gesture in progress; otherwise dispatch a
 			// plain MouseMove for hover tracking.
 			if st.pressedButtons != 0 {
-				gev := synthesizePointerEvent(event.MouseMove, event.ButtonNone, st.pressedButtons, pos, st.mods)
+				gev := synthesizePointerEvent(event.MouseMove, event.ButtonNone, st.pressedButtons, pos, st.mods, w.now())
 				w.HandlePointerEvent(&gev)
 			} else {
 				// No gesture in progress — dispatch MouseMove directly for hover.
@@ -121,7 +121,7 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 			pos := geometry.Pt(float32(x), float32(y))
 			btn := translateMouseButton(button)
 			st.pressedButtons |= buttonToState(btn)
-			gev := synthesizePointerEvent(event.MousePress, btn, st.pressedButtons, pos, st.mods)
+			gev := synthesizePointerEvent(event.MousePress, btn, st.pressedButtons, pos, st.mods, w.now())
 			w.HandlePointerEvent(&gev)
 		})
 
@@ -129,7 +129,7 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 			pos := geometry.Pt(float32(x), float32(y))
 			btn := translateMouseButton(button)
 			st.pressedButtons &^= buttonToState(btn)
-			gev := synthesizePointerEvent(event.MouseRelease, btn, st.pressedButtons, pos, st.mods)
+			gev := synthesizePointerEvent(event.MouseRelease, btn, st.pressedButtons, pos, st.mods, w.now())
 			w.HandlePointerEvent(&gev)
 		})
 	}

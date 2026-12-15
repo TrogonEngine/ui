@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"github.com/gogpu/gpucontext"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/state"
@@ -31,6 +33,7 @@ type appConfig struct {
 	es         gpucontext.EventSource
 	theme      *theme.Theme
 	renderMode RenderMode
+	clock      func() time.Time
 }
 
 // WithWindowProvider sets the window provider for the App.
@@ -129,6 +132,9 @@ func New(opts ...Option) *App {
 
 	// Create the window.
 	a.window = newWindow(cfg.wp, cfg.pp, a.scheduler, t, cfg.renderMode)
+	if cfg.clock != nil {
+		a.window.SetClock(cfg.clock)
+	}
 
 	// Attach event bridge if event source is provided.
 	if cfg.es != nil {
