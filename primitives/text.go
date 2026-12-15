@@ -173,8 +173,9 @@ func (t *TextWidget) Effects(effects ...textfx.Effect) *TextWidget {
 	return t
 }
 
-// EffectsFn paints the text with the effects that fn returns, which is called
-// each time the text is drawn. When fn reads a signal's value, changes to that
+// EffectsFn paints the text with the effects that fn returns. It is called each
+// time the text is drawn, and more often to see how far they reach, so it
+// should be cheap. When fn reads a signal's value, changes to that
 // signal cause a re-draw when the binding is set up externally. fn must not
 // change a list that it has returned.
 func (t *TextWidget) EffectsFn(fn func() []textfx.Effect) *TextWidget {
