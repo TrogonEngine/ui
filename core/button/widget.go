@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -119,9 +120,8 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	fontSize := lm.ButtonFontSize(w.cfg.size)
 	padX, padY := lm.ButtonPadding(w.cfg.size)
 
-	// Estimate text width: approximate at ~7px per character for medium font.
-	text := w.cfg.ResolvedText()
-	textWidth := float32(len(text)) * fontSize * charWidthRatio
+	// Some painters draw filled buttons in bold, the wider weight.
+	textWidth := render.TextWidth(w.cfg.ResolvedText(), fontSize, w.cfg.variant == Filled)
 
 	totalWidth := textWidth + padX*2
 	totalHeight := height
@@ -142,10 +142,6 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	preferred := geometry.Sz(totalWidth, totalHeight)
 	return constraints.Constrain(preferred)
 }
-
-// charWidthRatio is an approximate ratio of character width to font size
-// for text width estimation in layout.
-const charWidthRatio float32 = 0.55
 
 // Draw renders the button to the canvas.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {

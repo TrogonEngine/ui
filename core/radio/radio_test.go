@@ -8,6 +8,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/uitest"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -1228,5 +1229,15 @@ func TestGroupMount_ReadonlyDisabledSignal(t *testing.T) {
 
 	if dirtyCount == 0 {
 		t.Error("computed signal dependency change should mark widget dirty after mount")
+	}
+}
+
+func TestLayout_MeasuresLabel(t *testing.T) {
+	width := func(label string) float32 {
+		rg := radio.NewGroup(radio.Items(radio.ItemDef{Value: "a", Label: label}))
+		return uitest.LayoutWidget(rg.ItemAt(0), 1000, 100).Width
+	}
+	if narrow, wide := width("iiiiii"), width("WWWWWW"); wide < narrow+40 {
+		t.Errorf("WWWWWW = %v, iiiiii = %v: want glyph advances, not a per-rune estimate", wide, narrow)
 	}
 }

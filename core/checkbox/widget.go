@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -115,8 +116,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 
 	label := w.cfg.ResolvedLabel()
 	if label != "" {
-		textWidth := float32(len(label)) * fontSize * charWidthRatio
-		totalWidth += gap + textWidth
+		totalWidth += gap + render.TextWidth(label, fontSize, false)
 	}
 
 	// Ensure minimum height.
@@ -127,10 +127,6 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	preferred := geometry.Sz(totalWidth, totalHeight)
 	return constraints.Constrain(preferred)
 }
-
-// charWidthRatio is an approximate ratio of character width to font size
-// for text width estimation in layout.
-const charWidthRatio float32 = 0.55
 
 // minHeight is the minimum checkbox height for comfortable touch targets.
 const minHeight float32 = 24

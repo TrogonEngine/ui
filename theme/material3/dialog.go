@@ -89,7 +89,7 @@ func (p DialogPainter) paintActions(canvas widget.Canvas, ps dialog.PaintState, 
 
 	for i := len(ps.Actions) - 1; i >= 0; i-- {
 		label := ps.Actions[i].Label
-		btnWidth := float32(len(label))*m3DialogActionCharWidth + m3DialogActionPaddingX*2
+		btnWidth := canvas.MeasureText(label, m3DialogActionFontSize, false) + m3DialogActionPaddingX*2
 		x -= btnWidth
 
 		btnBounds := geometry.NewRect(x, y, btnWidth, m3DialogActionHeight)
@@ -107,7 +107,6 @@ const (
 	m3DialogTitleFontSize   float32 = 24
 	m3DialogActionHeight    float32 = 36
 	m3DialogActionFontSize  float32 = 14
-	m3DialogActionCharWidth float32 = 8
 	m3DialogActionPaddingX  float32 = 12
 	m3DialogActionSpacing   float32 = 8
 	m3DialogTextAlignLeft           = widget.TextAlignLeft

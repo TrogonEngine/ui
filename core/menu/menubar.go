@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/overlay"
 	"github.com/trogonengine/ui/widget"
 )
@@ -94,7 +95,7 @@ func (b *Bar) computeMenuRects(barSize geometry.Size) {
 	b.menuRects = make([]geometry.Rect, len(b.menus))
 	x := float32(0)
 	for i, m := range b.menus {
-		labelWidth := estimateTextWidth(m.Label, dfltFontSize) + dfltBarPaddingH*2
+		labelWidth := render.TextWidth(m.Label, dfltFontSize, false) + dfltBarPaddingH*2
 		if labelWidth < dfltBarMinLabelWidth {
 			labelWidth = dfltBarMinLabelWidth
 		}

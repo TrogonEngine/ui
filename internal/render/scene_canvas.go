@@ -348,9 +348,9 @@ func (c *SceneCanvas) DrawText(s string, bounds geometry.Rect, fontSize float32,
 	textHeight := metrics.Ascent + metrics.Descent
 	baselineY := math.Round(float64(bounds.Min.Y) + (float64(bounds.Height())-textHeight)/2 + metrics.Ascent)
 
-	// Calculate x position based on alignment using text.Measure for
-	// standalone measurement (no gg.Context needed).
-	tw, _ := text.Measure(s, face)
+	// Calculate x position based on alignment. scene.DrawText records the
+	// shaped run, so align by its advance.
+	tw := text.MeasureText(s, face)
 	available := float64(bounds.Width())
 	x := float64(bounds.Min.X)
 	if tw < available {
@@ -366,8 +366,8 @@ func (c *SceneCanvas) DrawText(s string, bounds geometry.Rect, fontSize float32,
 // MeasureText returns the width in pixels of the given text string
 // when rendered at the specified font size and weight.
 //
-// Uses text.Measure from the gg text package for accurate, standalone
-// measurement — no gg.Context required.
+// The result is the advance of the shaped run, which is what
+// [SceneCanvas.DrawText] records.
 func (c *SceneCanvas) MeasureText(s string, fontSize float32, bold bool) float32 {
 	if s == "" {
 		return 0
@@ -380,8 +380,7 @@ func (c *SceneCanvas) MeasureText(s string, fontSize float32, bold bool) float32
 	}
 	if source != nil {
 		face := source.Face(float64(fontSize))
-		w, _ := text.Measure(s, face)
-		return float32(w)
+		return float32(text.MeasureText(s, face))
 	}
 
 	// Fallback: approximate with average character width.
@@ -427,8 +426,9 @@ func (c *SceneCanvas) DrawStyledText(s string, bounds geometry.Rect, style widge
 	textHeight := metrics.Ascent + metrics.Descent
 	baselineY := math.Round(float64(bounds.Min.Y) + (float64(bounds.Height())-textHeight)/2 + metrics.Ascent)
 
-	// Calculate x position based on alignment.
-	tw, _ := text.Measure(s, face)
+	// Calculate x position based on alignment. scene.DrawText records the
+	// shaped run, so align by its advance.
+	tw := text.MeasureText(s, face)
 	available := float64(bounds.Width())
 	x := float64(bounds.Min.X)
 	if tw < available {
@@ -452,8 +452,7 @@ func (c *SceneCanvas) MeasureStyledText(s string, style widget.TextStyle) float3
 	source := resolveStyledFontSource(style)
 	if source != nil {
 		face := source.Face(float64(style.FontSize))
-		w, _ := text.Measure(s, face)
-		return float32(w)
+		return float32(text.MeasureText(s, face))
 	}
 
 	// Fallback: approximate with average character width.

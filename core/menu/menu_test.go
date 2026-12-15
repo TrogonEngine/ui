@@ -2038,3 +2038,34 @@ func (c *mockCanvas) TransformOffset() geometry.Point              { return geom
 func (c *mockCanvas) ScreenOriginBase() geometry.Point             { return geometry.Point{} }
 func (c *mockCanvas) ClipBounds() geometry.Rect                    { return geometry.NewRect(0, 0, 10000, 10000) }
 func (c *mockCanvas) ReplayScene(_ widget.SceneCache)              {}
+
+// =============================================================================
+// Label measurement
+// =============================================================================
+
+func TestLayout_MeasuresLabels(t *testing.T) {
+	ctx := widget.NewContext()
+	om := setupOverlayManager(ctx)
+
+	barWidth := func(label string) float32 {
+		painter := &testPainter{}
+		bar := menu.NewBar([]menu.TopMenu{menu.BarMenu(label)}, menu.PainterOpt(painter))
+		bar.Layout(ctx, geometry.Loose(geometry.Sz(1000, 32)))
+		bar.Draw(ctx, &recordingCanvas{})
+		return painter.barState.MenuRects[0].Width()
+	}
+	menuWidth := func(label, shortcut string) float32 {
+		menu.NewContextMenu([]menu.MenuItem{menu.Item(label, shortcut, nil)}).Show(ctx, geometry.Pt(0, 0))
+		return om.lastWidget.Layout(ctx, geometry.Loose(geometry.Sz(1000, 1000))).Width
+	}
+
+	if narrow, wide := barWidth("iiiiiiiiii"), barWidth("WWWWWWWWWW"); wide < narrow+60 {
+		t.Errorf("bar: wide label = %v, narrow label = %v: want glyph advances", wide, narrow)
+	}
+	if narrow, wide := menuWidth("iiiiiiiiiiiiiiiiiiii", ""), menuWidth("WWWWWWWWWWWWWWWWWWWW", ""); wide < narrow+100 {
+		t.Errorf("menu: wide label = %v, narrow label = %v: want glyph advances", wide, narrow)
+	}
+	if plain, withShortcut := menuWidth("WWWWWWWWWWWWWWWWWWWW", ""), menuWidth("WWWWWWWWWWWWWWWWWWWW", "Ctrl+W"); withShortcut <= plain {
+		t.Errorf("menu: width with shortcut = %v, without = %v", withShortcut, plain)
+	}
+}
