@@ -205,8 +205,15 @@ func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 			})
 		}
 
-		// Paint label.
 		labelBounds := w.labelBounds(row.depth, rowBounds)
+		if w.cfg.paintIcon != nil {
+			at := labelBounds
+			at.Max.X = at.Min.X + w.cfg.iconWidth
+			w.cfg.paintIcon(canvas, at, rowState)
+			labelBounds.Min.X = at.Max.X
+		}
+
+		// Paint label.
 		w.painter.PaintLabel(canvas, LabelState{
 			Bounds:   labelBounds,
 			Text:     row.node.Label,

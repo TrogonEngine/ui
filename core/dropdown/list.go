@@ -24,6 +24,8 @@ type listMenu struct {
 	field    *textfield.Widget // nil without a search
 	selected int
 	pick     func(index int)
+	space    float32 // that there is for the height
+	above    bool    // whether it stands above the trigger, and keeps its bottom
 
 	rows        []listRow // what the search has found
 	height      float32   // of all rows
@@ -101,6 +103,7 @@ func (m *listMenu) arrange(query string) {
 func (m *listMenu) search(query string) {
 	m.arrange(query)
 	m.scroll = 0
+	m.fit()
 	best := -1
 	if query == "" {
 		best = m.selected
@@ -124,9 +127,27 @@ func (m *listMenu) fieldHeight() float32 {
 // size returns how large the menu is below a trigger of a width, in the space
 // that there is.
 func (m *listMenu) size(width, space float32) geometry.Size {
+	m.space = space
 	rows := min(m.height, float32(m.cfg.maxVisibleItems)*m.style.ItemHeight)
 	rows = max(rows, m.style.ItemHeight)
 	return geometry.Sz(width, min(m.fieldHeight()+rows+2*listMargin, max(space, m.fieldHeight()+2*m.style.ItemHeight)))
+}
+
+// fit makes the open menu as tall as what the search has found.
+func (m *listMenu) fit() {
+	b := m.Bounds()
+	size := m.size(b.Width(), m.space)
+	if size == b.Size() {
+		return
+	}
+	m.ctx.InvalidateRect(b)
+	if m.above {
+		b.Min.Y = b.Max.Y - size.Height
+	} else {
+		b.Max.Y = b.Min.Y + size.Height
+	}
+	m.SetBounds(b)
+	m.placeField()
 }
 
 // place sets the bounds, and shows the selected item.
@@ -217,7 +238,7 @@ func (m *listMenu) highlight(item int) {
 	}
 }
 
-// Layout keeps the size that the menu has opened with.
+// Layout keeps the size that the rows need.
 func (m *listMenu) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
 	if m.field != nil {
 		widget.LayoutChild(m.field, ctx, geometry.Tight(geometry.Sz(m.Bounds().Width()-2*listMargin, m.fieldHeight()-listMargin)))

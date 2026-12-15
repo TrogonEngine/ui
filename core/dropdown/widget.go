@@ -278,7 +278,9 @@ func (w *Widget) openList(ctx widget.Context, om widget.OverlayManager, shown []
 	})
 	trigger, window := w.ScreenBounds(), ctx.WindowSize()
 	size := w.list.size(trigger.Width(), max(trigger.Min.Y, window.Height-trigger.Max.Y)-2*listGap)
-	w.list.place(geometry.FromPointSize(overlay.Position(overlay.PlacementBelow, trigger, size, window, listGap), size))
+	at := overlay.Position(overlay.PlacementBelow, trigger, size, window, listGap)
+	w.list.above = at.Y < trigger.Min.Y
+	w.list.place(geometry.FromPointSize(at, size))
 	om.PushOverlay(w.list, func() { w.close(ctx) })
 	if w.list.field != nil {
 		ctx.RequestFocus(w.list.field)

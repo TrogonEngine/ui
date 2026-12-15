@@ -240,6 +240,38 @@ func TestSearchable_Window(t *testing.T) {
 	}
 }
 
+// The menu is as tall as what it shows, and stays at its trigger.
+func TestSearchable_Fits(t *testing.T) {
+	for _, above := range []bool{false, true} {
+		p := pick(t, metals)
+		if above {
+			p.App.SetRoot(primitives.VBox(primitives.Box().Height(400), p.dd))
+			p.look()
+			p.App.Window().Context().RequestFocus(p.dd)
+		}
+		p.keys(event.KeyEnter)
+		bounds := func() geometry.Rect {
+			return p.App.Window().OverlayContentWidgets()[0].(interface{ Bounds() geometry.Rect }).Bounds()
+		}
+		open := bounds()
+		if above != (open.Max.Y <= p.dd.ScreenBounds().Min.Y) {
+			t.Fatalf("the menu is at %v", open)
+		}
+		p.typed("cafe")
+		one := bounds()
+		if one.Height() > open.Height()-100 {
+			t.Errorf("one item has a menu of %v, all have %v", one, open)
+		}
+		if above && one.Max.Y != open.Max.Y || !above && one.Min.Y != open.Min.Y {
+			t.Errorf("the menu moves from %v to %v", open, one)
+		}
+		p.keys(event.KeyBackspace, event.KeyBackspace, event.KeyBackspace, event.KeyBackspace)
+		if bounds() != open {
+			t.Errorf("without a search it is at %v, was at %v", bounds(), open)
+		}
+	}
+}
+
 func TestSearchable_SignalAndA11y(t *testing.T) {
 	chosen := state.NewSignal(1)
 	p := pick(t, metals, dropdown.SelectedSignal(chosen), dropdown.A11yHint("Metal"))
