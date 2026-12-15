@@ -6583,12 +6583,15 @@ method (*Editor) SaveLook(name string) error
 method (*Editor) Saved(text string)
 method (*Editor) SavedText() string
 method (*Editor) Say(message string)
+method (*Editor) Scope() string
+method (*Editor) Scopes() []string
 method (*Editor) Select(n *github.com/gogpu/ui/screen.Node)
 method (*Editor) SelectNext(by int)
 method (*Editor) SelectParent()
 method (*Editor) Selected() *github.com/gogpu/ui/screen.Node
 method (*Editor) Set(prop string, v github.com/gogpu/ui/screen.Value) error
 method (*Editor) SetLook(name string) error
+method (*Editor) SetScope(when string) error
 method (*Editor) SetSize(s github.com/gogpu/ui/geometry.Size)
 method (*Editor) SetText(text string)
 method (*Editor) Shift(by int) error

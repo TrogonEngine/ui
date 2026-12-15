@@ -222,6 +222,8 @@ lib.Register(screen.Type{Name: "Minimap", Doc: "Shows the level from above.", Gr
 
 The colors are those of the editor: shapes with `class="accent"` have its accent, and the others that of the text.
 
+"Changes for" in the inspector says which sizes of the screen a change is for. With "All sizes" it is for all. With a condition such as "When width < 600" it goes into a `when` block, and the canvas gets such a size. A property with a colored name has its value from a `when` block at the size of the canvas, and a change goes there in both cases, so that it always shows. The options of a look are for all sizes.
+
 Select a text, a button or a look in them, and the inspector has the section "Look":
 
 - It shows the look on a word of the text. The arrows on both sides, or the left and the right key, go to the one before and after. Many steps are undone as one.
