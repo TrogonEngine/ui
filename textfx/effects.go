@@ -836,21 +836,44 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 		}
 	}
 	draw := figure(e, p.now*float64(e.Speed), size, e.Soft*p.scale)
-	return func(c *canvas, y int) {
+	row := func(out []float32, y int) {
 		near := f.near[y*f.w : (y+1)*f.w]
 		py := float32(f.rect.Min.Y+y) + 0.5
 		for _, sp := range f.spans[y] {
-			way := c.way[sp.from:sp.to]
-			s.ways(way, f, sp.from, y, 0, 0, s.inwards(y))
-			for i := range way {
-				x := sp.from + i
+			for x := sp.from; x < sp.to; x++ {
 				at := &places[0]
 				if len(places) > 1 {
 					at = &places[near[x]]
 				}
-				u, v := at.at(float32(f.rect.Min.X+x)+0.5, py)
-				if a := draw(u, v); a > 0 {
-					c.face[x].over(s.color4(way[i]), a)
+				out[x] = draw(at.at(float32(f.rect.Min.X+x)+0.5, py))
+			}
+		}
+	}
+	// Clouds take much longer than the rest, so those that stand still stay.
+	var still []float32
+	if e.Figure == Noise && e.Speed == 0 {
+		key := layerKey{cloudLayer, [2]float32{size, e.Amount}, [2]float32{e.Angle, e.Soft}, [2]float32{}}
+		still = r.layer(key, 1, func(data []float32) {
+			parallel(f.h, rowGrain(f.w), func(from, to int) {
+				for y := from; y < to; y++ {
+					row(data[y*f.w:(y+1)*f.w], y)
+				}
+			})
+		})
+	}
+	return func(c *canvas, y int) {
+		cover := c.cover
+		if still != nil {
+			cover = still[y*f.w : (y+1)*f.w]
+		} else {
+			row(cover, y)
+		}
+		for _, sp := range f.spans[y] {
+			way := c.way[sp.from:sp.to]
+			s.ways(way, f, sp.from, y, 0, 0, s.inwards(y))
+			for i := range way {
+				if a := cover[sp.from+i]; a > 0 {
+					c.face[sp.from+i].over(s.color4(way[i]), a)
 				}
 			}
 		}
@@ -1043,7 +1066,7 @@ func (p *plan) dissolve(r *Renderer, e Dissolve) step {
 	}
 	f, s := p.field, p.shader(e.Paint, false)
 	size := e.Size * p.scale
-	data := r.layer(layerKey{kind: cloudLayer, a: [2]float32{size, math.Float32frombits(e.Seed & 0xffff)}, b: [2]float32{math.Float32frombits(e.Seed >> 16)}}, 1,
+	data := r.layer(layerKey{kind: holesLayer, a: [2]float32{size, math.Float32frombits(e.Seed & 0xffff)}, b: [2]float32{math.Float32frombits(e.Seed >> 16)}}, 1,
 		func(data []float32) {
 			parallel(f.h, rowGrain(f.w), func(from, to int) {
 				for y := from; y < to; y++ {

@@ -21,6 +21,7 @@ type Renderer struct {
 	spare   [][]float32
 	spareI  [][]int32
 	rows    []*canvas
+	mixes   mixes
 }
 
 // fieldKey says what a field was made for.
@@ -79,10 +80,11 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 		r.field, r.key, r.poses = r.newField(l, poses, rect), key, poses
 	}
 	p := r.plan(&layout{
-		letters: l, poses: poses, field: r.field, now: seconds(now), color: cleanColor(t.Color), size: size,
+		letters: l, poses: poses, field: r.field, now: seconds(now), color: cleanColor(t.Color), size: size, mixes: &r.mixes,
 	}, effects, scale)
 	p.picture = picture.Sub(rect.Min)
 	img := p.paint(r)
+	r.mixes.sweep()
 	for k, l := range r.layers {
 		if !l.used {
 			r.free(l.data)
@@ -177,6 +179,7 @@ const (
 	innerGlowLayer
 	sideLayer
 	bevelLayer
+	holesLayer
 	cloudLayer
 	depthLayer
 )

@@ -109,6 +109,7 @@ type layout struct {
 	now     float64
 	color   widget.Color
 	size    geometry.Size // in points
+	mixes   *mixes
 }
 
 // shader prepares a paint. One that follows the letters moves with them.
@@ -134,7 +135,7 @@ func (l *layout) shader(p Paint, follow bool) shader {
 		turns := l.now * float64(p.Speed)
 		s.phase = float32(turns - math.Floor(turns))
 	}
-	s.laid = lay(colors, p.Stops, s.repeat)
+	s.laid = l.mixes.lay(colors, p.Stops, s.repeat)
 	if p.PerLetter {
 		s.depths = l.field.cores
 	} else {
@@ -174,6 +175,37 @@ func place(p Paint, ink image.Rectangle) affine {
 	sx, sy := math.Sqrt2/w, math.Sqrt2/h
 	m := affine{float32(sx), 0, float32(-sx) * cx, 0, float32(sy), float32(-sy) * cy}
 	return affine{x, y, 0, -y, x, 0}.before(m)
+}
+
+// mixes keeps what [lay] returned, as long as it is in use.
+type mixes []mix
+
+type mix struct {
+	colors []widget.Color
+	stops  []float32
+	repeat bool
+	laid   []pixel
+	used   bool
+}
+
+func (m *mixes) lay(colors []widget.Color, stops []float32, repeat bool) []pixel {
+	for i := range *m {
+		if k := &(*m)[i]; k.repeat == repeat && slices.Equal(k.colors, colors) && slices.Equal(k.stops, stops) {
+			k.used = true
+			return k.laid
+		}
+	}
+	laid := lay(colors, stops, repeat)
+	*m = append(*m, mix{colors, slices.Clone(stops), repeat, laid, true})
+	return laid
+}
+
+// sweep forgets what was not in use since the last time.
+func (m *mixes) sweep() {
+	*m = slices.DeleteFunc(*m, func(k mix) bool { return !k.used })
+	for i := range *m {
+		(*m)[i].used = false
+	}
 }
 
 // lay spreads colors from 0 to 1. Colors that repeat run from the last one to
