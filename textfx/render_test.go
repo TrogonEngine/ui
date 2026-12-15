@@ -773,7 +773,12 @@ func oddEffects(r *rand.Rand) []Effect {
 		func() Effect { return Shadow{f(9), f(9), f(9), f(4) - 2, yes(), paint()} },
 		func() Effect { return Glow{f(20), f(3), f(1), yes(), f(1), f(1), f(3), paint()} },
 		func() Effect {
-			return Bevel{f(8), f(1), f(360), f(90), f(1), yes(), widget.RGBA(f(1), 1, 0, 1), widget.RGBA(0, 0, f(1), f(1))}
+			b := Bevel{Depth: f(8), Round: f(1), Light: f(360), Elevation: f(90), Shine: f(1), Sunken: yes(), Soft: f(4)}
+			b.Highlight, b.Shade = widget.RGBA(f(1), 1, 0, 1), widget.RGBA(0, 0, f(1), f(1))
+			if yes() {
+				b.Mirror = paint()
+			}
+			return b
 		},
 		func() Effect { return Extrude{f(12), f(360), f(4), paint(), f(1)} },
 		func() Effect { return Pattern{Figure(r.IntN(5)), f(12), f(1), f(360), f(3), f(2), paint()} },
