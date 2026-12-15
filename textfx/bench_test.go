@@ -6,7 +6,9 @@ import (
 )
 
 // benchText is a title of about 600 x 100 points at scale 2.
-func benchText(b *testing.B) *Text { return textOf(b, "Golden Age", 104, 2) }
+func benchText(b *testing.B, smooth Antialias) *Text {
+	return textAs(b, "Golden Age", 104, 2, smooth)
+}
 
 func benchEffects(more ...Effect) []Effect {
 	return append([]Effect{
@@ -18,8 +20,8 @@ func benchEffects(more ...Effect) []Effect {
 	}, more...)
 }
 
-func benchmark(b *testing.B, effects []Effect, fresh bool) {
-	text := benchText(b)
+func benchmark(b *testing.B, smooth Antialias, effects []Effect, fresh bool) {
+	text := benchText(b, smooth)
 	var r Renderer
 	now := time.Duration(0)
 	if !fresh {
@@ -37,21 +39,14 @@ func benchmark(b *testing.B, effects []Effect, fresh bool) {
 	}
 }
 
-func BenchmarkFirst(b *testing.B) { benchmark(b, benchEffects(), true) }
-func BenchmarkFrame(b *testing.B) { benchmark(b, benchEffects(), false) }
-func BenchmarkMove(b *testing.B) {
-	benchmark(b, benchEffects(Move{Motion: Wave, Size: 8}), false)
+func benchmarkAll(b *testing.B, effects []Effect, fresh bool) {
+	b.Run("Normal", func(b *testing.B) { benchmark(b, Normal, effects, fresh) })
+	b.Run("High", func(b *testing.B) { benchmark(b, High, effects, fresh) })
+	b.Run("Off", func(b *testing.B) { benchmark(b, Off, effects, fresh) })
 }
 
-func BenchmarkLooks(b *testing.B) {
-	for _, l := range looks() {
-		b.Run(l.name, func(b *testing.B) {
-			text := textOf(b, l.text, l.size, 2)
-			var r Renderer
-			r.Draw(text, l.effects, l.at)
-			for b.Loop() {
-				r.Draw(text, l.effects, l.at)
-			}
-		})
-	}
+func BenchmarkFirst(b *testing.B) { benchmarkAll(b, benchEffects(), true) }
+func BenchmarkFrame(b *testing.B) { benchmarkAll(b, benchEffects(), false) }
+func BenchmarkMove(b *testing.B) {
+	benchmarkAll(b, benchEffects(Move{Motion: Wave, Size: 8}), false)
 }

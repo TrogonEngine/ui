@@ -2,6 +2,7 @@ package textfx
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"math"
 	"math/rand/v2"
@@ -629,7 +630,7 @@ func checkPicture(t testing.TB, text *Text, effects []Effect, img *image.RGBA, a
 // Nothing may be cut at the edge of a picture.
 func TestReachIsEnough(t *testing.T) {
 	for _, scale := range []float32{1, 2} {
-		for _, l := range append(singles(), looks()...) {
+		for _, l := range append(singles(), stacks()...) {
 			text := textOf(t, l.text, l.size/3, scale)
 			var r Renderer
 			ink := newLetters(text, 1).ink
@@ -673,22 +674,25 @@ func TestReach(t *testing.T) {
 }
 
 func TestSamePicture(t *testing.T) {
-	for _, l := range looks() {
-		text := textOf(t, l.text, l.size/3, 2)
-		var used, fresh Renderer
-		used.Draw(textOf(t, "other", 40, 1), []Effect{Glow{Size: 9}, Bevel{Depth: 3}}, 0)
-		first, _ := used.Draw(text, l.effects, l.at)
-		kept := bytes.Clone(first.Pix)
-		for i := range 3 {
-			used.Draw(text, l.effects, l.at+time.Duration(i)*time.Second)
-		}
-		again, at := used.Draw(text, l.effects, l.at)
-		other, otherAt := fresh.Draw(textOf(t, l.text, l.size/3, 2), l.effects, l.at)
-		if !bytes.Equal(kept, first.Pix) {
-			t.Errorf("%s: a picture has changed", l.name)
-		}
-		if !bytes.Equal(again.Pix, first.Pix) || !bytes.Equal(other.Pix, first.Pix) || at != otherAt {
-			t.Errorf("%s: the same input paints something else", l.name)
+	for _, l := range stacks() {
+		for _, smooth := range []Antialias{Normal, High, Off} {
+			name := fmt.Sprint(l.name, " ", smooth)
+			text := textAs(t, l.text, l.size/3, 2, smooth)
+			var used, fresh Renderer
+			used.Draw(textOf(t, "other", 40, 1), []Effect{Glow{Size: 9}, Bevel{Depth: 3}}, 0)
+			first, _ := used.Draw(text, l.effects, l.at)
+			kept := bytes.Clone(first.Pix)
+			for i := range 3 {
+				used.Draw(text, l.effects, l.at+time.Duration(i)*time.Second)
+			}
+			again, at := used.Draw(text, l.effects, l.at)
+			other, otherAt := fresh.Draw(textAs(t, l.text, l.size/3, 2, smooth), l.effects, l.at)
+			if !bytes.Equal(kept, first.Pix) {
+				t.Errorf("%s: a picture has changed", name)
+			}
+			if !bytes.Equal(again.Pix, first.Pix) || !bytes.Equal(other.Pix, first.Pix) || at != otherAt {
+				t.Errorf("%s: the same input paints something else", name)
+			}
 		}
 	}
 }
@@ -862,7 +866,7 @@ func TestParallel(t *testing.T) {
 	for i := range 4 {
 		wg.Go(func() {
 			var r Renderer
-			l := looks()[i]
+			l := stacks()[i]
 			for j := range 4 {
 				r.Draw(text, append(l.effects, Move{Size: 4}), time.Duration(j)*50*time.Millisecond)
 			}
