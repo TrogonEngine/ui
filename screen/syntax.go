@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"text/scanner"
+
+	"github.com/gogpu/ui/widget"
 )
 
 // Pos is a place in a screen file. Lines and columns count from 1.
@@ -114,6 +116,16 @@ func StringValue(s string) Value { return Value{Kind: String, Text: s} }
 
 // NameValue returns a name such as fill, true or player.hp.
 func NameValue(s string) Value { return Value{Kind: Name, Text: s} }
+
+// ColorValue returns a color as a file has it, such as "#ff8800".
+func ColorValue(c widget.Color) Value {
+	part := func(v float32) int { return int(min(max(v, 0), 1)*255 + .5) }
+	s := fmt.Sprintf("#%02x%02x%02x", part(c.R), part(c.G), part(c.B))
+	if a := part(c.A); a < 255 {
+		s += fmt.Sprintf("%02x", a)
+	}
+	return StringValue(s)
+}
 
 // maxDepth bounds how deep widgets and lists nest, so that a broken file
 // cannot exhaust the stack.

@@ -79,11 +79,11 @@ func effectNode(types map[string]*Type, fx textfx.Effect) (*Node, error) {
 		case bool:
 			n.Set(p.Name, NameValue(fmt.Sprint(x)))
 		case widget.Color:
-			n.Set(p.Name, colorValue(x))
+			n.Set(p.Name, ColorValue(x))
 		case []widget.Color:
 			all := Value{Kind: List}
 			for _, c := range x {
-				all.List = append(all.List, colorValue(c))
+				all.List = append(all.List, ColorValue(c))
 			}
 			switch {
 			case len(x) == 1 && p.Kind == KindColor:
@@ -132,13 +132,4 @@ func propField(v reflect.Value, prop string) reflect.Value {
 
 func shortNumber(f float32) Value {
 	return NumberValue(math.Round(float64(f)*1000)/1000 + 0) // no -0
-}
-
-func colorValue(c widget.Color) Value {
-	part := func(v float32) int { return int(min(max(v, 0), 1)*255 + .5) }
-	s := fmt.Sprintf("#%02x%02x%02x", part(c.R), part(c.G), part(c.B))
-	if a := part(c.A); a < 255 {
-		s += fmt.Sprintf("%02x", a)
-	}
-	return StringValue(s)
 }

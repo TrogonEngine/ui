@@ -66,6 +66,23 @@ func (s Style) scroll(content widget.Widget) widget.Widget {
 	return scrollview.New(content, o...)
 }
 
+// scrollToFocus is like scroll, and shows the control that gets the focus.
+func (s Style) scrollToFocus(content *follower) widget.Widget {
+	y := state.NewSignal[float32](0)
+	o := []scrollview.Option{scrollview.ScrollYSignal(y)}
+	if p := s.Look.ScrollView; p != nil {
+		o = append(o, scrollview.PainterOpt(p))
+	}
+	view := scrollview.New(content, o...)
+	content.focused = func(r geometry.Rect) {
+		const room = 12 // for what stands around it
+		if h := view.ViewportSize().Height; h > 0 {
+			y.Set(max(0, min(r.Min.Y-room, max(y.Get(), r.Max.Y+room-h))))
+		}
+	}
+	return view
+}
+
 // The inspector shows many properties at once, so its controls are lower
 // than those of a theme.
 const (
@@ -96,13 +113,27 @@ func (p fieldPainter) PaintTextField(canvas widget.Canvas, st *textfield.PaintSt
 		SelectionBg: accent.WithAlpha(.35), ErrorText: warn,
 	}
 	p.DefaultPainter.PaintTextField(canvas, &c)
+	if c.Focused && c.DisplayText == "" { // what it is without a text, as before
+		canvas.DrawText(c.Placeholder, c.ContentRect, rowFont, on.WithAlpha(.25), false, widget.TextAlignLeft)
+	}
 }
 
 // menuPainter draws dropdowns that fit into a row. The open menu is the
 // theme's.
 type menuPainter struct{ style Style }
 
-func (p menuPainter) PaintTrigger(canvas widget.Canvas, st *dropdown.TriggerPaintState) {
+// MenuStyle is that of the theme, in the sizes of the inspector.
+func (p menuPainter) MenuStyle() dropdown.MenuStyle {
+	m := dropdown.DefaultPainter{}.MenuStyle()
+	if d, ok := p.style.Look.Dropdown.(dropdown.MenuStyler); ok {
+		m = d.MenuStyle()
+	}
+	m.ItemHeight, m.FontSize, m.Padding, m.Radius = rowHeight, rowFont, 8, 4
+	return m
+}
+
+// frame draws the border and the arrow.
+func (p menuPainter) frame(canvas widget.Canvas, st *dropdown.TriggerPaintState) {
 	b, on := st.Bounds, p.style.color("onSurface")
 	border := on.WithAlpha(.2)
 	if st.Focused || st.Open {
@@ -110,6 +141,14 @@ func (p menuPainter) PaintTrigger(canvas widget.Canvas, st *dropdown.TriggerPain
 	}
 	canvas.DrawRoundRect(b, on.WithAlpha(.06), 4)
 	canvas.StrokeRoundRect(b, border, 4, 1)
+	x, y := b.Max.X-13, b.Center().Y
+	canvas.DrawLine(geometry.Pt(x-4, y-2), geometry.Pt(x, y+2), on.WithAlpha(.6), 1.5)
+	canvas.DrawLine(geometry.Pt(x, y+2), geometry.Pt(x+4, y-2), on.WithAlpha(.6), 1.5)
+}
+
+func (p menuPainter) PaintTrigger(canvas widget.Canvas, st *dropdown.TriggerPaintState) {
+	p.frame(canvas, st)
+	b, on := st.Bounds, p.style.color("onSurface")
 	fg := on
 	if st.SelectedText == unset || st.IsPlaceholder {
 		fg = on.WithAlpha(.35)
@@ -118,9 +157,6 @@ func (p menuPainter) PaintTrigger(canvas widget.Canvas, st *dropdown.TriggerPain
 	canvas.PushClip(text)
 	canvas.DrawText(st.SelectedText, text, rowFont, fg, false, widget.TextAlignLeft)
 	canvas.PopClip()
-	x, y := b.Max.X-13, b.Center().Y
-	canvas.DrawLine(geometry.Pt(x-4, y-2), geometry.Pt(x, y+2), on.WithAlpha(.6), 1.5)
-	canvas.DrawLine(geometry.Pt(x, y+2), geometry.Pt(x+4, y-2), on.WithAlpha(.6), 1.5)
 }
 
 func (p menuPainter) PaintMenu(canvas widget.Canvas, st *dropdown.MenuPaintState) {

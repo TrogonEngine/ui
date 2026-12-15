@@ -28,6 +28,11 @@ import (
 // and is refused if the file would no longer work. Use it from one
 // goroutine.
 type Editor struct {
+	// WriteFile writes a file of the folder that the screen is in, such as
+	// MyGold.screen, for [Editor.SaveLook]. The name is one in Options.Files.
+	// Nil hides "Save as a look".
+	WriteFile func(name, text string) error
+
 	name    string
 	options screen.Options
 	text    string
@@ -49,6 +54,17 @@ type Editor struct {
 	clipboard  string
 
 	listeners []func()
+
+	loads     int // how often forms and pictures may have changed
+	trial     *trial
+	onPreview []func()
+}
+
+// trial is a change that the canvas shows, and the file does not have.
+type trial struct {
+	change func(f *screen.File) *screen.Node
+	built  bool
+	root   widget.Widget // nil if it does not work
 }
 
 type step struct {
@@ -97,6 +113,7 @@ func NewEditor(name, text string, o screen.Options) *Editor {
 // load shows a text, whether it works or not.
 func (e *Editor) load(text string) {
 	e.text = text
+	e.loads++
 	e.view, e.file, e.problems, e.effects = nil, nil, nil, nil
 	if e.file, e.err = screen.Parse(e.name, text); e.err == nil {
 		e.view, e.err = screen.Build(e.name, e.file, e.options)
@@ -106,16 +123,14 @@ func (e *Editor) load(text string) {
 
 // shown lays the view out after a change.
 func (e *Editor) shown() {
-	e.problems, e.root, e.rects = nil, nil, map[*screen.Node]geometry.Rect{}
+	e.problems, e.root, e.rects, e.trial = nil, nil, map[*screen.Node]geometry.Rect{}, nil
 	if e.file == nil || e.file.At(e.selected) == nil {
 		e.selected = nil
 	}
 	if e.view == nil {
 		return
 	}
-	// As in a window: an anchor places the screen, and it fills otherwise.
-	e.root = primitives.Stack(e.view.Root).Width(e.size.Width).Height(e.size.Height)
-	widget.LayoutChild(e.root, widget.NewContext(), geometry.Tight(e.size))
+	e.root = e.laidOut(e.view)
 	e.measure(e.root, geometry.Point{})
 	for _, p := range widget.LayoutProblems(e.root) {
 		n := e.view.NodeOf(p.Child)
@@ -127,6 +142,50 @@ func (e *Editor) shown() {
 			e.problems = append(e.problems, Problem{n, text})
 		}
 	}
+}
+
+// laidOut returns what shows a view in the window.
+func (e *Editor) laidOut(v *screen.View) widget.Widget {
+	// An anchor places the screen, and it fills otherwise.
+	root := primitives.Stack(v.Root).Width(e.size.Width).Height(e.size.Height)
+	widget.LayoutChild(root, widget.NewContext(), geometry.Tight(e.size))
+	return root
+}
+
+// preview shows a change on the canvas without making it, until endPreview or
+// a real change.
+func (e *Editor) preview(change func(f *screen.File) *screen.Node) {
+	e.trial = &trial{change: change}
+	call(e.onPreview)
+}
+
+func (e *Editor) endPreview() {
+	if e.trial != nil {
+		e.trial = nil
+		call(e.onPreview)
+	}
+}
+
+// shownRoot returns what the canvas shows. It makes a preview only now, as keys
+// and the pointer may pass many.
+func (e *Editor) shownRoot() widget.Widget {
+	t := e.trial
+	if t == nil || e.root == nil {
+		return e.root
+	}
+	if !t.built {
+		t.built = true
+		if f, err := screen.Parse(e.name, e.text); err == nil {
+			t.change(f)
+			if v, err := screen.Build(e.name, f, e.options); err == nil {
+				t.root = e.laidOut(v)
+			}
+		}
+	}
+	if t.root == nil {
+		return e.root
+	}
+	return t.root
 }
 
 // measure notes where the widgets of the file's nodes are.
@@ -243,14 +302,18 @@ func (e *Editor) nodeAtBut(but *screen.Node, p geometry.Point) *screen.Node {
 
 // OnChange adds a function to call after the text, the selection, the size
 // or the message has changed. The returned function removes it.
-func (e *Editor) OnChange(fn func()) (remove func()) {
-	e.listeners = append(e.listeners, fn)
-	i := len(e.listeners) - 1
-	return func() { e.listeners[i] = nil }
+func (e *Editor) OnChange(fn func()) (remove func()) { return listen(&e.listeners, fn) }
+
+func (e *Editor) notify() { call(e.listeners) }
+
+func listen(to *[]func(), fn func()) (remove func()) {
+	*to = append(*to, fn)
+	i := len(*to) - 1
+	return func() { (*to)[i] = nil }
 }
 
-func (e *Editor) notify() {
-	for _, fn := range e.listeners {
+func call(all []func()) {
+	for _, fn := range all {
 		if fn != nil {
 			fn()
 		}
@@ -317,7 +380,11 @@ func (e *Editor) Picture(scale float32) *image.RGBA {
 // PictureAt is like [Editor.Picture] for animations, which start with the
 // first picture after a change. animated is whether a later one differs.
 func (e *Editor) PictureAt(scale float32, now time.Time) (img *image.RGBA, animated bool) {
-	if e.root == nil {
+	return e.draw(e.root, scale, now)
+}
+
+func (e *Editor) draw(root widget.Widget, scale float32, now time.Time) (img *image.RGBA, animated bool) {
+	if root == nil {
 		return nil, false
 	}
 	background, ok := e.options.Look.Colors["background"]
@@ -325,7 +392,7 @@ func (e *Editor) PictureAt(scale float32, now time.Time) (img *image.RGBA, anima
 		background = widget.Hex(0x24282F)
 	}
 	r := offscreen.NewRenderer(int(e.size.Width), int(e.size.Height), offscreen.WithScale(scale), offscreen.WithBackground(background), offscreen.WithNow(now))
-	r.Render(e.root)
+	r.Render(root)
 	return r.Image(), r.Animated()
 }
 
@@ -668,8 +735,9 @@ func (e *Editor) Unwrap() error {
 	})
 }
 
-// Unfold replaces the selected look by the effects it consists of, so that
-// each can be changed. They keep the size that they have now.
+// Unfold replaces the selected look, or that of the selected text, by the
+// effects it consists of, so that each can be changed. They keep the size that
+// they have now.
 func (e *Editor) Unfold() error {
 	n := e.Selected()
 	if n == nil {
@@ -677,6 +745,9 @@ func (e *Editor) Unfold() error {
 	}
 	if e.view == nil || e.err != nil {
 		return e.err
+	}
+	if look := e.Look(); look != nil {
+		n = look
 	}
 	effects, err := e.view.Unfold(n)
 	if err == nil && len(effects) == 0 {
@@ -686,10 +757,13 @@ func (e *Editor) Unfold() error {
 		e.Say(err.Error())
 		return err
 	}
-	return e.edit("", func(f *screen.File, n *screen.Node) *screen.Node {
+	at, _ := e.file.PathOf(n)
+	return e.Change("", func(f *screen.File) *screen.Node {
+		n := f.At(at)
 		parent, i := f.Parent(n)
 		if parent == nil { // the file is only this look
-			n.Unset("scale")
+			// Its settings are in the effects now.
+			n.Items = slices.DeleteFunc(n.Items, func(it *screen.Item) bool { return !it.Property })
 			f.Root = &screen.Node{Type: "Effects", Items: n.Items, End: n.End}
 			parent, i = f.Root, 0
 			parent.Insert(0, n)
@@ -753,6 +827,8 @@ type Item struct {
 	Form      bool   // whether it is a file of the same folder
 	Effect    bool   // whether it goes into a text
 	Look      bool   // whether it is a ready-made list of effects
+	Group     string // of similar looks
+	Tags      string // more words to find it by
 }
 
 // Items returns what can be added: the widgets of the library and the forms
@@ -773,14 +849,13 @@ func (e *Editor) Items() []Item {
 				continue
 			}
 		}
-		items = append(items, Item{Name: t.Name, Doc: t.Doc, Text: text, Effect: t.IsEffect(), Look: t.IsLook()})
+		it := Item{Name: t.Name, Doc: t.Doc, Text: text, Effect: t.IsEffect(), Look: t.IsLook()}
+		if k := t.TextLook(); k != nil {
+			it.Group, it.Tags = k.Group, strings.Join(k.Tags, " ")
+		}
+		items = append(items, it)
 	}
-	if e.options.Files == nil {
-		return items
-	}
-	dir := path.Dir(e.name)
-	files, _ := fs.Glob(e.options.Files, path.Join(dir, "*"+screen.Ext))
-	for _, name := range files {
+	for _, name := range e.forms() {
 		form := strings.TrimSuffix(path.Base(name), screen.Ext)
 		src, err := fs.ReadFile(e.options.Files, name)
 		if err != nil || form[0] < 'A' || form[0] > 'Z' || path.Clean(name) == path.Clean(e.name) {
@@ -796,9 +871,22 @@ func (e *Editor) Items() []Item {
 				n.Set(it.Name, screen.NameValue(it.Name))
 			}
 		}
-		items = append(items, Item{Name: form, Doc: "The form in " + path.Base(name) + ".", Text: n.String(), Form: true, Effect: e.isEffect(n)})
+		it := Item{Name: form, Doc: "The form in " + path.Base(name) + ".", Text: n.String(), Form: true, Effect: e.isEffect(n)}
+		if it.Effect {
+			it.Group = formGroup
+		}
+		items = append(items, it)
 	}
 	return items
+}
+
+// forms returns the screen files in the folder of the file.
+func (e *Editor) forms() []string {
+	if e.options.Files == nil {
+		return nil
+	}
+	files, _ := fs.Glob(e.options.Files, path.Join(path.Dir(e.name), "*"+screen.Ext))
+	return files
 }
 
 func (e *Editor) imageExample() string {

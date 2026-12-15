@@ -38,7 +38,7 @@ type Canvas struct {
 	origin      geometry.Point // of the screen, from the canvas's corner
 	hover       *screen.Node
 	drag        *drag
-	removeWatch func()
+	removeWatch []func()
 }
 
 // drag is a press that may become a move or a resize.
@@ -87,15 +87,13 @@ func (c *Canvas) redraw() {
 
 // Mount follows the editor.
 func (c *Canvas) Mount(widget.Context) {
-	c.removeWatch = c.ed.OnChange(func() { c.hover = nil; c.redraw() })
+	c.removeWatch = []func(){c.ed.OnChange(func() { c.hover = nil; c.redraw() }), listen(&c.ed.onPreview, c.redraw)}
 }
 
 // Unmount stops following it.
 func (c *Canvas) Unmount() {
-	if c.removeWatch != nil {
-		c.removeWatch()
-		c.removeWatch = nil
-	}
+	call(c.removeWatch)
+	c.removeWatch = nil
 }
 
 // Children returns nil. The screen is shown as a picture, so that nothing
@@ -145,14 +143,15 @@ func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) {
 	canvas.DrawRect(b, widget.Hex(0x15181D))
 	at, size := b.Min.Add(c.origin), c.ed.Size()
 	frame := geometry.FromPointSize(at, geometry.Sz(size.Width*c.scale, size.Height*c.scale))
-	if c.ed.root == nil {
+	root := c.ed.shownRoot()
+	if root == nil {
 		canvas.DrawText("This file has mistakes, see below", b, 14, warn, false, widget.TextAlignCenter)
 		return
 	}
-	if want := image.Pt(int(math.Round(float64(frame.Width()))), int(math.Round(float64(frame.Height())))); c.pictureOf != c.ed.root || c.picture == nil || c.animated && c.pictureAt != ctx.Now() ||
+	if want := image.Pt(int(math.Round(float64(frame.Width()))), int(math.Round(float64(frame.Height())))); c.pictureOf != root || c.picture == nil || c.animated && c.pictureAt != ctx.Now() ||
 		abs(c.picture.Rect.Dx()-want.X) > 1 || abs(c.picture.Rect.Dy()-want.Y) > 1 {
-		c.pictureOf, c.pictureAt = c.ed.root, ctx.Now()
-		c.picture, c.animated = c.ed.PictureAt(c.scale, c.pictureAt)
+		c.pictureOf, c.pictureAt = root, ctx.Now()
+		c.picture, c.animated = c.ed.draw(root, c.scale, c.pictureAt)
 	}
 	if c.animated {
 		c.redraw()

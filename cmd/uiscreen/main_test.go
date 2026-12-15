@@ -124,3 +124,27 @@ func TestGuide(t *testing.T) {
 		t.Error("the forms for games are there without -game")
 	}
 }
+
+// A look that is saved is a form that the other screens of the folder can use.
+func TestSaveLook(t *testing.T) {
+	dir := t.TempDir()
+	name := write(t, dir, "a.screen", "Text { text: \"a\"; Gold { scale: 0.5 } }\n")
+	ed, err := open(name, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ed.WriteFile = writer(dir)
+	ed.Select(ed.File().Root)
+	if err := ed.SaveLook("ThinGold"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "ThinGold.screen")); string(got) != "Gold {\n    scale: 0.5\n}\n" {
+		t.Errorf("got %s", got)
+	}
+	if err := ed.SetLook("ThinGold"); err != nil || !strings.Contains(ed.Text(), "ThinGold") {
+		t.Errorf("%v: %s", err, ed.Text())
+	}
+	if ed.WriteFile("ThinGold.screen", "x") == nil {
+		t.Error("it replaces a file")
+	}
+}

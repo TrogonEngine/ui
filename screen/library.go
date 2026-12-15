@@ -216,7 +216,7 @@ func lookProps(k *looks.Look) ([]Prop, error) {
 		case looks.Color:
 			var v widget.Color
 			v, ok = o.Default.(widget.Color)
-			p.Kind, p.Live, p.Doc = KindColor, true, "The default is "+colorValue(v).Text+"."
+			p.Kind, p.Live, p.Doc = KindColor, true, "The default is "+ColorValue(v).Text+"."
 		case looks.Switch:
 			var v bool
 			v, ok = o.Default.(bool)
