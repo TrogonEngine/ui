@@ -5,6 +5,7 @@ import (
 	"image"
 	"maps"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -329,5 +330,32 @@ func BenchmarkLooks(b *testing.B) {
 				r.Draw(text, effects, now)
 			}
 		})
+	}
+}
+
+// The func of a name is the look of that name without settings.
+func TestFuncs(t *testing.T) {
+	funcs := map[string]func(float32) []textfx.Effect{
+		"Arcade": Arcade, "Aurora": Aurora, "Big": Big, "Bloom": Bloom, "Broken": Broken, "Burning": Burning,
+		"Candy": Candy, "Chalk": Chalk, "Chrome": Chrome, "Comic": Comic, "Electric": Electric,
+		"Engraved": Engraved, "Explode": Explode, "Fire": Fire, "Frozen": Frozen, "Glass": Glass, "Glaze": Glaze,
+		"Gold": Gold, "Hologram": Hologram, "Ice": Ice, "Ink": Ink, "Iridescent": Iridescent, "Jitter": Jitter,
+		"Karaoke": Karaoke, "Lava": Lava, "Lifted": Lifted, "Magic": Magic, "Neon": Neon, "Nod": Nod,
+		"Outlined": Outlined, "Party": Party, "Rainbow": Rainbow, "Retro": Retro, "Ripple": Ripple, "Shake": Shake,
+		"Shimmer": Shimmer, "Silver": Silver, "Small": Small, "Speed": Speed, "Stone": Stone, "Sunset": Sunset,
+		"Titanium": Titanium, "Toxic": Toxic, "Tubes": Tubes, "Water": Water, "Written": Written,
+	}
+	for _, l := range All() {
+		f := funcs[l.Name]
+		if f == nil {
+			t.Errorf("%s has no func", l.Name)
+			continue
+		}
+		if got, want := f(48), l.Effects(48, "", nil); len(want) == 0 || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s(48) = %+v, want %+v", l.Name, got, want)
+		}
+	}
+	if len(funcs) != len(All()) {
+		t.Errorf("%d funcs for %d looks", len(funcs), len(All()))
 	}
 }
