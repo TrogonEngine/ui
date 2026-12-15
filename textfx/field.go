@@ -174,7 +174,9 @@ func (f *field) stray(cover []float32, i int) bool {
 }
 
 // thicken gives a whole pixel to strokes that are so thin that they cover no
-// pixel by half, or else they would go away in places.
+// pixel by half, or else they would go away in places. Pixels of other thin
+// strokes are then in or out at once, so that an outline is as wide on both of
+// their sides.
 func (f *field) thicken(r *Renderer) {
 	from := r.floats(len(f.cover))
 	defer r.free(from)
@@ -195,12 +197,33 @@ func (f *field) thicken(r *Renderer) {
 		return c < 0.5 && c > l && c >= r && r < 0.5 && at(i-2*side) <= none && at(i+2*side) <= none &&
 			sum(i) >= least && sum(i-step) <= thick && sum(i+step) <= thick
 	}
+	// thin reports whether pixel i is in a thin stroke that side goes across.
+	thin := func(i, side int) bool {
+		const none, most, far = 0.02, 1.9, 3
+		sum := from[i]
+		for _, by := range [2]int{-side, side} {
+			for n, j := 1, i+by; ; n, j = n+1, j+by {
+				if j < 0 || j >= len(from) || from[j] <= none {
+					break
+				}
+				if sum += from[j]; sum > most || n == far {
+					return false
+				}
+			}
+		}
+		return true
+	}
 	parallel(f.h, rowGrain(f.w), func(a, b int) {
 		for y := a; y < b; y++ {
 			for _, s := range f.spans[y] {
 				for x := s.from; x < s.to; x++ {
-					if i := y*f.w + x; from[i] > 0 && !f.soft(i) && (middle(i, 1, f.w) || middle(i, f.w, 1)) {
+					i := y*f.w + x
+					switch {
+					case from[i] == 0 || f.soft(i):
+					case middle(i, 1, f.w) || middle(i, f.w, 1):
 						f.cover[i] = 1
+					case thin(i, 1) || thin(i, f.w):
+						f.cover[i] = f.band(from[i]-0.5, 0)
 					}
 				}
 			}
