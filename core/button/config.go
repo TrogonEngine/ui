@@ -27,6 +27,9 @@ type config struct {
 
 	effects               []textfx.Effect
 	readonlyEffectsSignal state.ReadonlySignal[[]textfx.Effect]
+
+	antialias               *textfx.Antialias // nil is that of the window
+	readonlyAntialiasSignal state.ReadonlySignal[textfx.Antialias]
 }
 
 // ResolvedText returns the current display text.

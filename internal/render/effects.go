@@ -23,6 +23,12 @@ var (
 	EffectsReach      = textfx.Reach
 )
 
+// TextSettings are how a text is shown besides its effects.
+type TextSettings struct {
+	Antialias textfx.Antialias
+	NoEffects bool // the text is plain, in its [PlainColor]
+}
+
 // EffectPainter draws a text with effects and keeps the pictures, so that one
 // that stays the same is painted only once. The zero value is ready to use.
 type EffectPainter struct {
@@ -55,11 +61,19 @@ const (
 	maxPictureArea = 1 << 24
 )
 
-// Draw draws lines, which stand in bounds. It returns false if the canvas
-// cannot show effects or the text is too large for them, and draws nothing
-// then: the text has to be drawn plainly, in its [PlainColor]. animated reports
-// that the text needs another frame, which it does only where it can be seen.
-func (p *EffectPainter) Draw(ctx widget.Context, canvas widget.Canvas, bounds geometry.Rect, lines []TextLine, style widget.TextStyle, effects []textfx.Effect) (ok, animated bool) {
+// Draw draws lines, which stand in bounds. It returns false if the text needs
+// no engine, the canvas cannot show its pictures or the text is too large for
+// them, and draws nothing then: the text has to be drawn plainly, in its
+// [PlainColor]. animated reports that the text needs another frame, which it
+// does only where it can be seen.
+func (p *EffectPainter) Draw(ctx widget.Context, canvas widget.Canvas, bounds geometry.Rect, lines []TextLine, style widget.TextStyle, effects []textfx.Effect, settings TextSettings) (ok, animated bool) {
+	if settings.NoEffects {
+		style.Color, effects = PlainColor(effects, style.Color), nil
+	}
+	if len(effects) == 0 && settings.Antialias == textfx.Normal {
+		p.Plain()
+		return false, false
+	}
 	d, ok := canvas.(widget.ScaledImageDrawer)
 	if !ok {
 		p.painted = geometry.Insets{}
@@ -82,6 +96,7 @@ func (p *EffectPainter) Draw(ctx widget.Context, canvas widget.Canvas, bounds ge
 	}
 	scale := d.DeviceScale()
 	layout, corner := NewLetterLayout(canvas, scale, bounds, lines, style)
+	layout.antialias = settings.Antialias
 	e := p.picture(layout)
 	if e.letters == nil {
 		p.painted = geometry.Insets{}
@@ -125,13 +140,14 @@ func newEffectPicture(layout LetterLayout, reach geometry.Insets) *effectPicture
 	if layout.height() > maxPictureSide {
 		return e // without painting thousands of glyphs
 	}
-	letters := layout.Text()
+	letters, fine := layout.Text(), layout.fine()
 	var ink image.Rectangle
 	for _, l := range letters.Letters {
 		ink = ink.Union(l.Mask.Rect)
 	}
-	wide := min(ink.Dx()+int(reach.Horizontal()*layout.scale), maxPictureSide)
-	if ink.Dx() <= maxPictureSide && ink.Dy() <= min(maxPictureSide, maxPictureArea/max(wide, 1)) {
+	width, height := ink.Dx()/fine, ink.Dy()/fine
+	wide := min(width+int(reach.Horizontal()*layout.scale), maxPictureSide)
+	if width <= maxPictureSide && height <= min(maxPictureSide, maxPictureArea/max(wide, 1)) {
 		e.letters, e.renderer = letters, NewEffectRenderer()
 	}
 	return e

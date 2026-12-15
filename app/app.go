@@ -5,6 +5,7 @@ import (
 
 	"github.com/gogpu/gpucontext"
 	"github.com/gogpu/ui/event"
+	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/theme"
 	"github.com/gogpu/ui/widget"
@@ -34,6 +35,7 @@ type appConfig struct {
 	theme      *theme.Theme
 	renderMode RenderMode
 	clock      func() time.Time
+	text       primitives.TextSettings
 }
 
 // WithWindowProvider sets the window provider for the App.
@@ -74,6 +76,13 @@ func WithEventSource(es gpucontext.EventSource) Option {
 func WithTheme(t *theme.Theme) Option {
 	return func(c *appConfig) {
 		c.theme = t
+	}
+}
+
+// WithTextSettings sets how texts look at first. See [App.SetTextSettings].
+func WithTextSettings(s primitives.TextSettings) Option {
+	return func(c *appConfig) {
+		c.text = s
 	}
 }
 
@@ -135,6 +144,7 @@ func New(opts ...Option) *App {
 	if cfg.clock != nil {
 		a.window.SetClock(cfg.clock)
 	}
+	primitives.SetTextSettings(a.window.ctx, cfg.text)
 
 	// Attach event bridge if event source is provided.
 	if cfg.es != nil {
@@ -170,6 +180,17 @@ func (a *App) SetTheme(t *theme.Theme) {
 	}
 	a.theme = t
 	a.window.setTheme(t)
+}
+
+// TextSettings returns how texts look.
+func (a *App) TextSettings() primitives.TextSettings {
+	return a.window.TextSettings()
+}
+
+// SetTextSettings changes how texts look, such as after a change in the options
+// of a game. See [Window.SetTextSettings].
+func (a *App) SetTextSettings(s primitives.TextSettings) {
+	a.window.SetTextSettings(s)
 }
 
 // Scheduler returns the App's state scheduler.

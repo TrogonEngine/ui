@@ -75,6 +75,9 @@ type TextWidget struct {
 
 	laidOut textLayout // result of the last line breaking
 
+	antialias       *textfx.Antialias // nil is that of the window
+	antialiasSignal state.ReadonlySignal[textfx.Antialias]
+
 	effects       []textfx.Effect
 	effectsFn     func() []textfx.Effect
 	effectsSignal state.ReadonlySignal[[]textfx.Effect]
@@ -207,6 +210,37 @@ func (t *TextWidget) CurrentEffects() []textfx.Effect {
 		return t.effectsFn()
 	}
 	return t.effects
+}
+
+// Antialias sets how smooth the edges of the letters and of their effects are.
+// A text that does not call it has what the window says; see [TextSettings].
+//
+// [textfx.Normal] without effects is drawn as any text. All others are painted
+// on the CPU, once, and take about four times as long with [textfx.High]. The
+// letters stand in the same place with each of them.
+func (t *TextWidget) Antialias(a textfx.Antialias) *TextWidget {
+	t.antialias = &a
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// AntialiasSignal binds the antialiasing to a read-only reactive signal. When
+// set, the signal value takes precedence over [TextWidget.Antialias].
+func (t *TextWidget) AntialiasSignal(sig state.ReadonlySignal[textfx.Antialias]) *TextWidget {
+	t.antialiasSignal = sig
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// settings returns those of the window, with what the text chooses itself.
+func (t *TextWidget) settings(ctx widget.Context) TextSettings {
+	s := TextSettingsOf(ctx)
+	if t.antialiasSignal != nil {
+		s.Antialias = t.antialiasSignal.Get()
+	} else if t.antialias != nil {
+		s.Antialias = *t.antialias
+	}
+	return s
 }
 
 // PaintOverflow returns how far the effects reach outside the widget.
@@ -399,17 +433,14 @@ func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 		}
 	}
 
-	if effects := t.CurrentEffects(); len(effects) > 0 {
-		if ok, animated := t.painter.Draw(ctx, canvas, bounds, lines, style, effects); ok {
-			if animated {
-				t.animate(ctx)
-			}
-			return
+	effects := t.CurrentEffects()
+	if ok, animated := t.painter.Draw(ctx, canvas, bounds, lines, style, effects, render.TextSettings(t.settings(ctx))); ok {
+		if animated {
+			t.animate(ctx)
 		}
-		style.Color = render.PlainColor(effects, style.Color)
-	} else {
-		t.painter.Plain()
+		return
 	}
+	style.Color = render.PlainColor(effects, style.Color)
 	for _, line := range lines {
 		drawTextLine(canvas, line.Text, line.Bounds, style)
 	}
@@ -553,6 +584,9 @@ func (t *TextWidget) Mount(ctx widget.Context) {
 	}
 	if t.effectsSignal != nil {
 		t.AddBinding(state.BindToScheduler(t.effectsSignal, t, sched))
+	}
+	if t.antialiasSignal != nil {
+		t.AddBinding(state.BindToScheduler(t.antialiasSignal, t, sched))
 	}
 }
 

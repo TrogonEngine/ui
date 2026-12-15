@@ -17,6 +17,7 @@ import (
 	ifocus "github.com/gogpu/ui/internal/focus"
 	internalRender "github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/overlay"
+	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/theme"
 	"github.com/gogpu/ui/widget"
@@ -429,6 +430,28 @@ func (w *Window) setTheme(t *theme.Theme) {
 	if w.root != nil {
 		widget.MarkRedrawInTree(w.root)
 	}
+}
+
+// TextSettings returns how texts look.
+func (w *Window) TextSettings() primitives.TextSettings {
+	return primitives.TextSettingsOf(w.ctx)
+}
+
+// SetTextSettings changes how all texts of the window and its overlays look,
+// and draws them again in the next frame. The layout stays as it is. Use it
+// from the goroutine of the user interface.
+func (w *Window) SetTextSettings(s primitives.TextSettings) {
+	if s == w.TextSettings() {
+		return
+	}
+	primitives.SetTextSettings(w.ctx, s)
+	for _, root := range append([]widget.Widget{w.root}, w.OverlayContentWidgets()...) {
+		invalidateScenesInTree(root)
+		widget.MarkRedrawInTree(root)
+	}
+	w.needsRedraw = true
+	w.needsFullRepaint = true
+	w.requestRedraw()
 }
 
 // invalidateText discards every cached size and recorded scene, because text

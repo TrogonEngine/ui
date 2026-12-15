@@ -30,9 +30,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gogpu/ui/app"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/offscreen"
+	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/screen"
 	"github.com/gogpu/ui/widget"
 )
@@ -70,6 +72,8 @@ type Options struct {
 	Height float32
 	// Menu is the screen that the Menu button opens over the game.
 	Menu string
+	// Text is how texts look at first. See [UI.SetTextSettings].
+	Text primitives.TextSettings
 	// Fade is how long a screen takes to appear.
 	Fade time.Duration
 	// Watch is how often to look for changes of the files, while the game is
@@ -155,12 +159,25 @@ func (u *UI) load(name string) (*layer, error) {
 	if s.View() == nil {
 		return nil, s.Err()
 	}
-	l := &layer{name: name, screen: s, window: offscreen.NewWindow(s.Watch(u.o.Watch))}
+	l := &layer{name: name, screen: s, window: offscreen.NewWindow(s.Watch(u.o.Watch), app.WithTextSettings(u.o.Text))}
 	l.window.Window().FocusManager().SetDirectionalNavigation(true)
 	u.fit(l)
 	u.stale = true
 	return l, nil
 }
+
+// SetTextSettings changes how the texts of all screens look, such as from an
+// options menu: how smooth they are, and whether they have effects. Screens
+// that are open change with the next [UI.Image].
+func (u *UI) SetTextSettings(s primitives.TextSettings) {
+	u.o.Text = s
+	for l := range u.layers() {
+		l.window.SetTextSettings(s)
+	}
+}
+
+// TextSettings returns how texts look.
+func (u *UI) TextSettings() primitives.TextSettings { return u.o.Text }
 
 // Show shows a screen that takes no input below the menus, such as a HUD.
 func (u *UI) Show(name string) error {

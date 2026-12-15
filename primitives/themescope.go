@@ -253,6 +253,14 @@ func (c *themeScopeContext) Scale() float32                     { return c.paren
 func (c *themeScopeContext) OverlayManager() widget.OverlayManager {
 	return c.parent.OverlayManager()
 }
+
+// Value implements [widget.ValueProvider].
+func (c *themeScopeContext) Value(key any) any {
+	if p, ok := c.parent.(widget.ValueProvider); ok {
+		return p.Value(key)
+	}
+	return nil
+}
 func (c *themeScopeContext) WindowSize() geometry.Size      { return c.parent.WindowSize() }
 func (c *themeScopeContext) Scheduler() widget.SchedulerRef { return c.parent.Scheduler() }
 
@@ -268,5 +276,6 @@ var (
 	_ widget.Context          = (*themeScopeContext)(nil)
 	_ widget.Context          = (*themeScopeContextImpl)(nil)
 	_ widget.TextFontProvider = (*themeScopeContext)(nil)
+	_ widget.ValueProvider    = (*themeScopeContext)(nil)
 	_ widget.TextFontProvider = (*themeScopeContextImpl)(nil)
 )

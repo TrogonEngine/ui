@@ -5,6 +5,7 @@ import (
 
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/internal/render"
+	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/widget"
@@ -27,6 +28,34 @@ func EffectsReadonlySignal(sig state.ReadonlySignal[[]textfx.Effect]) Option {
 	}
 }
 
+// Antialias sets how smooth the edges of the label and of its effects are,
+// instead of what the window says. See primitives.TextWidget.Antialias.
+func Antialias(a textfx.Antialias) Option {
+	return func(c *config) {
+		c.antialias = &a
+	}
+}
+
+// AntialiasReadonlySignal binds the antialiasing of the label to a read-only
+// signal. When set, the signal value takes precedence over [Antialias].
+func AntialiasReadonlySignal(sig state.ReadonlySignal[textfx.Antialias]) Option {
+	return func(c *config) {
+		c.readonlyAntialiasSignal = sig
+	}
+}
+
+// textSettings returns those of the window, with what the button chooses
+// itself.
+func (c *config) textSettings(ctx widget.Context) primitives.TextSettings {
+	s := primitives.TextSettingsOf(ctx)
+	if c.readonlyAntialiasSignal != nil {
+		s.Antialias = c.readonlyAntialiasSignal.Get()
+	} else if c.antialias != nil {
+		s.Antialias = *c.antialias
+	}
+	return s
+}
+
 // ResolvedEffects returns the current effects.
 func (c *config) ResolvedEffects() []textfx.Effect {
 	if c.readonlyEffectsSignal != nil {
@@ -45,16 +74,17 @@ func (w *Widget) PaintOverflow() geometry.Insets {
 // work with the painters of all themes.
 type labelCanvas struct {
 	widget.Canvas
-	w       *Widget
-	ctx     widget.Context
-	effects []textfx.Effect
-	drawn   bool
+	w        *Widget
+	ctx      widget.Context
+	effects  []textfx.Effect
+	settings primitives.TextSettings
+	drawn    bool
 }
 
 // DrawText draws the label.
 func (c *labelCanvas) DrawText(text string, bounds geometry.Rect, fontSize float32, color widget.Color, bold bool, align widget.TextAlign) {
 	style := widget.TextStyle{FontSize: fontSize, Color: color, Bold: bold, Align: align}
-	ok, animated := c.w.label.Draw(c.ctx, c.Canvas, bounds, []render.TextLine{{Text: text, Bounds: bounds}}, style, c.effects)
+	ok, animated := c.w.label.Draw(c.ctx, c.Canvas, bounds, []render.TextLine{{Text: text, Bounds: bounds}}, style, c.effects, render.TextSettings(c.settings))
 	c.drawn = true
 	if !ok {
 		c.Canvas.DrawText(text, bounds, fontSize, render.PlainColor(c.effects, color), bold, align)

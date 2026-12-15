@@ -70,7 +70,7 @@ func TestEffectPainter_PaintsOnlyWhatChanged(t *testing.T) {
 		box := geometry.NewRect(tt.x, 0, 50, 30)
 		before := e.calls
 		style.Color = tt.color
-		if ok, animated := p.Draw(widget.NewContext(), c, box, []TextLine{{tt.text, box}}, style, tt.effects); !ok || animated {
+		if ok, animated := p.Draw(widget.NewContext(), c, box, []TextLine{{tt.text, box}}, style, tt.effects, TextSettings{}); !ok || animated {
 			t.Fatalf("step %d: drawn %v, animated %v", i, ok, animated)
 		}
 		if got := e.calls - before; got != tt.paints {
@@ -103,7 +103,7 @@ func TestEffectPainter_OutOfView(t *testing.T) {
 		box := geometry.NewRect(x, 0, 50, 30)
 		c := NewSceneCanvas(scene.NewScene(), 100, 100)
 		before := e.calls
-		ok, animated := p.Draw(widget.NewContext(), c, box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, []textfx.Effect{textfx.Fill{}})
+		ok, animated := p.Draw(widget.NewContext(), c, box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, []textfx.Effect{textfx.Fill{}}, TextSettings{})
 		if !ok || animated != want || e.calls != before && !want {
 			t.Errorf("at %v: animated %v, painted %v, want %v", x, animated, e.calls != before, want)
 		}
@@ -119,7 +119,7 @@ func TestEffectPainter_ChangedInPlace(t *testing.T) {
 	draw := func() bool {
 		before := e.calls
 		box := geometry.NewRect(0, 0, 50, 30)
-		p.Draw(nil, NewSceneCanvas(scene.NewScene(), 100, 100), box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, effects)
+		p.Draw(nil, NewSceneCanvas(scene.NewScene(), 100, 100), box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, effects, TextSettings{})
 		return e.calls != before
 	}
 	draw()
@@ -142,7 +142,7 @@ func TestEffectPainter_PlainFrees(t *testing.T) {
 	countEngine(t)
 	var p EffectPainter
 	box := geometry.NewRect(0, 0, 50, 30)
-	p.Draw(nil, NewSceneCanvas(scene.NewScene(), 100, 100), box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, []textfx.Effect{textfx.Fill{}})
+	p.Draw(nil, NewSceneCanvas(scene.NewScene(), 100, 100), box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, []textfx.Effect{textfx.Fill{}}, TextSettings{})
 	if p.Plain(); len(p.kept) != 0 {
 		t.Error("pictures are kept for a text without effects")
 	}
@@ -163,7 +163,7 @@ func TestEffectPainter_LargeText(t *testing.T) {
 		}
 		bounds := geometry.NewRect(0, 0, 50, float32(tt.lines-1)*tt.step+30)
 		s := scene.NewScene()
-		ok, _ := p.Draw(nil, NewSceneCanvas(s, 100, 20000), bounds, lines, widget.TextStyle{FontSize: 20, Color: widget.ColorBlack}, effects)
+		ok, _ := p.Draw(nil, NewSceneCanvas(s, 100, 20000), bounds, lines, widget.TextStyle{FontSize: 20, Color: widget.ColorBlack}, effects, TextSettings{})
 		if ok != tt.ok {
 			t.Fatalf("%v: drawn %v", tt, ok)
 		}
@@ -201,5 +201,56 @@ func TestStraightAlpha(t *testing.T) {
 	}
 	if got := straightAlpha([]byte{10, 20, 30, 255, 64, 0, 32, 128}); !slices.Equal(got, []byte{10, 20, 30, 255, 128, 0, 64, 128}) {
 		t.Errorf("got %v", got)
+	}
+}
+
+func TestEffectPainter_Settings(t *testing.T) {
+	e := countEngine(t)
+	oldAnimated := EffectsAnimated
+	t.Cleanup(func() { EffectsAnimated = oldAnimated })
+	EffectsAnimated = func(fx []textfx.Effect) bool { return len(fx) > 0 }
+	var p EffectPainter
+	fill := []textfx.Effect{textfx.Fill{Paint: textfx.Solid(widget.ColorRed)}}
+	for i, tt := range []struct {
+		effects  []textfx.Effect
+		settings TextSettings
+		drawn    bool
+		color    widget.Color
+	}{
+		{nil, TextSettings{}, false, widget.ColorBlack},
+		{fill, TextSettings{}, true, widget.ColorBlack},
+		{fill, TextSettings{Antialias: textfx.High}, true, widget.ColorBlack},
+		{nil, TextSettings{Antialias: textfx.High}, true, widget.ColorBlack},
+		{nil, TextSettings{Antialias: textfx.Off}, true, widget.ColorBlack},
+		{fill, TextSettings{Antialias: textfx.Off, NoEffects: true}, true, widget.ColorRed},
+		{fill, TextSettings{NoEffects: true}, false, widget.ColorBlack},
+	} {
+		box := geometry.NewRect(0, 0, 50, 30)
+		before := e.calls
+		drawn, animated := p.Draw(widget.NewContext(), NewSceneCanvas(scene.NewScene(), 100, 100), box, []TextLine{{"a", box}},
+			widget.TextStyle{FontSize: 20, Color: widget.ColorBlack}, tt.effects, tt.settings)
+		if drawn != tt.drawn || animated != (drawn && len(tt.effects) > 0 && !tt.settings.NoEffects) || e.calls != before && !drawn {
+			t.Errorf("step %d: drawn %v, animated %v, painted %v", i, drawn, animated, e.calls != before)
+		}
+		if !drawn {
+			if len(p.kept) > 0 {
+				t.Errorf("step %d: pictures are kept for a plain text", i)
+			}
+			continue
+		}
+		last := e.texts[len(e.texts)-1]
+		if e.calls == before || last.Antialias != tt.settings.Antialias || last.Color != tt.color || len(p.kept) != 1 {
+			t.Errorf("step %d: painted %v with %v in %v, and keeps %d", i, e.calls != before, last.Antialias, last.Color, len(p.kept))
+		}
+	}
+}
+
+// Text without effects costs nothing.
+func TestEffectPainter_PlainAllocatesNothing(t *testing.T) {
+	var p EffectPainter
+	ctx, canvas, box := widget.NewContext(), NewSceneCanvas(scene.NewScene(), 100, 100), geometry.NewRect(0, 0, 50, 30)
+	lines := []TextLine{{"a", box}}
+	if n := testing.AllocsPerRun(100, func() { p.Draw(ctx, canvas, box, lines, widget.TextStyle{FontSize: 20}, nil, TextSettings{}) }); n > 0 {
+		t.Errorf("%v allocations", n)
 	}
 }

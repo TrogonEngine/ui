@@ -480,6 +480,9 @@ type ContextImpl struct {
 	// onReleasePointer is called when a widget releases pointer capture.
 	// The Window wires this callback to clear capturedWidget.
 	onReleasePointer func(w Widget)
+
+	// values holds what other packages keep in the context.
+	values map[any]any
 }
 
 // NewContext creates a new ContextImpl with default settings.
@@ -805,6 +808,32 @@ func (c *ContextImpl) SetOnScheduleAnimation(callback func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.onScheduleAnimation = callback
+}
+
+// ValueProvider is an optional interface for contexts that carry values which
+// this package knows nothing about, such as the text settings of package
+// primitives. As with a context.Context, a key has a type of its own, and the
+// package that has it offers functions for its value.
+type ValueProvider interface {
+	// Value returns what was set for a key, or nil.
+	Value(key any) any
+}
+
+// Value implements [ValueProvider].
+func (c *ContextImpl) Value(key any) any {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.values[key]
+}
+
+// SetValue sets the value of a key. Nothing is drawn again because of it.
+func (c *ContextImpl) SetValue(key, value any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.values == nil {
+		c.values = map[any]any{}
+	}
+	c.values[key] = value
 }
 
 // OverlayManager returns the overlay manager, or nil if none is set.

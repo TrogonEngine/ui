@@ -150,3 +150,17 @@ func TestEffects_Plain(t *testing.T) {
 		t.Errorf("drew %v", canvas.Texts)
 	}
 }
+
+// nothing paints no button, so that only the widget is measured.
+type nothing struct{}
+
+func (nothing) PaintButton(widget.Canvas, button.PaintState) {}
+
+func TestEffects_NoneAllocateNothing(t *testing.T) {
+	b := button.New(button.Text("Play"), button.PainterOpt(nothing{}))
+	var ctx widget.Context = widget.NewContext()
+	var canvas widget.Canvas = &uitest.MockCanvas{}
+	if n := testing.AllocsPerRun(100, func() { b.Draw(ctx, canvas) }); n > 0 {
+		t.Errorf("%v allocations", n)
+	}
+}

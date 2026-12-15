@@ -8,6 +8,7 @@ import (
 	"github.com/gogpu/gg"
 	"github.com/gogpu/ui/geometry"
 	internalRender "github.com/gogpu/ui/internal/render"
+	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/render"
 	"github.com/gogpu/ui/widget"
 )
@@ -37,6 +38,7 @@ type Renderer struct {
 	maxWidth   int
 	maxHeight  int
 	now        time.Time
+	text       primitives.TextSettings
 	animated   bool
 }
 
@@ -74,6 +76,14 @@ func WithBackground(c widget.Color) Option {
 func WithNow(t time.Time) Option {
 	return func(r *Renderer) {
 		r.now = t
+	}
+}
+
+// WithTextSettings sets how texts look, as app.App.SetTextSettings does in a
+// window.
+func WithTextSettings(s primitives.TextSettings) Option {
+	return func(r *Renderer) {
+		r.text = s
 	}
 }
 
@@ -136,6 +146,7 @@ func (r *Renderer) Render(w widget.Widget) {
 	ctx := widget.NewContext()
 	ctx.SetThemeProvider(r.theme)
 	ctx.SetScale(r.scale)
+	primitives.SetTextSettings(ctx, r.text)
 	if !r.now.IsZero() {
 		ctx.SetNow(r.now)
 	}

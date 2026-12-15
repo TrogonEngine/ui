@@ -6,6 +6,7 @@ import (
 	"github.com/gogpu/ui/gesture"
 	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -164,8 +165,9 @@ func (*Widget) LayoutFlex(bool) widget.Flex {
 // Draw renders the button to the canvas.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	var label *labelCanvas
-	if effects := w.cfg.ResolvedEffects(); len(effects) > 0 {
-		label = &labelCanvas{w: w, ctx: ctx, effects: effects, Canvas: canvas}
+	effects, settings := w.cfg.ResolvedEffects(), w.cfg.textSettings(ctx)
+	if len(effects) > 0 || settings.Antialias != textfx.Normal {
+		label = &labelCanvas{w: w, ctx: ctx, effects: effects, settings: settings, Canvas: canvas}
 		canvas = label
 	}
 	w.painter.PaintButton(canvas, PaintState{
@@ -218,6 +220,9 @@ func (w *Widget) Mount(ctx widget.Context) {
 	}
 	if w.cfg.readonlyEffectsSignal != nil {
 		w.AddBinding(state.BindToScheduler(w.cfg.readonlyEffectsSignal, w, sched))
+	}
+	if w.cfg.readonlyAntialiasSignal != nil {
+		w.AddBinding(state.BindToScheduler(w.cfg.readonlyAntialiasSignal, w, sched))
 	}
 }
 

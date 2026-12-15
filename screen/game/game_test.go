@@ -17,6 +17,7 @@ import (
 	"github.com/gogpu/ui/core/button"
 	"github.com/gogpu/ui/core/progressbar"
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/screen"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/widget"
@@ -384,4 +385,52 @@ func TestReloadAndType(t *testing.T) {
 		t.Errorf("a mistake in the file takes the screen away, or is not reported: %v", u.Err())
 	}
 	u.CloseAll()
+}
+
+// The options menu of a game changes how the texts of every screen look, also
+// of those that are open or come later.
+func TestTextSettings(t *testing.T) {
+	u := New(Options{
+		Options: screen.Options{Files: fstest.MapFS{
+			"hud.screen":  {Data: []byte(`Text { anchor: topLeft; text: "HHH"; size: 60; Move { }; Fill { color: "#f00" }; Outline { width: 4; color: "#0f0" } }`)},
+			"menu.screen": {Data: []byte(`Text { anchor: bottom; text: "HHH"; size: 60; Fill { color: "#f00" }; Outline { width: 4; color: "#0f0" } }`)},
+		}},
+		Text: primitives.TextSettings{NoEffects: true},
+	})
+	t.Cleanup(u.CloseAll)
+	count := func() (fills, lines int) {
+		img, _ := u.Image()
+		for y := range img.Rect.Dy() {
+			for x := range img.Rect.Dx() {
+				switch c := img.RGBAAt(x, y); {
+				case c.R > 200 && c.G < 50:
+					fills++
+				case c.G > 200 && c.R < 50:
+					lines++
+				}
+			}
+		}
+		return fills, lines
+	}
+	if err := u.Show("hud"); err != nil {
+		t.Fatal(err)
+	}
+	if fills, lines := count(); fills == 0 || lines != 0 {
+		t.Errorf("without effects %d pixels are filled, and %d are of the outline", fills, lines)
+	}
+	if _, changed := u.Image(); changed {
+		t.Error("a text moves without its effects")
+	}
+	u.SetTextSettings(primitives.TextSettings{})
+	_, hud := count()
+	if err := u.Open("menu"); err != nil {
+		t.Fatal(err)
+	}
+	if _, both := count(); hud == 0 || both < hud*3/2 {
+		t.Errorf("with effects the outlines have %d and then %d pixels", hud, both)
+	}
+	u.SetTextSettings(primitives.TextSettings{NoEffects: true})
+	if _, lines := count(); lines != 0 || !u.TextSettings().NoEffects {
+		t.Errorf("without effects again %d pixels are of the outline", lines)
+	}
 }
