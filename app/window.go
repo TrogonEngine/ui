@@ -93,6 +93,10 @@ type Window struct {
 	// changes. The next Frame turns it into needsRedraw.
 	signaled atomic.Bool
 
+	// flushing is whether Frame applies changed signals, and layingOut is
+	// whether it lays out. The same frame then draws what they change.
+	flushing, layingOut atomic.Bool
+
 	// needsFullRepaint forces a complete redraw of the entire widget tree
 	// on the next DrawTo call. Set on first frame, resize, theme change,
 	// and SetRoot. When true, DrawTo clears the entire pixmap and draws
@@ -262,9 +266,7 @@ func newWindow(
 				lm.InvalidateLayoutCache()
 			}
 		}
-		if w.wp != nil {
-			w.wp.RequestRedraw()
-		}
+		w.requestLayout()
 	})
 
 	// Wire partial invalidation callback.
@@ -273,9 +275,7 @@ func newWindow(
 	// affect layout of other widgets.
 	ctx.SetOnInvalidateRect(func(_ geometry.Rect) {
 		w.needsRedraw = true
-		if w.wp != nil {
-			w.wp.RequestRedraw()
-		}
+		w.requestRedraw()
 	})
 
 	// Wire animation frame scheduling (Flutter scheduleFrame pattern).
@@ -312,9 +312,7 @@ func newWindow(
 		// Wake the render loop WITHOUT setting needsRedraw (which would
 		// force root re-recording). HasDirtyBoundaries is sufficient for
 		// frame skip. RequestRedraw only wakes the loop.
-		if w.wp != nil {
-			w.wp.RequestRedraw()
-		}
+		w.requestRedraw()
 	})
 
 	// Wire scheduler to wake render loop when signals change.
@@ -373,9 +371,7 @@ func (w *Window) SetRoot(root widget.Widget) {
 	if lw, ok := root.(layoutDirtyWirer); ok {
 		lw.SetOnLayoutDirty(func() {
 			w.needsLayout = true
-			if w.wp != nil {
-				w.wp.RequestRedraw()
-			}
+			w.requestLayout()
 		})
 	}
 
@@ -729,6 +725,33 @@ func (w *Window) cancelPointerState() {
 	}
 }
 
+// requestRedraw asks for a frame, except for what the current one draws.
+func (w *Window) requestRedraw() {
+	if !w.layingOut.Load() {
+		w.requestLayout()
+	}
+}
+
+// requestLayout asks for a frame with a layout. One that is asked for during
+// a layout, as by an animation, is for the next frame.
+func (w *Window) requestLayout() {
+	if w.wp != nil && !w.flushing.Load() {
+		w.wp.RequestRedraw()
+	}
+}
+
+// during does a part of a frame that only changes what the frame then draws,
+// which is no reason to keep the animation timer running.
+func (w *Window) during(part *atomic.Bool, do func()) {
+	before := w.ctx.IsInvalidated() || !w.ctx.InvalidatedRect().IsEmpty()
+	part.Store(true)
+	do()
+	part.Store(false)
+	if !before && (part == &w.flushing || !w.ctx.IsInvalidated()) {
+		w.ctx.ClearInvalidation()
+	}
+}
+
 // Frame performs one complete frame cycle.
 //
 // The frame cycle consists of:
@@ -767,12 +790,14 @@ func (w *Window) Frame() {
 	// Flush pending signal changes (may trigger new dirty marks).
 	// The scheduler's flushFn sets persistent needsRedraw flags on widgets.
 	const maxReflushes = 2
-	for i := 0; i <= maxReflushes; i++ {
-		w.scheduler.Flush()
-		if w.scheduler.PendingCount() == 0 {
-			break
+	w.during(&w.flushing, func() {
+		for i := 0; i <= maxReflushes; i++ {
+			w.scheduler.Flush()
+			if w.scheduler.PendingCount() == 0 {
+				break
+			}
 		}
-	}
+	})
 
 	// ADR-032 GAP-3: Tick layout-affecting animations BEFORE layout.
 	// Flutter pattern: handleBeginFrame (Animate) → handleDrawFrame (Layout).
@@ -797,7 +822,7 @@ func (w *Window) Frame() {
 		// can re-set it during layout (animation ticks). The respective
 		// callbacks (onInvalidate, onLayoutDirty) set w.needsLayout = true.
 		w.needsLayout = false
-		w.layout()
+		w.during(&w.layingOut, w.layout)
 		layoutDur = time.Since(layoutStart)
 		// Layout completed — widgets with changed positions need redraw.
 		// ADR-028: do NOT MarkRedrawInTree(root) — that marks ALL widgets

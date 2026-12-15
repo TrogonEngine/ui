@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"testing"
+	"time"
 
 	"github.com/gogpu/ui/core/button"
 	"github.com/gogpu/ui/event"
@@ -61,5 +62,26 @@ func TestWindow(t *testing.T) {
 	w.Resize(0, -1, 0)
 	if img, _ := w.Draw(); img.Rect.Max != image.Pt(1, 1) {
 		t.Errorf("the smallest window is %v", img.Rect)
+	}
+}
+
+// One draw shows a changed signal, also one that changes the layout, and no
+// timer asks for more.
+func TestWindowDrawsChangeOnce(t *testing.T) {
+	text := state.NewSignal("Go")
+	w := offscreen.NewWindow(primitives.VBox(primitives.Text("").ContentSignal(text), primitives.Text("below")))
+	defer w.Close()
+	for end := time.Now().Add(300 * time.Millisecond); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		w.Draw()
+	}
+	for _, s := range []string{"Stop", "Two\nlines", ""} {
+		text.Set(s)
+		if _, changed := w.Draw(); !changed {
+			t.Fatalf("%q is not drawn", s)
+		}
+		time.Sleep(100 * time.Millisecond)
+		if w.Changed() {
+			t.Errorf("%q needs more than one frame", s)
+		}
 	}
 }

@@ -125,8 +125,8 @@ func New(opts ...Option) *App {
 				setter.SetNeedsRedraw(true)
 			}
 		}
-		if a.window != nil && a.window.wp != nil {
-			a.window.wp.RequestRedraw()
+		if a.window != nil {
+			a.window.requestRedraw()
 		}
 	})
 
