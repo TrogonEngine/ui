@@ -62,7 +62,13 @@ func (p PopoverPainter) PaintTooltip(canvas widget.Canvas, st *popover.TooltipPa
 		Min: geometry.Pt(st.Bounds.Min.X+m3TooltipPadH, st.Bounds.Min.Y),
 		Max: geometry.Pt(st.Bounds.Max.X-m3TooltipPadH, st.Bounds.Max.Y),
 	}
-	canvas.DrawText(st.Text, textBounds, m3TooltipFontSize, textColor, false, m3TooltipTextAlign)
+	if len(st.Lines) == 0 {
+		canvas.DrawText(st.Text, textBounds, m3TooltipFontSize, textColor, false, m3TooltipTextAlign)
+		return
+	}
+	for _, line := range st.Lines {
+		canvas.DrawText(line.Text, line.Bounds, m3TooltipFontSize, textColor, false, m3TooltipTextAlign)
+	}
 }
 
 // resolvePopoverColors returns background, border, and shadow colors for the popover.

@@ -178,11 +178,10 @@ func (t *Tooltip) show(ctx widget.Context) {
 		t.cfg.visibleSignal.Set(true)
 	}
 
-	// Calculate tooltip size from text.
-	tooltipSize := t.calculateTooltipSize()
+	tooltipSize, lines := t.layoutText()
 
 	// Create the overlay widget.
-	t.overlayWidget = newTooltipOverlay(t.cfg.tooltipText, t.painter, t.cfg.placement, tooltipSize)
+	t.overlayWidget = newTooltipOverlay(t.cfg.tooltipText, lines, t.painter, t.cfg.placement, tooltipSize)
 
 	// Position relative to trigger.
 	triggerBounds := triggerBoundsOf(t.cfg.trigger)
@@ -236,17 +235,28 @@ func (t *Tooltip) hide(ctx widget.Context) {
 	t.SetNeedsRedraw(true)
 }
 
-// calculateTooltipSize returns the tooltip size for its text.
-func (t *Tooltip) calculateTooltipSize() geometry.Size {
-	textWidth := render.TextWidth(t.cfg.tooltipText, t.cfg.tooltipFontSize, false)
-	if textWidth > t.cfg.maxWidth {
-		textWidth = t.cfg.maxWidth
+// layoutText breaks the tooltip text into lines no wider than the maximum
+// width. It returns the size of the tooltip around them, and the lines placed
+// relative to its top-left corner, or nil if there is only one.
+func (t *Tooltip) layoutText() (geometry.Size, []TooltipLine) {
+	m := render.NewTextMeasurer(widget.TextStyle{FontSize: t.cfg.tooltipFontSize})
+	block := m.Break(t.cfg.tooltipText, t.cfg.maxWidth, 0)
+	padH, padV := t.cfg.tooltipPaddingH, t.cfg.tooltipPaddingV
+	size := geometry.Sz(block.Width+padH*2, t.cfg.tooltipFontSize+padV*2)
+	if len(block.Lines) == 1 {
+		return size, nil
 	}
 
-	width := textWidth + t.cfg.tooltipPaddingH*2
-	height := t.cfg.tooltipFontSize + t.cfg.tooltipPaddingV*2
-
-	return geometry.Sz(width, height)
+	lineH := m.LineHeight()
+	lines := make([]TooltipLine, len(block.Lines))
+	for i, line := range block.Lines {
+		lines[i] = TooltipLine{
+			Text:   line,
+			Bounds: geometry.NewRect(padH, padV+float32(i)*lineH, block.Width, lineH),
+		}
+	}
+	size.Height = float32(len(lines))*lineH + padV*2
+	return size, lines
 }
 
 // Mount creates signal bindings for push-based invalidation.
@@ -271,15 +281,17 @@ type tooltipOverlay struct {
 	widget.WidgetBase
 
 	text      string
+	lines     []TooltipLine // relative to the bounds; nil for a single line
 	painter   Painter
 	placement Placement
 	size      geometry.Size
 }
 
 // newTooltipOverlay creates a new tooltip overlay widget.
-func newTooltipOverlay(text string, painter Painter, placement Placement, size geometry.Size) *tooltipOverlay {
+func newTooltipOverlay(text string, lines []TooltipLine, painter Painter, placement Placement, size geometry.Size) *tooltipOverlay {
 	to := &tooltipOverlay{
 		text:      text,
+		lines:     lines,
 		painter:   painter,
 		placement: placement,
 		size:      size,
@@ -300,9 +312,16 @@ func (to *tooltipOverlay) Draw(_ widget.Context, canvas widget.Canvas) {
 		return
 	}
 
+	var lines []TooltipLine
+	for _, line := range to.lines {
+		line.Bounds = line.Bounds.Translate(to.Bounds().Min)
+		lines = append(lines, line)
+	}
+
 	to.painter.PaintTooltip(canvas, &TooltipPaintState{
 		Bounds:    to.Bounds(),
 		Text:      to.text,
+		Lines:     lines,
 		Placement: to.placement,
 	})
 }

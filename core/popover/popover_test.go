@@ -2,6 +2,7 @@ package popover_test
 
 import (
 	"image"
+	"strings"
 	"testing"
 	"time"
 
@@ -2116,5 +2117,42 @@ func TestTooltip_MeasuresText(t *testing.T) {
 	narrow, wide := size("iiiiiiii"), size("WWWWWWWW")
 	if wide.Width < narrow.Width+40 {
 		t.Errorf("wide text = %v, narrow text = %v: want glyph advances, not a per-rune estimate", wide, narrow)
+	}
+}
+
+func TestTooltip_WrapsToMaxWidth(t *testing.T) {
+	const text = "This is a long tooltip that has to wrap\nand has a second paragraph"
+	tip := showTooltip(t, popover.TooltipText(text), popover.MaxWidth(150))
+	canvas := &recordingCanvas{}
+	tip.Draw(widget.NewContext(), canvas)
+
+	bounds := canvas.drawRoundRects[0].r
+	if bounds.Width() > 150+2*8 {
+		t.Errorf("tooltip is %v wide, want at most 150 plus padding", bounds.Width())
+	}
+	if len(canvas.drawTexts) < 4 {
+		t.Fatalf("painted %d lines, want the text wrapped", len(canvas.drawTexts))
+	}
+	words := make([]string, 0, 16)
+	for i, line := range canvas.drawTexts {
+		words = append(words, strings.Fields(line.text)...)
+		if !bounds.Intersects(line.bounds) || line.bounds.Min.Y < bounds.Min.Y || line.bounds.Max.Y > bounds.Max.Y {
+			t.Errorf("line %d at %v is outside the tooltip %v", i, line.bounds, bounds)
+		}
+	}
+	if got, want := strings.Join(words, " "), strings.Join(strings.Fields(text), " "); got != want {
+		t.Errorf("painted %q, want %q", got, want)
+	}
+}
+
+func TestTooltip_ShortTextStaysOnOneLine(t *testing.T) {
+	tip := showTooltip(t, popover.TooltipText("Save file"))
+	canvas := &recordingCanvas{}
+	tip.Draw(widget.NewContext(), canvas)
+	if len(canvas.drawTexts) != 1 || canvas.drawTexts[0].text != "Save file" {
+		t.Errorf("painted %+v, want one line", canvas.drawTexts)
+	}
+	if h := canvas.drawRoundRects[0].r.Height(); h != 24 {
+		t.Errorf("height = %v, want 24", h)
 	}
 }

@@ -37,3 +37,16 @@ func MeasureText(s string, style widget.TextStyle) geometry.Size {
 	m := render.NewTextMeasurer(style)
 	return geometry.Sz(m.Width(s), m.LineHeight())
 }
+
+// WrapText breaks s into the lines a [primitives.Text] of the given style
+// would show in maxWidth. Newlines always break. Longer lines break at spaces,
+// which are dropped, and a word wider than maxWidth is split between grapheme
+// clusters. A maxWidth that is not positive breaks at newlines only.
+//
+// Each line fits maxWidth as measured by [MeasureText], give or take half a
+// pixel.
+//
+// [primitives.Text]: https://pkg.go.dev/github.com/gogpu/ui/primitives#Text
+func WrapText(s string, style widget.TextStyle, maxWidth float32) []string {
+	return render.NewTextMeasurer(style).Break(s, maxWidth, 0).Lines
+}
