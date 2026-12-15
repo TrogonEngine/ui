@@ -1,6 +1,10 @@
 package dropdown
 
-import "github.com/gogpu/ui/state"
+import (
+	"slices"
+
+	"github.com/gogpu/ui/state"
+)
 
 // Option configures a dropdown during construction.
 type Option func(*config)
@@ -20,6 +24,20 @@ type config struct {
 	painter             Painter
 	signal              state.Signal[int]
 	a11yHint            string
+
+	searchable        bool
+	searchPlaceholder string
+	noMatches         string
+	itemHeight        float32
+	paintItem         ItemPainter
+	onHighlight       func(index int, value string)
+}
+
+// list reports whether the menu is a [listMenu], which has a search field,
+// headings or items that are drawn differently.
+func (c *config) list(items []ItemDef) bool {
+	return c.searchable || c.paintItem != nil || c.onHighlight != nil ||
+		slices.ContainsFunc(items, func(it ItemDef) bool { return it.Group != "" })
 }
 
 // defaultMaxVisible is the default number of visible items before scrolling.
@@ -191,5 +209,48 @@ func Signal(s state.Signal[int]) Option {
 func A11yHint(hint string) Option {
 	return func(c *config) {
 		c.a11yHint = hint
+	}
+}
+
+// Searchable puts a search field at the top of the menu. Typing shows the items
+// that have all the typed words in their text, in [ItemDef.Keywords] or in
+// [ItemDef.Group], the best first. Case and accents do not matter. Typing while
+// the menu is closed opens it.
+func Searchable(on bool) Option {
+	return func(c *config) {
+		c.searchable = on
+	}
+}
+
+// SearchPlaceholder sets what the empty search field shows. The default is
+// "Search".
+func SearchPlaceholder(text string) Option {
+	return func(c *config) {
+		c.searchPlaceholder = text
+	}
+}
+
+// NoMatches sets what the menu shows if a search finds nothing. The default is
+// "Nothing found".
+func NoMatches(text string) Option {
+	return func(c *config) {
+		c.noMatches = text
+	}
+}
+
+// PaintItem lets paint draw the items of the menu, all as high as given. The
+// menu draws what is behind them.
+func PaintItem(height float32, paint ItemPainter) Option {
+	return func(c *config) {
+		c.itemHeight, c.paintItem = height, paint
+	}
+}
+
+// OnHighlight sets a function to call when the pointer or the keys highlight
+// another item of the open menu, for example to show what it would do. When the
+// menu closes it is called with -1, before that of [OnChange].
+func OnHighlight(fn func(index int, value string)) Option {
+	return func(c *config) {
+		c.onHighlight = fn
 	}
 }
