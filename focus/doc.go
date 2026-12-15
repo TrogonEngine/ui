@@ -34,6 +34,18 @@
 // [Manager.HandleDirectionalKey], so text fields, sliders and lists keep
 // the arrows they use.
 //
+// # Focus Scopes
+//
+// A [Scope] groups a subtree such as a dialog, panel, menu or game screen.
+// It remembers its last focused widget and restores it when focus comes
+// back through [Manager.EnterScope] or a directional move. A trapping
+// scope keeps Tab and directional moves inside it:
+//
+//	fm.SetScope(dialogBody, focus.Scope{Trap: true})
+//	fm.EnterScope(dialogBody) // remembered widget, or the first one
+//	...
+//	fm.RemoveScope(dialogBody) // when the dialog is gone for good
+//
 // # Keyboard Shortcuts
 //
 // The manager supports global keyboard shortcuts that are checked before
