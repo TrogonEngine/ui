@@ -70,6 +70,22 @@ func newControl(w, h float32) widget.Widget {
 	return c
 }
 
+// field is a control that fills its width, like a text field.
+type field struct{ control }
+
+func (b *field) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
+}
+
+func newFillingControl(w, h float32) widget.Widget {
+	c := &field{control{w: w, h: h}}
+	c.SetVisible(true)
+	return c
+}
+
 func problems(b *p.BoxWidget) string {
 	var out []string
 	for _, x := range widget.LayoutProblems(b) {
@@ -162,7 +178,25 @@ func TestLayoutRules(t *testing.T) {
 		{"a column that does not", p.VBox(block(240, 10), p.HBox(p.Expanded(newControl(50, 20)), p.Expanded(newControl(50, 20)))), at(600, 90),
 			"0,0 600×30 | 0,0 240×10 | 0,10 600×20", ""},
 		{"a row that hugs shares what its children want", p.HBox(p.Expanded(newControl(30, 10)), p.Expanded(newControl(70, 10))).Hug(true), at(600, 90),
-			"0,0 100×10 | 0,0 50×10 | 50,0 50×10", ""},
+			"0,0 100×10 | 0,0 50×10 | 50,0 50×10", "squeezed child 1 needs 70 wide has 50"},
+		{"a column that hugs is wide enough for a control that fills it", p.VBox(block(30, 10), newFillingControl(100, 20)).Hug(true), at(600, 90),
+			"0,0 100×30 | 0,0 30×10 | 0,10 100×20", ""},
+		{"and for the label of a button that fills it", p.VBox(block(30, 10), p.Sized(newControl(80, 20), p.Fill(), none)).Hug(true), at(600, 90),
+			"0,0 80×30 | 0,0 30×10 | 0,10 80×20", ""},
+		{"but not for a text that fills it", p.VBox(block(100, 10), p.Sized(text(15), p.Fill(), none)).Hug(true), at(600, 90),
+			"0,0 100×50 | 0,0 100×10 | 0,10 100×40", ""},
+		{"a row that hugs a field stretches", p.VBox(block(200, 10), p.HBox(block(30, 10), newFillingControl(100, 20)).Hug(true)).Hug(true), at(600, 90),
+			"0,0 200×30 | 0,0 200×10 | 0,10 200×20", ""},
+		{"and widens a narrow column", p.VBox(block(20, 10), p.HBox(block(30, 10), newFillingControl(100, 20)).Hug(true)).Hug(true), at(600, 90),
+			"0,0 130×30 | 0,0 20×10 | 0,10 130×20", ""},
+		{"also one whose width is set", p.VBox(p.HBox(block(30, 10), p.Spacer(), block(30, 10)).Hug(true)).Hug(true), tight(300, 90),
+			"0,0 300×90 | 0,0 300×10", ""},
+		{"hidden children leave no gap", p.HBox(block(10, 10), p.Sized(block(50, 50), none, none).Show(false), block(10, 10)).Gap(5), at(600, 90),
+			"0,0 25×10 | 0,0 10×10 | 0,0 0×0 | 15,0 10×10", ""},
+		{"a hidden filling child takes no share", p.HBox(p.Sized(block(5, 10), p.Fill(), none).Show(false), p.Sized(block(5, 10), p.Fill(), none)), at(100, 90),
+			"0,0 100×10 | 0,0 0×0 | 0,0 100×10", ""},
+		{"a grid skips hidden cells", p.Grid(2, p.Sized(block(50, 50), none, none).Show(false), newControl(10, 10), newControl(10, 10)).Gap(2), at(300, 300),
+			"0,0 22×10 | 0,0 0×0 | 0,0 10×10 | 12,0 10×10", ""},
 		{"centers on whole pixels", p.VBox(block(5, 5)).CrossAlign(p.CrossAxisCenter).MainAlign(p.MainAxisCenter), tight(20, 20),
 			"0,0 20×20 | 8,8 5×5", ""},
 

@@ -86,7 +86,7 @@ func (b *BoxWidget) inside(c geometry.Constraints) geometry.Constraints {
 func (b *BoxWidget) layoutStack(ctx widget.Context, c geometry.Constraints) geometry.Size {
 	c = b.applyExplicitConstraints(c)
 	inner := b.inside(c)
-	children := b.Children()
+	children := shown(b.Children())
 	b.problems = b.problems[:0]
 
 	// Children with a size of their own decide how large the stack is, and
@@ -103,12 +103,12 @@ func (b *BoxWidget) layoutStack(ctx widget.Context, c geometry.Constraints) geom
 			own.MaxHeight = geometry.Infinity
 		}
 		s, _ := widget.MeasureChild(w, ctx, own)
-		if x.flex(w, true) == widget.FlexFill {
+		if x.flex(w, true) == widget.FlexFill && !hugs(w, true) {
 			fillX = true
 		} else {
 			size.Width = max(size.Width, s.Width)
 		}
-		if y.flex(w, false) == widget.FlexFill {
+		if y.flex(w, false) == widget.FlexFill && !hugs(w, false) {
 			fillY = true
 		} else {
 			size.Height = max(size.Height, s.Height)
@@ -162,7 +162,7 @@ func (b *BoxWidget) finish(c geometry.Constraints, content geometry.Size) geomet
 func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geometry.Size {
 	c = b.applyExplicitConstraints(c)
 	inner := b.inside(c)
-	children := b.Children()
+	children := shown(b.Children())
 	b.problems = b.problems[:0]
 	if len(children) == 0 {
 		return b.finish(c, geometry.Size{})
@@ -175,13 +175,18 @@ func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geome
 		most = max(0, (inner.MaxWidth-gap*(count-1))/count)
 	}
 	column := max(0, (inner.MinWidth-gap*(count-1))/count)
-	if flexOf(children, true, false, b.hug) == widget.FlexFill && most < geometry.Infinity {
+	if !b.hug && flexOf(children, true, false) == widget.FlexFill && most < geometry.Infinity {
 		column = most
 	}
 	if column < most {
 		for _, w := range children {
-			s, _ := widget.MeasureChild(w, ctx, geometry.Constraints{MaxWidth: most, MaxHeight: geometry.Infinity})
-			column = max(column, min(s.Width, most))
+			own := geometry.Constraints{MaxWidth: most, MaxHeight: geometry.Infinity}
+			if b.hug && widget.LayoutFlexOf(content(w), true) == widget.FlexFill {
+				own.MaxWidth = geometry.Infinity // or a text field takes the most
+			}
+			if s, _ := widget.MeasureChild(w, ctx, own); s.Width < geometry.Infinity {
+				column = max(column, min(s.Width, most))
+			}
 		}
 	}
 

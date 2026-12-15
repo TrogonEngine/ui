@@ -104,7 +104,8 @@ type flexItem struct {
 	ext     Extent // along the main axis
 	flex    widget.Flex
 	stretch bool // takes the cross size of the box
-	fills   bool // has no cross size of its own
+	fills   bool // follows the cross size of the box
+	hugs    bool // fills, but also has a cross size of its own
 
 	c           geometry.Constraints // what it was last measured for
 	laidOut     bool                 // its layout is the one for c
@@ -139,7 +140,7 @@ func (b *BoxWidget) layoutFlex(ctx widget.Context, constraints geometry.Constrai
 	// Snapshot the child list once per pass. A child removed from inside its
 	// own Layout must not shift the slice under us (GTK save-next / Flutter
 	// toList equivalent).
-	children := b.Children()
+	children := shown(b.Children())
 	var buf [maxStackItems]flexItem
 	f := flex{axis: a, items: buf[:0], in: a.limits(b.inside(constraints)), gap: b.style.Gap, hug: b.hug}
 	if len(children) > len(buf) {
@@ -156,6 +157,8 @@ func (b *BoxWidget) layoutFlex(ctx widget.Context, constraints geometry.Constrai
 		it.flex = it.ext.flex(w, bool(a))
 		cross := extentOf(w, !bool(a), false)
 		it.stretch = cross.mode == extentFill || stretch && cross.mode == extentAuto
+		it.hugs = cross.mode == extentAuto && hugs(w, !bool(a))
+		it.stretch = it.stretch || it.hugs
 		if !full {
 			it.fills = cross.flex(w, !bool(a)) == widget.FlexFill
 			it.stretch = it.stretch || it.fills && b.hug
@@ -222,7 +225,7 @@ func (f *flex) across(it *flexItem) limits {
 // more.
 func (f *flex) natural(ctx widget.Context, it *flexItem) {
 	l := f.across(it)
-	if l.maxMain = f.in.maxMain; it.flex == widget.FlexRigid {
+	if l.maxMain = f.in.maxMain; it.flex == widget.FlexRigid || it.flex == widget.FlexFill && f.hug {
 		l.maxMain = geometry.Infinity
 	}
 	f.try(ctx, it, l)
@@ -244,8 +247,10 @@ func (f *flex) settleWidth(ctx widget.Context, explicit bool) {
 		if it := &f.items[i]; !it.fills {
 			f.natural(ctx, it)
 			width, found = max(width, it.cross), true
-		} else if !f.hug {
+		} else if !f.hug && !it.hugs {
 			width, found = f.in.maxCross, true
+		} else if v := f.wanted(ctx, it); v > 0 {
+			width, found = max(width, v), true
 		}
 	}
 	if !found && f.in.maxCross < geometry.Infinity {
@@ -254,6 +259,47 @@ func (f *flex) settleWidth(ctx widget.Context, explicit bool) {
 	if width = min(width, f.in.maxCross); explicit || !found || width < geometry.Infinity {
 		f.in.minCross, f.in.maxCross = f.setCross(width)
 	}
+}
+
+// wanted returns the width that a filling child is best used at, or 0 if any
+// will do. Controls have one, such as a text field or a button with its
+// label, and so do boxes that hug. Text that is told to fill wraps instead.
+func (f *flex) wanted(ctx widget.Context, it *flexItem) float32 {
+	w := content(it.w)
+	if b, ok := w.(*BoxWidget); ok && !b.hug {
+		return 0
+	}
+	if extentOf(it.w, true, false).mode == extentFill && widget.LayoutFlexOf(w, true) == widget.FlexShrink {
+		return 0
+	}
+	size, _ := widget.MeasureChild(it.w, ctx, geometry.Constraints{MaxWidth: geometry.Infinity, MaxHeight: geometry.Infinity})
+	it.laidOut = false
+	if size.Width >= geometry.Infinity {
+		return 0
+	}
+	return size.Width
+}
+
+// content returns the widget inside the wrappers of this package.
+func content(w widget.Widget) widget.Widget {
+	for {
+		switch x := w.(type) {
+		case *SizedWidget:
+			w = x.child
+		case *ExpandedWidget:
+			w = x.child
+		default:
+			return w
+		}
+	}
+}
+
+// hugs reports whether a widget fills the space it is given, and is as large
+// as its content if it has the choice: a box with [BoxWidget.Hug] and a
+// filling child.
+func hugs(w widget.Widget, horizontal bool) bool {
+	b, ok := content(w).(*BoxWidget)
+	return ok && b.hug && widget.LayoutFlexOf(w, horizontal) == widget.FlexFill
 }
 
 func (f *flex) setCross(v float32) (float32, float32) {
@@ -268,7 +314,7 @@ func (f *flex) setCross(v float32) (float32, float32) {
 func (f *flex) settleHeight(ctx widget.Context, explicit bool) {
 	height, found := f.in.minCross, false
 	for i := range f.items {
-		if it := &f.items[i]; !it.fills || !f.hug {
+		if it := &f.items[i]; !it.fills || !f.hug || it.hugs {
 			height, found = max(height, it.cross), true
 		}
 	}
@@ -297,7 +343,10 @@ func (f *flex) measure(ctx widget.Context, b *BoxWidget) (used, floor float32) {
 			used += it.main
 			continue
 		}
-		if it.main = it.ext.clamp(it.main); endless && it.main > 0 {
+		if it.main = it.ext.clamp(it.main); it.main >= geometry.Infinity {
+			it.main = f.in.maxMain // such as a list, which has no size of its own
+		}
+		if endless && it.main > 0 && (!f.hug || it.main >= geometry.Infinity) {
 			b.report(it.w, widget.ProblemEndless, bool(f.axis), it.main, it.main)
 		}
 		if endless {
@@ -384,8 +433,20 @@ func (f *flex) share(ctx widget.Context, b *BoxWidget, used, floor float32) floa
 		l.minMain, l.maxMain = size, size
 		f.try(ctx, it, l)
 		used += it.main
+		need := it.ext.min
 		if size <= tolerance && !isSpace(it.w) {
-			b.report(it.w, widget.ProblemSqueezed, bool(f.axis), max(1, it.ext.min), size)
+			need = max(1, need)
+		}
+		if f.axis == horizontal && widget.LayoutFlexOf(content(it.w), true) == widget.FlexRigid {
+			// A button gets its share, but may need more for its label.
+			l := f.across(it)
+			l.maxMain = geometry.Infinity
+			own, current := widget.MeasureChild(it.w, ctx, f.constraints(l))
+			it.laidOut = it.laidOut && !current
+			need = max(need, own.Width)
+		}
+		if size < need-slack {
+			b.report(it.w, widget.ProblemSqueezed, bool(f.axis), need, size)
 		}
 	}
 	return used
@@ -433,15 +494,8 @@ func (f *flex) shrink(ctx widget.Context, used, over float32) float32 {
 
 // isSpace reports whether a child only keeps its siblings apart.
 func isSpace(w widget.Widget) bool {
-	switch w := w.(type) {
-	case *ExpandedWidget:
-		return isSpace(w.child)
-	case *SizedWidget:
-		return isSpace(w.child)
-	case *BoxWidget:
-		return w.ChildCount() == 0
-	}
-	return false
+	b, ok := content(w).(*BoxWidget)
+	return ok && b.ChildCount() == 0
 }
 
 // placeLine positions items in a line that starts at top on the cross axis
@@ -556,19 +610,19 @@ func (b *BoxWidget) LayoutFlex(horizontal bool) widget.Flex {
 	if b.wrap && main {
 		return widget.FlexShrink
 	}
-	return flexOf(b.Children(), horizontal, main, b.hug)
+	return flexOf(b.Children(), horizontal, main)
 }
 
 // flexOf returns how a container of children follows the space it gets.
-func flexOf(children []widget.Widget, horizontal, main, hug bool) widget.Flex {
+func flexOf(children []widget.Widget, horizontal, main bool) widget.Flex {
 	all := widget.FlexRigid
 	for _, w := range children {
+		if s, ok := w.(*SizedWidget); ok && s.hidden {
+			continue
+		}
 		switch extentOf(w, horizontal, main).flex(w, horizontal) {
 		case widget.FlexFill:
-			if !hug {
-				return widget.FlexFill
-			}
-			all = widget.FlexShrink
+			return widget.FlexFill
 		case widget.FlexShrink:
 			all = widget.FlexShrink
 		}

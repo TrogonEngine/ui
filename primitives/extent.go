@@ -2,6 +2,7 @@ package primitives
 
 import (
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -122,6 +123,8 @@ type SizedWidget struct {
 	width, height Extent
 	anchor        Anchor
 	offset        geometry.Point
+	hidden        bool
+	show          state.ReadonlySignal[bool]
 }
 
 // Sized sets how wide and how high a widget is in its container:
@@ -156,6 +159,60 @@ func (s *SizedWidget) Anchor(a Anchor) *SizedWidget {
 func (s *SizedWidget) Offset(x, y float32) *SizedWidget {
 	relayout(s, &s.offset, geometry.Pt(x, y))
 	return s
+}
+
+// Show makes the widget appear or disappear. A widget that is not shown
+// takes no space in its container and leaves no gap, unlike one that is only
+// made invisible with SetVisible.
+func (s *SizedWidget) Show(show bool) *SizedWidget {
+	relayout(s, &s.hidden, !show)
+	s.SetVisible(show)
+	return s
+}
+
+// ShowSignal makes [SizedWidget.Show] follow a signal.
+func (s *SizedWidget) ShowSignal(show state.ReadonlySignal[bool]) *SizedWidget {
+	s.show = show
+	return s.Show(show.Get())
+}
+
+// Mount follows the signal of [SizedWidget.ShowSignal].
+func (s *SizedWidget) Mount(ctx widget.Context) {
+	if s.show == nil {
+		return
+	}
+	s.Show(s.show.Get())
+	if sched := ctx.Scheduler(); sched != nil {
+		s.AddBinding(showBinding(s.show.SubscribeForever(func(show bool) {
+			s.Show(show)
+			sched.MarkDirty(s)
+		})))
+	}
+}
+
+// Unmount ends what Mount started, through the widget's bindings.
+func (s *SizedWidget) Unmount() {}
+
+type showBinding func()
+
+func (b showBinding) Unbind() { b() }
+
+// shown returns the children that take part in the layout, and gives the
+// others no size.
+func shown(children []widget.Widget) []widget.Widget {
+	out := children
+	for i, w := range children {
+		s, ok := w.(*SizedWidget)
+		if ok && s.hidden {
+			s.SetBounds(geometry.FromPointSize(s.Position(), geometry.Size{}))
+			if len(out) == len(children) {
+				out = append([]widget.Widget(nil), children[:i]...)
+			}
+		} else if len(out) < len(children) {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // Layout lays the child out in its width and height.

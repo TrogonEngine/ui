@@ -1,6 +1,11 @@
 package primitives
 
 import (
+	"image"
+	"math"
+
+	"golang.org/x/image/draw"
+
 	"github.com/gogpu/ui/a11y"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
@@ -29,6 +34,25 @@ type ImageWidget struct {
 	style  ImageStyle
 	source ImageSource
 	alt    string
+	scaled *image.RGBA // the picture at the size it was last drawn
+}
+
+// Pixels is an [ImageSource] that can be drawn. An [ImageWidget] shows a
+// placeholder for any other source.
+type Pixels interface {
+	ImageSource
+	Image() image.Image
+}
+
+// Picture returns an image as the source of an [ImageWidget].
+func Picture(img image.Image) Pixels { return picture{img} }
+
+type picture struct{ img image.Image }
+
+func (p picture) Image() image.Image { return p.img }
+func (p picture) Bounds() [2]float32 {
+	b := p.img.Bounds()
+	return [2]float32{float32(b.Dx()), float32(b.Dy())}
 }
 
 // Image creates a new image widget with the given source.
@@ -156,12 +180,8 @@ func (w *ImageWidget) Layout(_ widget.Context, constraints geometry.Constraints)
 	return resultSize
 }
 
-// Draw renders the image placeholder.
-//
-// The current implementation draws a light gray rectangle with a centered
-// cross to indicate the image area. Full image rendering requires a Canvas
-// implementation that supports DrawImage, which will be provided by the
-// rendering backend.
+// Draw draws the picture as [ImageWidget.Fit] says, or a light gray box with
+// a cross if the source has no pixels.
 func (w *ImageWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 	if !w.IsVisible() {
 		return
@@ -169,6 +189,10 @@ func (w *ImageWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 
 	bounds := w.Bounds()
 	if bounds.IsEmpty() {
+		return
+	}
+	if p, ok := w.source.(Pixels); ok {
+		w.drawPicture(canvas, bounds, p.Image())
 		return
 	}
 
@@ -200,6 +224,42 @@ func (w *ImageWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 			crossColor, 1,
 		)
 	}
+}
+
+func (w *ImageWidget) drawPicture(canvas widget.Canvas, bounds geometry.Rect, img image.Image) {
+	from := img.Bounds()
+	if from.Empty() {
+		return
+	}
+	x, y := bounds.Width()/float32(from.Dx()), bounds.Height()/float32(from.Dy())
+	switch w.style.Fit {
+	case ImageFitContain:
+		x = min(x, y)
+		y = x
+	case ImageFitCover:
+		x = max(x, y)
+		y = x
+	case ImageFitNone:
+		x, y = 1, 1
+	}
+	round := func(v float32) int { return max(1, int(math.Round(float64(v)))) }
+	size := image.Rect(0, 0, round(float32(from.Dx())*x), round(float32(from.Dy())*y))
+	if size.Size() != from.Size() {
+		if w.scaled == nil || w.scaled.Rect != size {
+			w.scaled = image.NewRGBA(size)
+			draw.CatmullRom.Scale(w.scaled, size, img, from, draw.Src, nil)
+		}
+		img = w.scaled
+	}
+	if w.style.Radius > 0 {
+		canvas.PushClipRoundRect(bounds, w.style.Radius)
+	} else {
+		canvas.PushClip(bounds)
+	}
+	canvas.DrawImage(img, geometry.Pt(
+		float32(math.Round(float64(bounds.Center().X-float32(size.Dx())/2))),
+		float32(math.Round(float64(bounds.Center().Y-float32(size.Dy())/2)))))
+	canvas.PopClip()
 }
 
 // Event returns false. Image widgets do not consume events.
