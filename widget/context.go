@@ -307,7 +307,8 @@ type PointerCapturer interface {
 //	}
 type GPUTextureProvider interface {
 	// CreateGPUTexture allocates an offscreen GPU texture of the given size
-	// in logical pixels. Returns the texture view (as any; concrete type is
+	// in physical pixels (texels); callers multiply logical sizes by
+	// [Context.Scale]. Returns the texture view (as any; concrete type is
 	// gpucontext.TextureView) and a release function that must be called when
 	// the texture is no longer needed. Returns nil, nil if GPU is not available.
 	CreateGPUTexture(width, height int) (any, func())
