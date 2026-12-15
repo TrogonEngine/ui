@@ -3,7 +3,6 @@ package render
 import (
 	"math"
 
-	"github.com/gogpu/gg/text"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -13,30 +12,21 @@ import (
 // TextMeasurer resolves the same face [Canvas] and [SceneCanvas] draw with, so
 // a box sized from it holds the text that is painted into it later.
 type TextMeasurer struct {
-	face text.Face // nil when no font could be loaded
-	size float32
+	textFaces
 }
 
-// NewTextMeasurer returns a measurer for text painted in the given style.
-// Color and Align do not affect measurement.
-//
-// An upright style without a FontFamily uses the embedded font, as
-// [widget.Canvas.DrawText] does. Any other style resolves through the global
-// [FontRegistry], as [widget.StyledTextDrawer] does.
-func NewTextMeasurer(style widget.TextStyle) TextMeasurer {
-	m := TextMeasurer{size: style.FontSize}
-	if style.FontFamily == "" && !style.Italic {
-		m.face = defaultCaretFace(style.FontSize, style.Bold)
-	} else if source := resolveStyledFontSource(style); source != nil {
-		m.face = source.Face(float64(style.FontSize))
-	}
-	return m
+// NewTextMeasurer returns a measurer for text painted in the given style under
+// ctx, whose theme chooses the family of a style that has none and the
+// fallback families. See [widget.TextFontsOf]. Color and Align do not affect
+// measurement.
+func NewTextMeasurer(ctx widget.Context, style widget.TextStyle) TextMeasurer {
+	return TextMeasurer{resolveTextFaces(style, widget.TextFontsOf(ctx))}
 }
 
 // TextWidth returns the width to reserve for s painted by
-// [widget.Canvas.DrawText] at the given font size and weight.
-func TextWidth(s string, fontSize float32, bold bool) float32 {
-	return NewTextMeasurer(widget.TextStyle{FontSize: fontSize, Bold: bold}).Width(s)
+// [widget.Canvas.DrawText] under ctx at the given font size and weight.
+func TextWidth(ctx widget.Context, s string, fontSize float32, bold bool) float32 {
+	return NewTextMeasurer(ctx, widget.TextStyle{FontSize: fontSize, Bold: bold}).Width(s)
 }
 
 // Width returns the width to reserve for s on a single line.
@@ -46,30 +36,28 @@ func TextWidth(s string, fontSize float32, bold bool) float32 {
 // Layout cannot know which one will paint, so the wider advance is used and
 // the text fits either way. They differ by a few percent at most.
 //
-// When a custom shaper is installed only its advance counts. It may join or
-// reorder letters, and text.Measure ignores it (gogpu/gg#577), so the sum of
-// the per-rune advances says nothing about the text it produces.
+// When a custom shaper is installed both paint its glyphs, so only its advance
+// counts. It may join or reorder letters, and text.Measure ignores it
+// (gogpu/gg#577), so the sum of the per-rune advances says nothing about the
+// text it produces.
 func (m TextMeasurer) Width(s string) float32 {
 	if s == "" {
 		return 0
 	}
 	if m.face == nil {
-		return float32(len([]rune(s))) * m.size * approxCharWidthRatio
+		return float32(len([]rune(s))) * float32(m.size) * approxCharWidthRatio
 	}
-	w := text.MeasureText(s, m.face)
-	if _, builtin := text.GetShaper().(*text.OwnShaper); builtin {
-		hinted, _ := text.Measure(s, m.face)
-		w = math.Max(w, hinted)
-	}
-	return float32(w)
+	runs := m.runs(s)
+	return float32(math.Max(shapedWidth(runs), drawnWidth(runs)))
 }
 
 // LineHeight returns the font's natural line box: ascent, descent and line
 // gap, rounded to a whole pixel because the canvases snap text to the pixel
-// grid and a fractional pitch would space the lines unevenly.
+// grid and a fractional pitch would space the lines unevenly. It is that of the
+// style's own font even where a fallback font paints some of the text.
 func (m TextMeasurer) LineHeight() float32 {
 	if m.face == nil {
-		return m.size * approxLineHeightRatio
+		return float32(m.size) * approxLineHeightRatio
 	}
 	return float32(math.Round(m.face.Metrics().LineHeight()))
 }

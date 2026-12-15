@@ -244,7 +244,7 @@ func (w *Widget) computeDialogBounds(ctx widget.Context, windowSize geometry.Siz
 // computeActionRects returns the action button rects, sized to their labels and
 // laid out right-to-left. Painting and hit testing both use it, so a click
 // lands on the button that was drawn.
-func computeActionRects(dialogBounds geometry.Rect, actions []Action) []geometry.Rect {
+func computeActionRects(ctx widget.Context, dialogBounds geometry.Rect, actions []Action) []geometry.Rect {
 	if len(actions) == 0 {
 		return nil
 	}
@@ -254,7 +254,7 @@ func computeActionRects(dialogBounds geometry.Rect, actions []Action) []geometry
 	y := dialogBounds.Max.Y - dialogPadding - actionHeight
 
 	for i := len(actions) - 1; i >= 0; i-- {
-		btnWidth := render.TextWidth(actions[i].Label, actionFontSize, false) + actionPaddingX*2
+		btnWidth := render.TextWidth(ctx, actions[i].Label, actionFontSize, false) + actionPaddingX*2
 		x -= btnWidth
 		rects[i] = geometry.NewRect(x, y, btnWidth, actionHeight)
 		x -= actionSpacing
@@ -326,7 +326,7 @@ func (s *surfaceWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	dialogBounds := d.computeDialogBounds(ctx, windowSize)
 
 	// Pre-compute action button rects (ADR-034 Phase 4).
-	actionRects := computeActionRects(dialogBounds, d.cfg.actions)
+	actionRects := computeActionRects(ctx, dialogBounds, d.cfg.actions)
 
 	// Delegate to painter for the dialog surface.
 	d.painter.PaintDialog(canvas, PaintState{
@@ -454,7 +454,7 @@ func (s *surfaceWidget) handleActionClick(ctx widget.Context, e *event.MouseEven
 	}
 
 	// Use the same pre-computed rects as painting (ADR-034 Phase 4).
-	actionRects := computeActionRects(dialogBounds, d.cfg.actions)
+	actionRects := computeActionRects(ctx, dialogBounds, d.cfg.actions)
 
 	for i, rect := range actionRects {
 		if rect.Contains(e.Position) {

@@ -222,6 +222,7 @@ func (w *Widget) Open(ctx widget.Context) {
 	// pick is matched back to the current list (pickFromMenu).
 	shown := w.resolvedItems()
 	w.menuWidget = newMenuWidget(
+		ctx,
 		shown,
 		w.selectedIndex,
 		w.cfg.maxVisibleItems,

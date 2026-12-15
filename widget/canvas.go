@@ -333,7 +333,7 @@ type TextModeController interface {
 //
 // TextStyle is used with [StyledTextDrawer] to render text with custom fonts
 // loaded through the plugin system or font registry. When FontFamily is empty,
-// the default embedded Inter font is used.
+// the canvas uses its own default; see [TextFonts].
 //
 // Example:
 //
@@ -346,7 +346,8 @@ type TextModeController interface {
 //	}
 type TextStyle struct {
 	// FontFamily is the font family name (e.g., "Inter", "NotoSansCJK").
-	// Empty string falls back to the default embedded font.
+	// Empty string means the canvas's default family, which is the theme's or
+	// else the embedded font.
 	FontFamily string
 
 	// FontSize is the font size in logical pixels.

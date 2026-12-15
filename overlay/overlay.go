@@ -144,6 +144,7 @@ func (s *Stack) Layout(ctx widget.Context, windowSize geometry.Size) {
 
 // Draw draws all overlays in bottom-to-top order.
 func (s *Stack) Draw(ctx widget.Context, canvas widget.Canvas) {
+	defer widget.UseTextFonts(ctx, canvas)()
 	for _, o := range s.overlays {
 		o.Draw(ctx, canvas)
 	}

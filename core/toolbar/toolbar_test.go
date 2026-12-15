@@ -1051,14 +1051,14 @@ func TestButtonItemWidth(t *testing.T) {
 
 	t.Run("icon only", func(t *testing.T) {
 		item := IconButton("A", icon.Add, nil)
-		if got := tb.buttonItemWidth(item); got != buttonItemSize {
+		if got := tb.buttonItemWidth(nil, item); got != buttonItemSize {
 			t.Errorf("width = %v, want %v", got, buttonItemSize)
 		}
 	})
 
 	t.Run("with label", func(t *testing.T) {
 		item := TextIconButton("Open File", icon.Menu, nil)
-		width := tb.buttonItemWidth(item)
+		width := tb.buttonItemWidth(nil, item)
 		if width <= buttonItemSize {
 			t.Errorf("width = %v, should be > %v for text+icon", width, buttonItemSize)
 		}
@@ -1066,7 +1066,7 @@ func TestButtonItemWidth(t *testing.T) {
 
 	t.Run("short label enforces min width", func(t *testing.T) {
 		item := TextIconButton("X", icon.Add, nil)
-		width := tb.buttonItemWidth(item)
+		width := tb.buttonItemWidth(nil, item)
 		if width < textButtonMinWidth {
 			t.Errorf("width = %v, should be >= %v", width, textButtonMinWidth)
 		}

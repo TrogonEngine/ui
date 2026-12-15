@@ -37,6 +37,9 @@ type Canvas struct {
 	transformStack []geometry.Point
 	// Current cumulative transform offset
 	currentOffset geometry.Point
+
+	// Fonts of text that names none, and fallback for all text.
+	textFonts widget.TextFonts
 }
 
 // NewCanvas creates a new Canvas wrapping the given gg.Context.
@@ -446,71 +449,22 @@ func ensureDefaultFonts() {
 	})
 }
 
-// DrawText draws text within the given bounding rectangle.
+// SetTextFonts implements [widget.TextFontSetter].
+func (c *Canvas) SetTextFonts(fonts widget.TextFonts) { c.textFonts = fonts }
+
+// TextFonts implements [widget.TextFontSetter].
+func (c *Canvas) TextFonts() widget.TextFonts { return c.textFonts }
+
+// DrawText draws text within the given bounding rectangle, in the family and
+// with the fallback of [Canvas.TextFonts].
 func (c *Canvas) DrawText(s string, bounds geometry.Rect, fontSize float32, color widget.Color, bold bool, align widget.TextAlign) {
-	if s == "" {
-		return
-	}
-
-	bounds = c.applyTransform(bounds)
-	if !c.isVisible(bounds) {
-		return
-	}
-
-	ensureDefaultFonts()
-
-	source := defaultRegular
-	if bold {
-		source = defaultBold
-	}
-	if source == nil {
-		return
-	}
-
-	face := source.Face(float64(fontSize))
-	c.dc.SetFont(face)
-	c.dc.SetRGBA(float64(color.R), float64(color.G), float64(color.B), float64(color.A))
-
-	// Calculate baseline Y by centering text vertically within bounds.
-	// Round to pixel grid for crisp text rendering.
-	metrics := face.Metrics()
-	textHeight := metrics.Ascent + metrics.Descent
-	baselineY := math.Round(float64(bounds.Min.Y) + (float64(bounds.Height())-textHeight)/2 + metrics.Ascent)
-
-	// Calculate x position based on alignment.
-	// Round to pixel grid.
-	w, _ := c.dc.MeasureString(s)
-	available := float64(bounds.Width())
-	x := float64(bounds.Min.X)
-	if w < available {
-		x += (available - w) * align.Float64()
-	}
-	x = math.Round(x)
-
-	c.dc.DrawString(s, x, baselineY)
+	c.DrawStyledText(s, bounds, widget.TextStyle{FontSize: fontSize, Bold: bold, Color: color, Align: align})
 }
 
 // MeasureText returns the width in pixels of the given text string
 // when rendered at the specified font size and weight.
 func (c *Canvas) MeasureText(s string, fontSize float32, bold bool) float32 {
-	if s == "" {
-		return 0
-	}
-
-	ensureDefaultFonts()
-
-	source := defaultRegular
-	if bold {
-		source = defaultBold
-	}
-	if source == nil {
-		return float32(len([]rune(s))) * fontSize * 0.5
-	}
-
-	face := source.Face(float64(fontSize))
-	c.dc.SetFont(face)
-	w, _ := c.dc.MeasureString(s)
-	return float32(w)
+	return c.MeasureStyledText(s, widget.TextStyle{FontSize: fontSize, Bold: bold})
 }
 
 // CaretOffsets implements [widget.TextCaretPositioner]. It returns the caret
@@ -518,14 +472,17 @@ func (c *Canvas) MeasureText(s string, fontSize float32, bold bool) float32 {
 // from the shaped form of the whole string so the caret agrees with the glyphs
 // this canvas draws.
 func (c *Canvas) CaretOffsets(s string, fontSize float32, bold bool) []float32 {
-	return caretOffsets(defaultCaretFace(fontSize, bold), s, fontSize)
+	return resolveTextFaces(widget.TextStyle{FontSize: fontSize, Bold: bold}, c.textFonts).caretOffsets(s)
 }
 
 // DrawStyledText draws text within the given bounding rectangle using
-// a font resolved from the global [FontRegistry]. This enables rendering
+// fonts resolved from the global [FontRegistry]. This enables rendering
 // with custom fonts (CJK, icon fonts, etc.) loaded via the plugin system.
 //
-// If the FontFamily is empty or not found, the default Inter font is used.
+// An empty FontFamily means the one in [Canvas.TextFonts]. If no family is
+// chosen or it is not registered, the default Inter font is used.
+//
+// With a custom shaper installed (text.SetShaper), the shaped glyphs are drawn.
 func (c *Canvas) DrawStyledText(s string, bounds geometry.Rect, style widget.TextStyle) {
 	if s == "" {
 		return
@@ -536,56 +493,62 @@ func (c *Canvas) DrawStyledText(s string, bounds geometry.Rect, style widget.Tex
 		return
 	}
 
-	source := c.resolveStyledFont(style)
-	if source == nil {
+	faces := resolveTextFaces(style, c.textFonts)
+	if faces.face == nil {
 		return
 	}
+	runs := faces.runs(s)
+	x, baseline := faces.origin(float64(bounds.Min.X), float64(bounds.Min.Y),
+		float64(bounds.Width()), float64(bounds.Height()), drawnWidth(runs), style.Align)
 
-	face := source.Face(float64(style.FontSize))
-	c.dc.SetFont(face)
 	c.dc.SetRGBA(float64(style.Color.R), float64(style.Color.G), float64(style.Color.B), float64(style.Color.A))
-
-	// Calculate baseline Y by centering text vertically within bounds.
-	metrics := face.Metrics()
-	textHeight := metrics.Ascent + metrics.Descent
-	baselineY := math.Round(float64(bounds.Min.Y) + (float64(bounds.Height())-textHeight)/2 + metrics.Ascent)
-
-	// Calculate x position based on alignment.
-	w, _ := c.dc.MeasureString(s)
-	available := float64(bounds.Width())
-	x := float64(bounds.Min.X)
-	if w < available {
-		x += (available - w) * style.Align.Float64()
+	shaped := customShaper()
+	for i, run := range runs {
+		c.dc.SetFont(run.face)
+		if shaped {
+			c.drawShaped(run, x, baseline)
+		} else {
+			c.dc.DrawString(run.text, x, baseline)
+		}
+		if i < len(runs)-1 {
+			x += run.drawnWidth()
+		}
 	}
-	x = math.Round(x)
+}
 
-	c.dc.DrawString(s, x, baselineY)
+// drawShaped draws the glyphs the installed shaper produces for a run.
+func (c *Canvas) drawShaped(run textRun, x, baseline float64) {
+	c.dc.DrawShapedGlyphs(text.Shape(run.text, run.face), run.face, x, baseline)
+
+	// Unlike DrawString, DrawShapedGlyphs does not report damage.
+	m := run.face.Metrics()
+	c.dc.TrackDamageRect(image.Rect(
+		int(math.Floor(x)), int(math.Floor(baseline-m.Ascent)),
+		int(math.Ceil(x+run.shapedWidth()))+1, int(math.Ceil(baseline+m.Descent))+1,
+	))
+}
+
+// drawnWidth returns the width [Canvas] paints the runs with.
+func drawnWidth(runs []textRun) float64 {
+	var w float64
+	for _, run := range runs {
+		w += run.drawnWidth()
+	}
+	return w
 }
 
 // MeasureStyledText returns the width in pixels of the given text string
-// when rendered with the specified [widget.TextStyle]. The font is resolved
-// from the global [FontRegistry].
+// when rendered with the specified [widget.TextStyle]. Fonts are resolved as
+// [Canvas.DrawStyledText] does.
 func (c *Canvas) MeasureStyledText(s string, style widget.TextStyle) float32 {
 	if s == "" {
 		return 0
 	}
-
-	source := c.resolveStyledFont(style)
-	if source == nil {
-		return float32(len([]rune(s))) * style.FontSize * 0.5
+	faces := resolveTextFaces(style, c.textFonts)
+	if faces.face == nil {
+		return float32(len([]rune(s))) * style.FontSize * approxCharWidthRatio
 	}
-
-	face := source.Face(float64(style.FontSize))
-	c.dc.SetFont(face)
-	w, _ := c.dc.MeasureString(s)
-	return float32(w)
-}
-
-// resolveStyledFont resolves a [text.FontSource] from a [widget.TextStyle]
-// using the global [FontRegistry]. Falls back to the default Inter font
-// when the family is empty or not found.
-func (c *Canvas) resolveStyledFont(style widget.TextStyle) *text.FontSource {
-	return resolveStyledFontSource(style)
+	return float32(drawnWidth(faces.runs(s)))
 }
 
 // DrawImage draws an image at the specified position.
@@ -798,3 +761,6 @@ var _ widget.ArcStroker = (*Canvas)(nil)
 
 // Verify Canvas implements widget.StyledTextDrawer.
 var _ widget.StyledTextDrawer = (*Canvas)(nil)
+
+// Verify Canvas implements widget.TextFontSetter.
+var _ widget.TextFontSetter = (*Canvas)(nil)

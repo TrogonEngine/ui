@@ -340,7 +340,25 @@ type StyledTextDrawer interface {
 
 Both `Canvas` and `SceneCanvas` implement `StyledTextDrawer`. Widgets use type assertion (`if sd, ok := canvas.(widget.StyledTextDrawer); ok { ... }`), consistent with `ArcStroker`, `SVGFiller`, `DeviceScaler`, and `TextModeController`.
 
-Font resolution uses a global `FontRegistry` (process-singleton, RWMutex) with CSS weight matching and Inter fallback. Plugins register fonts via `ctx.Assets.LoadFont("name", data)` which auto-registers in the global registry. This follows the universal pattern from Flutter (`FontCollection`), Qt6 (`QFontDatabase`), and Iced (`FontSystem`).
+Font resolution uses a global `FontRegistry` (process-singleton, RWMutex) with CSS weight matching and Inter fallback. Plugins register fonts via `ctx.Assets.LoadFont("name", data)` which auto-registers in the global registry. This follows the universal pattern from Flutter (`FontCollection`), Qt6 (`QFontDatabase`), and Iced (`FontSystem`). An app registers the weights and styles of a family with `render.RegisterFontFamily`.
+
+Which registered fonts text uses is up to the theme, so it can differ between apps in one process:
+
+```go
+th := theme.DefaultDark()
+th.Typography.FontFamily = "Editor Sans"
+th.Typography.FontFallback = []string{"Noto Sans Arabic", "Noto Sans CJK"}
+uiApp := app.New(app.WithTheme(th))
+```
+
+`widget.TextFontsOf(ctx)` returns that choice, with any `ThemeScope` applied. Layout measures with it. Painters only see a `Canvas`, so `DrawTree`, boundary recording and `ThemeScope` set it on the canvas through `TextFontSetter`. Both sides split text into single-font runs in `internal/render/textfaces.go`: each grapheme cluster takes the first family that has its glyphs.
+
+| State | Scope |
+|-------|-------|
+| Registered families (`FontRegistry`) | Process |
+| Shaper (`text.SetShaper`) | Process |
+| `Typography.FontFamily`, `Typography.FontFallback` | Theme: app, window or `ThemeScope` |
+| `TextWidget.FontFamily` | Widget |
 
 ### Focusable Interface
 

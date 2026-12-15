@@ -27,7 +27,7 @@ func TestTextMeasurerHoldsWhatEitherCanvasPaints(t *testing.T) {
 		{FontSize: 24, Italic: true},
 		{FontSize: 14, FontFamily: "Inter"},
 	} {
-		m := NewTextMeasurer(style)
+		m := NewTextMeasurer(nil, style)
 		for _, s := range measureSamples {
 			w := m.Width(s)
 			a, b := direct.MeasureStyledText(s, style), recorded.MeasureStyledText(s, style)
@@ -63,7 +63,7 @@ func TestSceneCanvasMeasuresTheRecordedRun(t *testing.T) {
 // An Arabic shaper joins letters into fewer, narrower glyphs than the runes'
 // own advances add up to. text.Measure would not notice (gogpu/gg#577).
 func TestTextMeasurerUsesTheInstalledShaper(t *testing.T) {
-	m := NewTextMeasurer(widget.TextStyle{FontSize: 40})
+	m := NewTextMeasurer(nil, widget.TextStyle{FontSize: 40})
 	const s = "السلام عليكم"
 	unshaped := m.Width(s)
 
@@ -80,7 +80,7 @@ func TestTextMeasurerUsesTheInstalledShaper(t *testing.T) {
 
 func TestTextMeasurerLineHeight(t *testing.T) {
 	for _, tt := range []struct{ size, want float32 }{{14, 17}, {24, 29}, {40, 48}} {
-		m := NewTextMeasurer(widget.TextStyle{FontSize: tt.size})
+		m := NewTextMeasurer(nil, widget.TextStyle{FontSize: tt.size})
 		if got := m.LineHeight(); got != tt.want {
 			t.Errorf("LineHeight at %v = %v, want %v", tt.size, got, tt.want)
 		}
@@ -95,14 +95,14 @@ func TestTextMeasurerRegisteredFamily(t *testing.T) {
 	if err := GlobalFontRegistry().Register("MeasureBold", font.Regular, font.Normal, fonts.InterBold); err != nil {
 		t.Fatal(err)
 	}
-	got := NewTextMeasurer(widget.TextStyle{FontFamily: "MeasureBold", FontSize: 14}).Width("Wave")
-	if want := TextWidth("Wave", 14, true); got != want {
+	got := NewTextMeasurer(nil, widget.TextStyle{FontFamily: "MeasureBold", FontSize: 14}).Width("Wave")
+	if want := TextWidth(nil, "Wave", 14, true); got != want {
 		t.Errorf("registered family Width = %v, want its own font's %v", got, want)
 	}
 }
 
 func TestTextMeasurerWithoutAFace(t *testing.T) {
-	m := TextMeasurer{size: 10}
+	m := TextMeasurer{textFaces{size: 10}}
 	if got := m.Width("café"); got != 20 {
 		t.Errorf("Width = %v, want 20", got)
 	}

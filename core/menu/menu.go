@@ -35,12 +35,15 @@ type menuPanel struct {
 	subMenuPanel *menuPanel
 	subMenuIndex int // index of item whose submenu is open (-1 for none)
 
-	ctx widget.Context // captured for submenu management
+	// The context the menu was opened with. Its text is measured and painted
+	// with the fonts of that context rather than the window's.
+	ctx widget.Context
 }
 
 // newMenuPanel creates a popup menu panel with the given items.
-func newMenuPanel(items []MenuItem, painter Painter, onSelect func(item *MenuItem), onClose func()) *menuPanel {
+func newMenuPanel(ctx widget.Context, items []MenuItem, painter Painter, onSelect func(item *MenuItem), onClose func()) *menuPanel {
 	m := &menuPanel{
+		ctx:              ctx,
 		items:            items,
 		highlightedIndex: -1,
 		painter:          painter,
@@ -54,7 +57,7 @@ func newMenuPanel(items []MenuItem, painter Painter, onSelect func(item *MenuIte
 }
 
 // menuSize calculates the total size of a menu panel given its items.
-func menuSize(items []MenuItem) geometry.Size {
+func menuSize(ctx widget.Context, items []MenuItem) geometry.Size {
 	height := dfltMenuPaddingV * 2 // top + bottom padding
 	maxLabelWidth := menuMinWidth
 	for _, item := range items {
@@ -62,8 +65,8 @@ func menuSize(items []MenuItem) geometry.Size {
 			height += separatorHeight
 		} else {
 			height += itemHeight
-			labelWidth := render.TextWidth(item.Label, dfltFontSize, false)
-			shortcutWidth := render.TextWidth(item.Shortcut, dfltShortcutFontSize, false)
+			labelWidth := render.TextWidth(ctx, item.Label, dfltFontSize, false)
+			shortcutWidth := render.TextWidth(ctx, item.Shortcut, dfltShortcutFontSize, false)
 			totalWidth := dfltMenuItemPaddingH*2 + labelWidth + shortcutWidth + dfltShortcutAreaWidth
 			if totalWidth > maxLabelWidth {
 				maxLabelWidth = totalWidth
@@ -75,7 +78,7 @@ func menuSize(items []MenuItem) geometry.Size {
 
 // Layout returns the panel's preferred size.
 func (m *menuPanel) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
-	return constraints.Constrain(menuSize(m.items))
+	return constraints.Constrain(menuSize(m.ctx, m.items))
 }
 
 // Draw renders the menu panel.
@@ -83,6 +86,7 @@ func (m *menuPanel) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if canvas == nil {
 		return
 	}
+	defer widget.UseTextFonts(m.ctx, canvas)()
 	m.painter.PaintMenu(canvas, &MenuPaintState{
 		Bounds:           m.Bounds(),
 		Items:            m.items,
@@ -280,16 +284,15 @@ func (m *menuPanel) openSubmenu(ctx widget.Context, index int) {
 	}
 
 	m.subMenuIndex = index
-	m.ctx = ctx
 
-	sub := newMenuPanel(item.Children, m.painter, m.onSelect, func() {
+	sub := newMenuPanel(ctx, item.Children, m.painter, m.onSelect, func() {
 		m.closeAllSubmenus(ctx)
 	})
 
 	// Position submenu to the right of the parent item.
 	bounds := m.Bounds()
 	itemY := m.yForIndex(index)
-	subSize := menuSize(item.Children)
+	subSize := menuSize(ctx, item.Children)
 	windowSize := ctx.WindowSize()
 
 	anchor := geometry.Rect{

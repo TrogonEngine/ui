@@ -461,12 +461,19 @@ func paintBoundaryWithDepth(w widget.Widget, ctx widget.Context, _ int) {
 			recordBoundary(bi, ctx)
 		}
 
-		for _, child := range w.Children() {
-			paintBoundaryWithDepth(child, ctx, 0)
-		}
+		paintChildBoundaries(w, ctx)
 		return
 	}
 
+	paintChildBoundaries(w, ctx)
+}
+
+// paintChildBoundaries re-records the dirty boundaries below w. The walk skips
+// the Draw methods that lead to them, so it applies their context itself.
+func paintChildBoundaries(w widget.Widget, ctx widget.Context) {
+	if s, ok := w.(widget.ContextScoper); ok && ctx != nil {
+		ctx = s.ScopeContext(ctx)
+	}
 	for _, child := range w.Children() {
 		paintBoundaryWithDepth(child, ctx, 0)
 	}
@@ -534,6 +541,7 @@ func recordBoundary(bi boundaryInfo, ctx widget.Context) {
 			ds.SetDeviceScale(ctx.Scale())
 		}
 	}
+	widget.UseTextFonts(ctx, recorder)
 
 	// Clear dirty BEFORE Draw (Flutter pattern: detect re-dirtying during Draw).
 	bi.ClearSceneDirty()

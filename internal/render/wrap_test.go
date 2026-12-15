@@ -36,7 +36,7 @@ func TestBreakFitsAndKeepsTheText(t *testing.T) {
 	}
 	for name, s := range paragraphs {
 		for _, style := range []widget.TextStyle{{FontSize: 14}, {FontSize: 21, Bold: true}, {FontSize: 14, Italic: true}} {
-			m := NewTextMeasurer(style)
+			m := NewTextMeasurer(nil, style)
 			for _, width := range []float32{24, 60, 100, 155.5, 1000} {
 				b := m.Break(s, width, 0)
 				if b.Truncated {
@@ -61,7 +61,7 @@ func TestBreakFitsAndKeepsTheText(t *testing.T) {
 // Breaking again at the width of the result must change nothing: that is what
 // happens when a widget is laid out in the box it asked for.
 func TestBreakIsStable(t *testing.T) {
-	m := NewTextMeasurer(widget.TextStyle{FontSize: 14})
+	m := NewTextMeasurer(nil, widget.TextStyle{FontSize: 14})
 	for name, s := range paragraphs {
 		for _, width := range []float32{60, 100, 155.5, 1000} {
 			first := m.Break(s, width, 0)
@@ -73,7 +73,7 @@ func TestBreakIsStable(t *testing.T) {
 }
 
 func TestBreakLines(t *testing.T) {
-	m := NewTextMeasurer(widget.TextStyle{FontSize: 14})
+	m := NewTextMeasurer(nil, widget.TextStyle{FontSize: 14})
 	aaa := m.Width("aaa aaa")
 	for _, tt := range []struct {
 		name  string
@@ -104,7 +104,7 @@ func TestBreakLines(t *testing.T) {
 }
 
 func TestBreakKeepsGraphemeClusters(t *testing.T) {
-	m := NewTextMeasurer(widget.TextStyle{FontSize: 14})
+	m := NewTextMeasurer(nil, widget.TextStyle{FontSize: 14})
 	for name, clusters := range map[string][]string{
 		"combining marks":   {"e\u0301", "o\u0302\u0323", "x"},
 		"emoji sequences":   {"👩\u200D👩\u200D👧", "👍🏽", "❤\uFE0F", "x"},
@@ -125,7 +125,7 @@ func TestBreakKeepsGraphemeClusters(t *testing.T) {
 }
 
 func TestBreakMaxLines(t *testing.T) {
-	m := NewTextMeasurer(widget.TextStyle{FontSize: 14})
+	m := NewTextMeasurer(nil, widget.TextStyle{FontSize: 14})
 	width := m.Width("aaa aaa")
 	for _, tt := range []struct {
 		name      string
@@ -149,7 +149,7 @@ func TestBreakMaxLines(t *testing.T) {
 }
 
 func TestEllipsize(t *testing.T) {
-	m := NewTextMeasurer(widget.TextStyle{FontSize: 14})
+	m := NewTextMeasurer(nil, widget.TextStyle{FontSize: 14})
 	for _, tt := range []struct {
 		name  string
 		in    string
@@ -193,7 +193,7 @@ func TestBreakMeasuresEachLineAsShaped(t *testing.T) {
 	t.Cleanup(func() { text.SetShaper(old) })
 	text.SetShaper(joiningShaper{})
 
-	m := NewTextMeasurer(widget.TextStyle{FontSize: 14})
+	m := NewTextMeasurer(nil, widget.TextStyle{FontSize: 14})
 	// Ten letters advance 6*9+10 = 64. Four fit in 30: 6*3+10 = 28, although
 	// the first five take 30 in the unbroken word.
 	got := m.Break("سسسسسسسسسس", 30, 0)
@@ -208,14 +208,14 @@ func TestBreakMeasuresEachLineAsShaped(t *testing.T) {
 }
 
 func TestBreakWithoutAFace(t *testing.T) {
-	m := TextMeasurer{size: 10} // 5 px per rune
+	m := TextMeasurer{textFaces{size: 10}} // 5 px per rune
 	if got, want := m.Break("aaa bbb", 20, 0).Lines, []string{"aaa", "bbb"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("lines = %q, want %q", got, want)
 	}
 }
 
 func BenchmarkBreak(b *testing.B) {
-	m := NewTextMeasurer(widget.TextStyle{FontSize: 14})
+	m := NewTextMeasurer(nil, widget.TextStyle{FontSize: 14})
 	s := strings.Repeat("The quick brown fox jumps over the lazy dog. ", 100)
 	for b.Loop() {
 		m.Break(s, 400, 0)

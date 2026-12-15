@@ -115,7 +115,7 @@ func formatCount(count, limit int) string {
 }
 
 // Layout calculates the badge's preferred size within the given constraints.
-func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	if w.IsHidden() {
 		return constraints.Constrain(geometry.Sz(0, 0))
 	}
@@ -127,7 +127,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	} else {
 		contentH = defaultBadgeHeight
 		text := w.label()
-		contentW = render.TextWidth(text, defaultFontSize, true) + labelPaddingX*2
+		contentW = render.TextWidth(ctx, text, defaultFontSize, true) + labelPaddingX*2
 		// Keep a single digit circular.
 		if contentW < contentH || len(text) == 1 {
 			contentW = contentH

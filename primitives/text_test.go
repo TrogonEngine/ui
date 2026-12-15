@@ -1029,7 +1029,7 @@ func TestTextLineLimits(t *testing.T) {
 		if strings.HasSuffix(last, "...") != tt.dots {
 			t.Errorf("%s: last line %q, want ellipsis %v", tt.name, last, tt.dots)
 		}
-		if w := render.TextWidth(last, 14, false); tt.dots && w > 150.5 {
+		if w := render.TextWidth(nil, last, 14, false); tt.dots && w > 150.5 {
 			t.Errorf("%s: last line %q is %v wide", tt.name, last, w)
 		}
 	}

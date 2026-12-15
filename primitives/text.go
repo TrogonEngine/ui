@@ -31,7 +31,8 @@ type TextStyle struct {
 	LineHeight float32
 
 	// FontFamily specifies a custom font family name (e.g., "NotoSansCJK").
-	// When empty (the default), the embedded Inter font is used.
+	// When empty (the default), the theme's family is used, or the embedded
+	// Inter font if the theme chooses none; see [widget.TextFonts].
 	// Custom fonts must be registered via the plugin system or font registry
 	// before they can be referenced here.
 	FontFamily string
@@ -77,6 +78,7 @@ type TextWidget struct {
 type textLayout struct {
 	text       string
 	style      TextStyle
+	fonts      widget.TextFonts
 	lines      []string
 	lineHeight float32
 	width      float32
@@ -170,7 +172,7 @@ func (t *TextWidget) Italic() *TextWidget {
 // FontFamily sets a custom font family name.
 //
 // The font must be registered via the plugin system's [plugin.AssetLoader]
-// or directly via the font registry before it can be used. When set, the
+// or [render.RegisterFontFamily] before it can be used. When set, the
 // widget will use [widget.StyledTextDrawer] to render text with the custom
 // font, falling back to the standard [widget.Canvas.DrawText] with Inter
 // if the canvas does not support styled text.
@@ -245,11 +247,11 @@ func (t *TextWidget) IsReactive() bool {
 // advances for the width, and ascent, descent and line gap for the height
 // unless [TextWidget.LineHeight] overrides it. Text wider than a bounded
 // maximum width wraps; see [TextWidget].
-func (t *TextWidget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (t *TextWidget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	text := t.Content()
 	var size geometry.Size
 	if text != "" {
-		t.breakLines(text, geometry.Sz(constraints.MaxWidth, constraints.MaxHeight))
+		t.breakLines(ctx, text, geometry.Sz(constraints.MaxWidth, constraints.MaxHeight))
 		size = geometry.Sz(t.laidOut.width, float32(len(t.laidOut.lines))*t.laidOut.lineHeight)
 	}
 	resultSize := constraints.Constrain(size)
@@ -267,7 +269,8 @@ func (t *TextWidget) Layout(_ widget.Context, constraints geometry.Constraints) 
 // When a custom [TextWidget.FontFamily] or [TextWidget.Italic] is set
 // and the canvas supports [widget.StyledTextDrawer], the styled text
 // path is used to render with the custom font. Otherwise, the standard
-// [widget.Canvas.DrawText] is used with the default embedded font.
+// [widget.Canvas.DrawText] is used with the canvas's own fonts, which are
+// those of ctx; see [widget.UseTextFonts].
 func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if !t.IsVisible() {
 		return
@@ -285,8 +288,8 @@ func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 
 	// Reactive content or styling may have changed since Layout, and some
 	// parents assign bounds without one. Fit the text to what it was given.
-	if t.laidOut.text != text || t.laidOut.style != t.style {
-		t.breakLines(text, bounds.Size())
+	if t.laidOut.text != text || t.laidOut.style != t.style || !t.laidOut.fonts.Equal(widget.TextFontsOf(ctx)) {
+		t.breakLines(ctx, text, bounds.Size())
 	}
 
 	style := t.textStyle()
@@ -396,9 +399,9 @@ func (t *TextWidget) textStyle() widget.TextStyle {
 
 // breakLines breaks text into the lines that fit the available size and
 // stores them in t.laidOut for Draw.
-func (t *TextWidget) breakLines(text string, available geometry.Size) {
+func (t *TextWidget) breakLines(ctx widget.Context, text string, available geometry.Size) {
 	style := t.textStyle()
-	m := render.NewTextMeasurer(style)
+	m := render.NewTextMeasurer(ctx, style)
 	lineH := m.LineHeight()
 	if t.lineHeightExplicit {
 		lineH = style.FontSize * t.style.LineHeight
@@ -418,7 +421,7 @@ func (t *TextWidget) breakLines(text string, available geometry.Size) {
 		last := len(block.Lines) - 1
 		block.Lines[last] = m.Ellipsize(block.Lines[last], available.Width)
 	}
-	t.laidOut = textLayout{text: text, style: t.style, lines: block.Lines, lineHeight: lineH, width: block.Width}
+	t.laidOut = textLayout{text: text, style: t.style, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width}
 }
 
 // Mount creates signal bindings for push-based invalidation.

@@ -73,7 +73,7 @@ func (m TextMeasurer) Break(s string, maxWidth float32, maxLines int) TextBlock 
 // wrap appends the lines of one paragraph to b.
 func (m TextMeasurer) wrap(b *TextBlock, paragraph string, limit float32, maxLines int) {
 	runes := []rune(paragraph)
-	offsets := caretOffsets(m.face, paragraph, m.size)
+	offsets := m.caretOffsets(paragraph)
 	for start := 0; start < len(runes); {
 		if maxLines > 0 && len(b.Lines) == maxLines {
 			b.Truncated = true
@@ -120,7 +120,7 @@ func (m TextMeasurer) Ellipsize(line string, maxWidth float32) string {
 		return line + ellipsis
 	}
 	runes := []rune(line)
-	offsets := caretOffsets(m.face, line, m.size)
+	offsets := m.caretOffsets(line)
 	room := maxWidth + widthSlack - m.Width(ellipsis)
 	end := sort.Search(len(runes), func(i int) bool { return offsets[i+1] > room })
 	for ; end > 0; end-- {

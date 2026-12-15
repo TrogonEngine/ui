@@ -639,7 +639,7 @@ func TestSurfaceWidget_ActionClick(t *testing.T) {
 
 	// Calculate where the OK button should be in dialog bounds.
 	dialogBounds := w.computeDialogBounds(widget.NewContext(), geometry.Sz(800, 600))
-	btn := computeActionRects(dialogBounds, w.cfg.actions)[0]
+	btn := computeActionRects(ctx, dialogBounds, w.cfg.actions)[0]
 
 	// Click in the center of the action button.
 	clickX := btn.Min.X + btn.Width()/2
