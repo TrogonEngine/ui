@@ -126,6 +126,7 @@ func main() {
 
 	// --- Root layout: titlebar + expanded middle + fixed statusbar ---
 	root := primitives.VBox(tb, primitives.Expanded(middleRow), statusBar).
+		CrossAlign(primitives.CrossAxisStretch).
 		Background(cs.Background)
 
 	uiApp := app.New(
