@@ -290,10 +290,14 @@ func TestPatternAmount(t *testing.T) {
 		text.Letters[0].Mask.Pix[i] = 255
 	}
 	for f := Stripes; f <= Noise; f++ {
-		for _, amount := range []float32{0.2, 0.5, 0.7} {
-			for _, soft := range []float32{0, 1} {
+		for _, amount := range []float32{1e-6, 0.03, 0.2, 0.5, 0.7, 0.9, 1} {
+			for _, soft := range []float32{0, 1, 4} {
 				img, _ := paint(t, text, 0, Fill{Paint: solid(0)}, Pattern{Figure: f, Amount: amount, Size: 10, Angle: 20, Soft: soft, Paint: solid(0xff0000)})
-				if got := share(img, 0); math.Abs(got-float64(amount)) > 0.07 {
+				most := 0.005
+				if f == Noise {
+					most = 0.07
+				}
+				if got := share(img, 0); math.Abs(got-float64(amount)) > most || amount == 1 && got != 1 {
 					t.Errorf("figure %d with amount %g and soft %g paints %.2f", f, amount, soft, got)
 				}
 			}
@@ -482,6 +486,7 @@ func TestAnimated(t *testing.T) {
 		{Outline{Width: 1, Paint: moving}, true}, {Shadow{Paint: moving}, true}, {Extrude{Depth: 1, Paint: moving}, true},
 		{Outline{Paint: moving}, false},
 		{Glow{Size: 3}, false}, {Glow{Size: 3, Pulse: 1}, true}, {Glow{Size: 3, Flicker: 1}, true}, {Glow{Size: 3, Speed: 1}, false},
+		{Glow{Size: 3, Pulse: 1, Speed: -1}, false}, {Glow{Size: 3, Flicker: 1, Speed: -1}, false},
 		{Pattern{}, false}, {Pattern{Speed: -1}, true}, {Shine{}, false}, {Shine{Every: 1}, true},
 		{Move{Size: 2}, true}, {Move{}, false}, {Reveal{Amount: 0.5}, false}, {Dissolve{Amount: 0.5}, false},
 		{Dissolve{Amount: 0.5, Paint: moving}, true},
@@ -868,6 +873,7 @@ func TestLessThanZeroIsNone(t *testing.T) {
 	want, _ := paint(t, text, 0, fill)
 	for _, e := range []Effect{
 		Glow{Size: 9, Strength: -1}, Pattern{Amount: -1, Paint: solid(0xff0000)}, Reflection{Height: -1}, Reflection{Opacity: -1},
+		Pattern{Size: -1, Paint: solid(0xff0000)}, Shine{Width: -1, At: 0.5}, Dissolve{Size: -1, Amount: 0.5},
 	} {
 		if got, _ := paint(t, text, 0, fill, e); !bytes.Equal(got.Pix, want.Pix) {
 			t.Errorf("%+v paints something", e)

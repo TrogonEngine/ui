@@ -52,6 +52,31 @@ func (p *pixel) beside(c *pixel, cover, letters float32) {
 	}
 }
 
+// surface is the inside of the letters, as if it had no edges: what is painted
+// on it, and how much of what is below still shows through, for each channel.
+// So light that falls on it also adds to what is below.
+type surface struct{ color, under pixel }
+
+func (s *surface) over(c *pixel, cover float32) {
+	s.color.over(c, cover)
+	s.under.scale(1 - c[3]*cover)
+}
+
+func (s *surface) light(c *pixel, cover float32) {
+	s.color.light(c, cover)
+	s.under[0] *= 1 - c[0]*cover
+	s.under[1] *= 1 - c[1]*cover
+	s.under[2] *= 1 - c[2]*cover
+	s.under[3] *= 1 - c[3]*cover
+}
+
+// join puts the surface on a pixel that it covers in part.
+func (s *surface) join(p *pixel, cover float32) {
+	for i := range p {
+		p[i] = p[i]*(1-cover*(1-s.under[i])) + s.color[i]*cover
+	}
+}
+
 func premultiply(c widget.Color) pixel { return pixel{c.R * c.A, c.G * c.A, c.B * c.A, c.A} }
 
 // laidColors is how many colors a paint has along its way from 0 to 1.
@@ -84,6 +109,7 @@ type layout struct {
 	now     float64
 	color   widget.Color
 	size    geometry.Size // in points
+	mixes   *mixes
 }
 
 // shader prepares a paint. One that follows the letters moves with them.
@@ -109,7 +135,7 @@ func (l *layout) shader(p Paint, follow bool) shader {
 		turns := l.now * float64(p.Speed)
 		s.phase = float32(turns - math.Floor(turns))
 	}
-	s.laid = lay(colors, p.Stops, s.repeat)
+	s.laid = l.mixes.lay(colors, p.Stops, s.repeat)
 	if p.PerLetter {
 		s.depths = l.field.cores
 	} else {
@@ -149,6 +175,37 @@ func place(p Paint, ink image.Rectangle) affine {
 	sx, sy := math.Sqrt2/w, math.Sqrt2/h
 	m := affine{float32(sx), 0, float32(-sx) * cx, 0, float32(sy), float32(-sy) * cy}
 	return affine{x, y, 0, -y, x, 0}.before(m)
+}
+
+// mixes keeps what [lay] returned, as long as it is in use.
+type mixes []mix
+
+type mix struct {
+	colors []widget.Color
+	stops  []float32
+	repeat bool
+	laid   []pixel
+	used   bool
+}
+
+func (m *mixes) lay(colors []widget.Color, stops []float32, repeat bool) []pixel {
+	for i := range *m {
+		if k := &(*m)[i]; k.repeat == repeat && slices.Equal(k.colors, colors) && slices.Equal(k.stops, stops) {
+			k.used = true
+			return k.laid
+		}
+	}
+	laid := lay(colors, stops, repeat)
+	*m = append(*m, mix{colors, slices.Clone(stops), repeat, laid, true})
+	return laid
+}
+
+// sweep forgets what was not in use since the last time.
+func (m *mixes) sweep() {
+	*m = slices.DeleteFunc(*m, func(k mix) bool { return !k.used })
+	for i := range *m {
+		(*m)[i].used = false
+	}
 }
 
 // lay spreads colors from 0 to 1. Colors that repeat run from the last one to
@@ -303,9 +360,12 @@ func (s *shader) ways(out []float32, f *field, x0, y int, shiftX, shiftY float32
 		}
 		return
 	}
-	near := f.near[y*f.w+x0:]
+	// The letter is the one whose shifted pixel this is.
+	byX, byY := floor(shiftX+0.5), floor(shiftY+0.5)
+	near := f.near[min(max(y-byY, 0), f.h-1)*f.w:][:f.w]
 	for i := range out {
-		u, v := s.places[near[i]].at(px+float32(i), py)
+		letter := near[min(max(x0+i-byX, 0), f.w-1)]
+		u, v := s.places[letter].at(px+float32(i), py)
 		if s.kind == Linear {
 			out[i] = u
 		} else {
@@ -353,7 +413,7 @@ const (
 // depths returns how deep in the letters a pixel is, as [field.dist] says it,
 // but round in the middle of the strokes.
 func (r *Renderer) depths() []float32 {
-	return r.layer(layerKey{kind: depthLayer}, 1, func(data []float32) {
+	return r.layer(layerKey{kind: depthLayer}, r.field.w*r.field.h, func(data []float32) {
 		f := r.field
 		sigma := f.core * depthBlur
 		room := sigma * blurReach

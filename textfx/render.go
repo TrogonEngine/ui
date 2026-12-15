@@ -20,7 +20,9 @@ type Renderer struct {
 	layers  map[layerKey]*layer
 	spare   [][]float32
 	spareI  [][]int32
+	taken   bool // some of the spare memory was of use
 	rows    []*canvas
+	mixes   mixes
 }
 
 // fieldKey says what a field was made for.
@@ -33,19 +35,35 @@ type fieldKey struct {
 // corner stands, in pixels from that of the text. now is the time since the
 // text first showed. The picture is never changed afterwards, and is nowhere
 // outside of the [Reach] of the effects. It is nil if there is nothing to
-// paint.
+// paint. A picture that is too large is cut around the middle of the letters.
+// See [Fits].
 func (r *Renderer) Draw(t *Text, effects []Effect, now time.Duration) (*image.RGBA, image.Point) {
 	if t == nil || len(t.Letters) == 0 {
 		return nil, image.Point{}
 	}
 	scale := min(or(num(t.Scale, 0, math.MaxFloat32, 1), 1), maxScale)
 	size := cleanSize(t.Size)
+	return r.draw(t, clean(effects), size, scale, now, areaOf(effects, size, scale))
+}
+
+// Fits reports whether a [Renderer] paints all of a text of the given size in
+// points. A picture has at most 8192 pixels on each side, and about 16 million
+// in all. Text that does not fit is better drawn without effects.
+func Fits(effects []Effect, size geometry.Size, scale float32) bool {
+	if cleanSize(size) != size || !(scale >= 0 && scale <= maxScale) {
+		return false
+	}
+	area := areaOf(effects, size, or(scale, 1))
+	return area.Dx() <= maxSide && area.Dy() <= maxSide && area.Dx()*area.Dy() <= maxArea
+}
+
+// areaOf returns the pixels that a text and its effects may paint on.
+func areaOf(effects []Effect, size geometry.Size, scale float32) image.Rectangle {
 	reach := Reach(effects, size)
-	area := image.Rect(
+	return image.Rect(
 		int(math.Floor(float64(-reach.Left*scale))), int(math.Floor(float64(-reach.Top*scale))),
 		int(math.Ceil(float64((size.Width+reach.Right)*scale))), int(math.Ceil(float64((size.Height+reach.Bottom)*scale))),
 	)
-	return r.draw(t, clean(effects), size, scale, now, area)
 }
 
 // draw paints clean effects within an area, in pixels of the text.
@@ -54,6 +72,7 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 		r.letters = newLetters(t, h)
 	}
 	l := r.letters
+	l.hold(t)
 	if l.ink.Empty() {
 		return nil, image.Point{}
 	}
@@ -71,6 +90,8 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 	rect := outset(l.ink, moveReach(effects, size), scale).Inset(-far)
 	if rect = rect.Union(picture.Inset(-border)); rect.Dx()*rect.Dy() > 2*maxArea || rect.Dx() > 2*maxSide {
 		rect = picture.Inset(-border)
+	} else {
+		rect = roomy(l.ink, rect)
 	}
 
 	key := fieldKey{l.hash, rect}
@@ -79,10 +100,11 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 		r.field, r.key, r.poses = r.newField(l, poses, rect), key, poses
 	}
 	p := r.plan(&layout{
-		letters: l, poses: poses, field: r.field, now: seconds(now), color: cleanColor(t.Color), size: size,
+		letters: l, poses: poses, field: r.field, now: seconds(now), color: cleanColor(t.Color), size: size, mixes: &r.mixes,
 	}, effects, scale)
 	p.picture = picture.Sub(rect.Min)
 	img := p.paint(r)
+	r.mixes.sweep()
 	for k, l := range r.layers {
 		if !l.used {
 			r.free(l.data)
@@ -90,6 +112,7 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 		}
 		l.used = false
 	}
+	r.trim()
 	if img == nil {
 		return nil, image.Point{}
 	}
@@ -100,6 +123,22 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 func outset(r image.Rectangle, by geometry.Insets, scale float32) image.Rectangle {
 	up := func(v float32) int { return int(math.Ceil(float64(v * scale))) }
 	return image.Rect(r.Min.X-up(by.Left), r.Min.Y-up(by.Top), r.Max.X+up(by.Right), r.Max.Y+up(by.Bottom))
+}
+
+// roomy makes r, which is around ink, a little larger. So it mostly stays the
+// same while the reach of the effects changes.
+func roomy(ink, r image.Rectangle) image.Rectangle {
+	up := func(n int) int {
+		step := 16
+		for step < 64 && step*6 < n {
+			step *= 2
+		}
+		return (n + step - 1) / step * step
+	}
+	return image.Rect(
+		ink.Min.X-up(ink.Min.X-r.Min.X), ink.Min.Y-up(ink.Min.Y-r.Min.Y),
+		ink.Max.X+up(r.Max.X-ink.Max.X), ink.Max.Y+up(r.Max.Y-ink.Max.Y),
+	)
 }
 
 // limit cuts a picture that is too large, around the middle of the letters.
@@ -128,8 +167,15 @@ func (r *Renderer) reset() {
 }
 
 // floats returns n numbers of any value.
-func (r *Renderer) floats(n int) []float32 { return take(&r.spare, n) }
-func (r *Renderer) ints(n int) []int32     { return take(&r.spareI, n) }
+func (r *Renderer) floats(n int) []float32 {
+	r.taken = true
+	return take(&r.spare, n)
+}
+
+func (r *Renderer) ints(n int) []int32 {
+	r.taken = true
+	return take(&r.spareI, n)
+}
 
 func (r *Renderer) free(b []float32)   { give(&r.spare, b) }
 func (r *Renderer) freeInts(b []int32) { give(&r.spareI, b) }
@@ -144,6 +190,23 @@ func take[T any](spare *[][]T, n int) []T {
 	return make([]T, n)
 }
 
+// trim lets go of memory after a picture: of everything for a very large one,
+// and else bit by bit while nothing needs it.
+func (r *Renderer) trim() {
+	const large = 1 << 22
+	if f := r.field; f.w*f.h > large {
+		if !f.steep {
+			f.slopeX, f.slopeY = nil, nil
+		}
+		r.spare, r.spareI = nil, nil
+	}
+	if !r.taken {
+		r.spare = slices.Delete(r.spare, 0, (len(r.spare)+1)/2)
+		r.spareI = slices.Delete(r.spareI, 0, (len(r.spareI)+1)/2)
+	}
+	r.taken = false
+}
+
 func give[T any](spare *[][]T, b []T) {
 	const most = 16
 	if cap(b) == 0 {
@@ -155,7 +218,7 @@ func give[T any](spare *[][]T, b []T) {
 	*spare = append(*spare, b)
 }
 
-// layer is something about every pixel of the field that stays the same while
+// layer is something about the pixels of the field that stays the same while
 // the colors change.
 type layer struct {
 	data []float32
@@ -172,22 +235,23 @@ type layerKind uint8
 
 const (
 	shadowLayer layerKind = iota
+	innerShadowLayer
 	glowLayer
 	innerGlowLayer
 	sideLayer
 	bevelLayer
+	holesLayer
 	cloudLayer
 	depthLayer
 )
 
-// layer returns planes of the size of the field, which build fills when they
-// are new.
-func (r *Renderer) layer(key layerKey, planes int, build func(data []float32)) []float32 {
+// layer returns n numbers, which build fills when they are new.
+func (r *Renderer) layer(key layerKey, n int, build func(data []float32)) []float32 {
 	if l := r.layers[key]; l != nil {
 		l.used = true
 		return l.data
 	}
-	data := r.floats(planes * r.field.w * r.field.h)
+	data := r.floats(n)
 	build(data)
 	if r.layers == nil {
 		r.layers = map[layerKey]*layer{}
@@ -210,7 +274,7 @@ type step func(c *canvas, y int)
 // canvas has the memory to paint a row.
 type canvas struct {
 	row   []pixel // what is painted so far
-	face  []pixel // the surface of the letters, as if it had no edges
+	face  []surface
 	copy  []pixel
 	cover []float32
 	way   []float32
@@ -219,7 +283,7 @@ type canvas struct {
 
 func newCanvas(w int) *canvas {
 	return &canvas{
-		row: make([]pixel, w), face: make([]pixel, w), copy: make([]pixel, w),
+		row: make([]pixel, w), face: make([]surface, w), copy: make([]pixel, w),
 		cover: make([]float32, w), way: make([]float32, w),
 	}
 }

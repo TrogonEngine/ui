@@ -83,7 +83,11 @@ func sourceReach(effects []Effect) float32 {
 		case Outline:
 			far = max(far, e.Offset+e.Width+e.Soft)
 		case Shadow:
-			far = max(far, max(e.Spread, 0)+e.Blur/2*blurReach)
+			spread := e.Spread
+			if e.Inner {
+				spread = -spread
+			}
+			far = max(far, max(spread, 0)+e.Blur/2*blurReach)
 		case Glow:
 			far = max(far, e.Size)
 		case Extrude:

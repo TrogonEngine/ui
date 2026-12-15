@@ -118,6 +118,9 @@ func cleanEffect(e Effect) Effect {
 			return e
 		}
 	case Pattern:
+		if e.Size < 0 {
+			return nil
+		}
 		e.Size = max(length(or(e.Size, 8)), 0.5)
 		e.Amount = part(or(e.Amount, 0.5))
 		e.Angle, e.Soft, e.Speed = angle(e.Angle), length(e.Soft), speed(e.Speed)
@@ -126,6 +129,9 @@ func cleanEffect(e Effect) Effect {
 			return e
 		}
 	case Shine:
+		if e.Width < 0 {
+			return nil
+		}
 		e.Width, e.Angle, e.At = length(e.Width), angle(e.Angle), num(e.At, -8, 8, 0)
 		e.Every = max(e.Every, 0)
 		e.Paint = paintOr(e.Paint, widget.ColorWhite)
@@ -141,6 +147,9 @@ func cleanGlow(e Glow) Effect {
 	e.Strength = num(or(e.Strength, 1), 0, 100, 1)
 	e.Heat, e.Flicker, e.Pulse = part(e.Heat), part(e.Flicker), part(e.Pulse)
 	e.Speed = max(speed(or(e.Speed, 1)), 0)
+	if e.Speed == 0 {
+		e.Flicker, e.Pulse = 0, 0
+	}
 	e.Paint = cleanPaint(e.Paint)
 	if e.Size == 0 || e.Strength == 0 {
 		return nil
@@ -184,6 +193,9 @@ func cleanWhole(e Effect) Effect {
 		e.Amount, e.Overlap = part(e.Amount), num(e.Overlap, 0, 1e6, 0)
 		return e
 	case Dissolve:
+		if e.Size < 0 {
+			return nil
+		}
 		e.Amount, e.Size, e.Edge = part(e.Amount), max(length(or(e.Size, 12)), 0.5), length(e.Edge)
 		e.Paint = cleanPaint(e.Paint)
 		if e.Amount > 0 {

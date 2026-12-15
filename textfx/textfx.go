@@ -21,7 +21,8 @@ import (
 
 // Text is what effects are painted on: the coverage of its letters, in pixels
 // of the display. Letters that stick out of the size by more than an eighth of
-// its height may be cut. See [Reach].
+// its height may be cut. See [Reach]. So is text that is too large for a
+// picture. See [Fits].
 type Text struct {
 	Letters []Letter
 	// Size is the size of the text in points, from its top left corner. A
@@ -36,7 +37,8 @@ type Text struct {
 // together, such as a ligature or a word of a joined script.
 type Letter struct {
 	// Mask is the coverage. Its Rect is where it stands, in pixels from the
-	// top left corner of the text.
+	// top left corner of the text. It must not change while a [Renderer]
+	// paints it, and may be used again afterwards.
 	Mask *image.Alpha
 	// Baseline is where the letter stands on its line, in pixels: the middle
 	// of its advance, and the baseline.
@@ -59,7 +61,7 @@ type Letter struct {
 //
 // Numbers that make no sense, such as a width that is not a number, count as
 // zero, and no length is more than 400 points. Where 0 stands for a default, a
-// number below it stands for none.
+// number below it stands for none, but for the speed and the delay of a [Move].
 type Effect interface{ effect() }
 
 // Kind is how a [Paint] lays out its colors.
@@ -212,8 +214,12 @@ const (
 type Move struct {
 	Motion Motion
 	Size   float32 // how far, in points, or degrees for Swing, or percent for Breathe
-	Speed  float32 // times per second. 0 is once
-	Delay  float32 // from one letter to the next, in parts of a turn. 0 is a tenth
+	// Speed is in times per second. 0 is once, and below 0 the letters move
+	// backwards.
+	Speed float32
+	// Delay is the time from one letter to the next, in parts of a turn. 0 is a
+	// tenth. Below 0 the last letter is the first to move.
+	Delay float32
 }
 
 // Entrance is how letters appear.
@@ -274,7 +280,7 @@ type Pixel struct {
 	EdgeX, EdgeY float32
 	// Letter is the index of the nearest letter.
 	Letter int
-	Time   float32 // in seconds
+	Time   float64 // in seconds
 	// Below is what has been painted so far.
 	Below widget.Color
 }

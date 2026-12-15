@@ -144,7 +144,9 @@ func TestBlurIsGaussian(t *testing.T) {
 		for y := range n {
 			copy(tall[y*n:], src[:n])
 		}
-		b := r.newBlur(tall, n, n, sigma)
+		b := newBlurred(n, n, sigma)
+		b.data = make([]float32, b.w*b.h)
+		b.fill(&r, tall, n, n, sigma)
 		row := make([]float32, n)
 		b.row(row, 0, n/2)
 		var worst float64
