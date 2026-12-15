@@ -423,8 +423,12 @@ func writeNode(b *strings.Builder, n *Node, depth int) {
 	b.WriteString(n.Type + " {")
 	comment(b, n.Open)
 	b.WriteByte('\n')
-	for _, it := range n.Items {
-		lines(b, it.Before, in+"    ")
+	for i, it := range n.Items {
+		above := it.Before
+		for i == 0 && len(above) > 0 && above[0] == "" {
+			above = above[1:]
+		}
+		lines(b, above, in+"    ")
 		b.WriteString(in + "    ")
 		if it.Child != nil {
 			writeNode(b, it.Child, depth+1)
