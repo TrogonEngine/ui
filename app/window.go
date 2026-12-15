@@ -517,6 +517,9 @@ func (w *Window) HandleEvent(e event.Event) bool {
 		w.syncCursor()
 	}
 
+	// Arrow keys no widget consumed move focus between widgets.
+	w.handleDirectionalKey(e, consumed)
+
 	// After widget tree processes a mouse press, a widget may have called
 	// ctx.RequestFocus. Sync that to the focus manager so subsequent
 	// Tab navigation starts from the correct position.
@@ -525,6 +528,18 @@ func (w *Window) HandleEvent(e event.Event) bool {
 	}
 
 	return consumed || e.Handled()
+}
+
+// handleDirectionalKey offers an arrow key the widget tree did not consume
+// to the focus manager, which moves focus with it if directional navigation
+// is on (it is off by default). A key that moved focus is marked handled.
+func (w *Window) handleDirectionalKey(e event.Event, consumed bool) {
+	ke, ok := e.(*event.KeyEvent)
+	if !ok || consumed || ke.Handled() || !w.focusMgr.HandleDirectionalKey(ke) {
+		return
+	}
+	ke.SetHandled()
+	w.syncManagerFocusToContext()
 }
 
 // trackMouseButtonOwnership records button state before any dispatch path can

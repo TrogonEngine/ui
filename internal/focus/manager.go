@@ -1,6 +1,8 @@
 package focus
 
 import (
+	"slices"
+
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/widget"
 )
@@ -18,6 +20,12 @@ type Manager struct {
 	focused   widget.Focusable
 	ctx       *widget.ContextImpl
 	shortcuts []shortcutEntry
+
+	// directional enables arrow-key navigation (HandleDirectionalKey).
+	directional bool
+
+	// scopes holds the registered focus scopes (SetScope).
+	scopes map[widget.Widget]*scopeState
 }
 
 // New creates a new focus Manager for the given widget tree root.
@@ -77,6 +85,7 @@ func (m *Manager) Focus(w widget.Focusable) {
 		}
 		// A focus-loss callback may have redirected focus again.
 		m.focused, _ = m.ctx.FocusedWidget().(widget.Focusable)
+		m.remember(m.focused)
 		return
 	}
 
@@ -94,6 +103,7 @@ func (m *Manager) Focus(w widget.Focusable) {
 	if h, ok := previous.(widget.FocusLossHandler); ok {
 		h.FocusLost()
 	}
+	m.remember(m.focused)
 }
 
 // Blur removes focus from the currently focused widget.
@@ -108,31 +118,30 @@ func (m *Manager) Focused() widget.Focusable {
 	return m.focused
 }
 
+// current returns the focused widget for traversal. A manager bound to a
+// context first takes up focus moved through it, such as by a click or a
+// widget's RequestFocus, so traversal starts where focus really is.
+func (m *Manager) current() widget.Focusable {
+	if m.ctx != nil {
+		if f, _ := m.ctx.FocusedWidget().(widget.Focusable); f != m.focused {
+			m.focused = f
+			m.remember(f)
+		}
+	}
+	return m.focused
+}
+
 // Next moves focus to the next focusable widget in tab order.
 //
 // Tab order is determined by depth-first traversal of the widget tree.
 // If no widget currently has focus, focus moves to the first focusable widget.
 // If the last focusable widget has focus, focus wraps to the first.
 // If no focusable widgets exist, this is a no-op.
+//
+// Inside a trapping scope (see [Scope]), the order covers only the scope's
+// widgets and wraps within it.
 func (m *Manager) Next() {
-	focusable := collectFocusable(m.root)
-	if len(focusable) == 0 {
-		return
-	}
-
-	if m.focused == nil {
-		m.Focus(focusable[0])
-		return
-	}
-
-	idx := indexOf(focusable, m.focused)
-	if idx < 0 {
-		m.Focus(focusable[0])
-		return
-	}
-
-	next := (idx + 1) % len(focusable)
-	m.Focus(focusable[next])
+	m.step(1)
 }
 
 // Previous moves focus to the previous focusable widget in tab order.
@@ -140,25 +149,32 @@ func (m *Manager) Next() {
 // If no widget currently has focus, focus moves to the last focusable widget.
 // If the first focusable widget has focus, focus wraps to the last.
 // If no focusable widgets exist, this is a no-op.
+//
+// Inside a trapping scope (see [Scope]), the order covers only the scope's
+// widgets and wraps within it.
 func (m *Manager) Previous() {
-	focusable := collectFocusable(m.root)
-	if len(focusable) == 0 {
+	m.step(-1)
+}
+
+// step moves focus delta places along tab order, wrapping.
+func (m *Manager) step(delta int) {
+	cur := m.current()
+	nodes := m.collect(nil)
+	if len(nodes) == 0 {
 		return
 	}
-
-	if m.focused == nil {
-		m.Focus(focusable[len(focusable)-1])
+	from := nodeIndex(nodes, cur)
+	if from < 0 {
+		if delta > 0 {
+			m.Focus(nodes[0].f)
+		} else {
+			m.Focus(nodes[len(nodes)-1].f)
+		}
 		return
 	}
-
-	idx := indexOf(focusable, m.focused)
-	if idx < 0 {
-		m.Focus(focusable[len(focusable)-1])
-		return
-	}
-
-	prev := (idx - 1 + len(focusable)) % len(focusable)
-	m.Focus(focusable[prev])
+	order := m.domain(nodes, from)
+	i, n := slices.Index(order, from), len(order)
+	m.Focus(nodes[order[((i+delta)%n+n)%n]].f)
 }
 
 // HandleKeyEvent processes a key event for focus management.
