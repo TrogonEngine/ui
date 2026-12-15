@@ -66,7 +66,7 @@ func main() {
 | Package | Purpose |
 |---------|---------|
 | `ui/app` | Application, Window, Frame lifecycle |
-| `ui/desktop` | Managed render loop (`desktop.Run`) |
+| `ui/desktop` | Managed render loop (`desktop.Run`); drawing into a host's frame (`desktop.Renderer`) |
 | `ui/widget` | Widget interface, WidgetBase, Context, Canvas, Color |
 | `ui/primitives` | Box, Text, Image — display-only widgets |
 | `ui/core/button` | Button (4 variants, 3 sizes, pluggable Painter) |
