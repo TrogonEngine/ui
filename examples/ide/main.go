@@ -137,7 +137,7 @@ func main() {
 	)
 	uiApp.SetRoot(root)
 
-	registerHitTest(gogpuApp, tb)
+	registerHitTest(gogpuApp, uiApp, tb)
 
 	if err := desktop.Run(gogpuApp, uiApp); err != nil {
 		log.Fatal(err)
@@ -146,7 +146,7 @@ func main() {
 
 // registerHitTest sets up the frameless window hit-test callback for resize,
 // drag, and client areas.
-func registerHitTest(gogpuApp *gogpu.App, tb *titlebar.Widget) {
+func registerHitTest(gogpuApp *gogpu.App, uiApp *app.App, tb *titlebar.Widget) {
 	const titleBarH = 40.0
 	const controlW = 46.0
 	const resizeW = 6.0
@@ -185,6 +185,10 @@ func registerHitTest(gogpuApp *gogpu.App, tb *titlebar.Widget) {
 		if onRight {
 			return gpucontext.HitTestResizeE
 		}
+
+		// The borders are the window's. The rest is as large as the interface.
+		zoom := float64(uiApp.Zoom())
+		x, y, fw = x/zoom, y/zoom, fw/zoom
 
 		// Below title bar -> client.
 		if y >= titleBarH {

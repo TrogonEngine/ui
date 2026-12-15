@@ -8,6 +8,7 @@ import (
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	internalRender "github.com/gogpu/ui/internal/render"
+	"github.com/gogpu/ui/internal/units"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -403,8 +404,8 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 
 	bounds := rb.Bounds()
-	w := int(bounds.Width())
-	h := int(bounds.Height())
+	w := units.Whole(bounds.Width())
+	h := units.Whole(bounds.Height())
 	if w <= 0 || h <= 0 {
 		return
 	}

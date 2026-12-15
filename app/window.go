@@ -144,8 +144,15 @@ type Window struct {
 	// reset during drag operations (Frame.ResetCursor skipped while dragging).
 	mouseButtonsHeld event.ButtonState
 
-	// windowSize tracks the last known window size in logical pixels.
+	// windowSize tracks the last known window size in units of the layout, and
+	// points what HandleResize was last told, for windows without a provider.
 	windowSize geometry.Size
+	points     [2]int
+
+	// scale is the program's, and zoom what comes of it and of the system's
+	// text size, unless ignoreTextSize is set (zoom.go).
+	scale, zoom    float32
+	ignoreTextSize bool
 
 	// frameCallback, if set, is called after each frame with statistics.
 	frameCallback FrameCallback
@@ -217,6 +224,7 @@ func newWindow(
 		theme:            t,
 		renderMode:       renderMode,
 		focusMgr:         ifocus.NewForContext(ctx),
+		scale:            1,
 		needsLayout:      true,
 		needsFullRepaint: true,
 		dirtyTracker:     tracker,
@@ -609,20 +617,22 @@ func (w *Window) trackMouseButtonOwnership(e event.Event) {
 	}
 }
 
-// HandleResize processes a window resize.
+// HandleResize processes a window resize. The size is in the points of the
+// platform's window; see [App.Zoom].
 //
 // This updates the window size and marks layout as needing recalculation.
 // LayoutChild's constraint cache invalidates only widgets whose incoming
 // constraints changed; fixed-size subtrees remain clean across the resize.
 func (w *Window) HandleResize(width, height int) {
-	w.windowSize = geometry.Sz(float32(width), float32(height))
+	w.points = [2]int{width, height}
+	w.windowSize = w.unitsOf(width, height)
 	w.needsLayout = true
 	w.needsRedraw = true
 	w.needsFullRepaint = true
 }
 
-// HandleScaleChange applies a new display scale and invalidates retained
-// rendering created at the previous scale. Logical layout is unchanged, but
+// HandleScaleChange applies a new scale, the pixels of a unit, and invalidates
+// retained rendering created at the previous scale. The layout is unchanged, but
 // cached scenes may contain scale-specific raster content such as SVG paths.
 func (w *Window) HandleScaleChange(scale float64) {
 	if scale <= 0 {
@@ -992,7 +1002,10 @@ func (w *Window) WasFullRepaint() bool {
 	return w.lastWasFullRepaint
 }
 
-// WindowSize returns the current window size in logical pixels.
+// WindowSize returns the current window size in units of the layout, which are
+// fewer than the points of the platform's window when it is zoomed; see
+// [App.Zoom]. The units are whole and cover the window, so that the last ones
+// may lie partly outside.
 func (w *Window) WindowSize() geometry.Size {
 	return w.windowSize
 }
@@ -1403,31 +1416,6 @@ func (w *Window) syncCursor() {
 
 	cursor := w.ctx.Cursor()
 	w.pp.SetCursor(widgetCursorToPlatform(cursor))
-}
-
-// updateScale reads the scale factor from the WindowProvider and
-// updates the context.
-func (w *Window) updateScale() {
-	scale := float32(defaultScale)
-	if w.wp != nil {
-		scale = float32(w.wp.ScaleFactor())
-	}
-	w.ctx.SetScale(scale)
-}
-
-// updateWindowSize reads the window size from the WindowProvider.
-func (w *Window) updateWindowSize() {
-	if w.wp != nil {
-		width, height := w.wp.Size()
-		newSize := geometry.Sz(float32(width), float32(height))
-		if newSize != w.windowSize {
-			w.windowSize = newSize
-			w.needsLayout = true
-		}
-	} else if w.windowSize.Width == 0 && w.windowSize.Height == 0 {
-		// Default size for headless mode.
-		w.windowSize = geometry.Sz(defaultWidth, defaultHeight)
-	}
 }
 
 // Overlays returns the window's overlay stack.
