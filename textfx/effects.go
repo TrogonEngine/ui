@@ -303,11 +303,13 @@ func opaque(p Paint, text widget.Color) bool {
 }
 
 // shape writes the coverage of the letters, moved and made larger, and with a
-// blur, to data.
-func (r *Renderer) shape(data []float32, x, y, spread, sigma float32) {
+// blur, to data. Letters that fade do so in it, unless it is for something in
+// them, which fades with them.
+func (r *Renderer) shape(data []float32, x, y, spread, sigma float32, inner bool) {
 	f := r.field
 	source := f.cover
-	if spread != 0 || f.alpha != nil {
+	fades := f.alpha != nil && !inner
+	if spread != 0 || fades {
 		source = r.floats(f.w * f.h)
 		defer r.free(source)
 		parallel(f.h, rowGrain(f.w), func(from, to int) {
@@ -320,7 +322,9 @@ func (r *Renderer) shape(data []float32, x, y, spread, sigma float32) {
 						row[i] = band(d+spread, 0)
 					}
 				}
-				f.alphaRow(j, row)
+				if fades {
+					f.alphaRow(j, row)
+				}
 			}
 		})
 	}
@@ -340,11 +344,12 @@ func (p *plan) shadow(r *Renderer, e Shadow, filled bool) step {
 	f, s := p.field, p.shader(e.Paint, false)
 	x, y := e.X*p.scale, e.Y*p.scale
 	spread := e.Spread * p.scale
+	kind := shadowLayer
 	if e.Inner {
-		spread = -spread
+		spread, kind = -spread, innerShadowLayer
 	}
-	data := r.layer(layerKey{shadowLayer, [2]float32{x, y}, [2]float32{spread, e.Blur * p.scale}, [2]float32{}}, 1,
-		func(data []float32) { r.shape(data, x, y, spread, e.Blur*p.scale/2) })
+	data := r.layer(layerKey{kind, [2]float32{x, y}, [2]float32{spread, e.Blur * p.scale}, [2]float32{}}, 1,
+		func(data []float32) { r.shape(data, x, y, spread, e.Blur*p.scale/2, e.Inner) })
 	return func(c *canvas, row int) {
 		shape := data[row*f.w : (row+1)*f.w]
 		if e.Inner {
@@ -391,10 +396,10 @@ const (
 // shineAround fills data with the light around the letters, or in them.
 func (r *Renderer) shineAround(data []float32, size, stroke float32, inner bool) {
 	f := r.field
-	r.shape(data, 0, 0, 0, size*nearSize)
+	r.shape(data, 0, 0, 0, size*nearSize, inner)
 	far := r.floats(f.w * f.h)
 	defer r.free(far)
-	r.shape(far, 0, 0, 0, size*farSize)
+	r.shape(far, 0, 0, 0, size*farSize, inner)
 	// A thin stroke gives less light to a wide blur. Give it back, or else a
 	// glow would get weaker as it gets larger.
 	gain := func(sigma float32) float32 {

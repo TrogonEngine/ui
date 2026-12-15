@@ -172,6 +172,7 @@ type layerKind uint8
 
 const (
 	shadowLayer layerKind = iota
+	innerShadowLayer
 	glowLayer
 	innerGlowLayer
 	sideLayer
