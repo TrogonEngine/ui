@@ -197,7 +197,8 @@ func (a *App) Frame() {
 // HandleEvent dispatches a single event to the widget tree.
 //
 // This method is an alternative to using an EventSource. It allows
-// the host application to push events manually.
-func (a *App) HandleEvent(e event.Event) {
-	a.window.HandleEvent(e)
+// the host application to push events manually. It reports whether the UI
+// consumed the event; see [Window.HandleEvent].
+func (a *App) HandleEvent(e event.Event) bool {
+	return a.window.HandleEvent(e)
 }

@@ -541,7 +541,7 @@ package github.com/gogpu/ui/app
 type App struct {
 }
 method (*App) Frame()
-method (*App) HandleEvent(e github.com/gogpu/ui/event.Event)
+method (*App) HandleEvent(e github.com/gogpu/ui/event.Event) bool
 method (*App) PlatformProvider() github.com/gogpu/gpucontext.PlatformProvider
 method (*App) Scheduler() *github.com/gogpu/ui/state.Scheduler
 method (*App) SetFrameCallback(cb FrameCallback)
@@ -606,10 +606,10 @@ method (*Window) DrawTo(canvas github.com/gogpu/ui/widget.Canvas) bool
 method (*Window) FocusManager() *github.com/gogpu/ui/internal/focus.Manager
 method (*Window) Frame()
 method (*Window) GestureArena() *github.com/gogpu/ui/gesture.Arena
-method (*Window) HandleEvent(e github.com/gogpu/ui/event.Event)
+method (*Window) HandleEvent(e github.com/gogpu/ui/event.Event) bool
 method (*Window) HandleFocusChange(focused bool)
-method (*Window) HandleIMEEvent(e *github.com/gogpu/ui/event.IMEEvent)
-method (*Window) HandlePointerEvent(ev *github.com/gogpu/ui/gesture.PointerEvent)
+method (*Window) HandleIMEEvent(e *github.com/gogpu/ui/event.IMEEvent) bool
+method (*Window) HandlePointerEvent(ev *github.com/gogpu/ui/gesture.PointerEvent) bool
 method (*Window) HandleResize(width int, height int)
 method (*Window) HandleScaleChange(scale float64)
 method (*Window) HasDirtyBoundaries() bool
@@ -633,6 +633,7 @@ method (*Window) SetClock(now func() time.Time)
 method (*Window) SetIMEController(ctrl github.com/gogpu/gpucontext.IMEController)
 method (*Window) SetRenderMode(mode RenderMode)
 method (*Window) SetRoot(root github.com/gogpu/ui/widget.Widget)
+method (*Window) TextInputFocused() bool
 method (*Window) Theme() *github.com/gogpu/ui/theme.Theme
 method (*Window) ThemeBackground() github.com/gogpu/ui/widget.Color
 method (*Window) WasFullRepaint() bool

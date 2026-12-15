@@ -66,16 +66,40 @@ func (w *Window) IMEController() gpucontext.IMEController {
 }
 
 // HandleIMEEvent delivers an input method event to the focused widget, the
-// same way the platform's own IME events arrive. It does nothing when no
-// widget has focus.
-func (w *Window) HandleIMEEvent(e *event.IMEEvent) {
+// same way the platform's own IME events arrive, and reports whether the
+// widget consumed it. It does nothing when no widget has focus.
+func (w *Window) HandleIMEEvent(e *event.IMEEvent) bool {
 	if e == nil || w.ctx == nil {
-		return
+		return false
 	}
+	consumed := false
 	if focused := w.ctx.FocusedWidget(); focused != nil {
-		_ = focused.Event(w.ctx, e)
+		consumed = focused.Event(w.ctx, e)
 	}
 	w.syncIME()
+	return consumed
+}
+
+// TextInputFocused reports whether keyboard focus is in a widget that
+// takes text input right now: a [widget.IMEClient], such as a text field,
+// whose IMEInput reports ok. A disabled field does not count.
+//
+// A host that shares the keyboard with other consumers (game controls,
+// editor shortcuts) checks it to hold those back while the user types.
+// Typed characters reach the field as separate character events (a
+// KeyEvent with a Rune, or IME events), so [Window.HandleEvent] reports the
+// key press and release of a letter as not consumed even while the user
+// types it into the field.
+func (w *Window) TextInputFocused() bool {
+	if w.ctx == nil {
+		return false
+	}
+	c, ok := w.ctx.FocusedWidget().(widget.IMEClient)
+	if !ok {
+		return false
+	}
+	_, ok = c.IMEInput()
+	return ok
 }
 
 // syncIME brings the platform IME in line with the focused widget. It runs
