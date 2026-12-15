@@ -36,6 +36,15 @@ type lookMenu struct {
 	tiles  []*spot // that the search has found
 	clear  *spot   // in an empty menu
 
+	// What makes and changes looks, if the program can write them.
+	add   *spot   // a new look, or nil
+	tools []*spot // on the marked tile
+	over  *spot   // the tool under the pointer
+	ask   int     // the item to delete, after a question, or -1
+	sure  []*spot // the answers: Keep and Delete
+	yes   bool    // whether Enter deletes
+	bad   bool    // whether doc says what does not work
+
 	heads     []menuHead
 	group     int     // of groups
 	inGroups  bool    // whether the arrows are for them
@@ -63,6 +72,7 @@ type spot struct {
 	at          geometry.Rect
 	state       func() a11y.State
 	act         func()
+	icon        string // of a tool
 }
 
 func newSpot(role a11y.Role, label, hint string) *spot {
@@ -117,7 +127,7 @@ func (p *lookPanel) openMenu(ctx widget.Context, anchor geometry.Rect, typed str
 	}
 	p.ed.EndMerge()
 	s := p.s
-	m := &lookMenu{p: p, ctx: ctx, anchor: anchor, marked: -1, query: state.NewSignal(typed), doc: state.NewSignal("")}
+	m := &lookMenu{p: p, ctx: ctx, anchor: anchor, marked: -1, ask: -1, query: state.NewSignal(typed), doc: state.NewSignal("")}
 	m.SetSelf(m)
 	m.SetVisible(true)
 	m.SetEnabled(true)
@@ -129,6 +139,21 @@ func (p *lookPanel) openMenu(ctx widget.Context, anchor geometry.Rect, typed str
 	m.AddChild(m.foot)
 	m.clear = newSpot(a11y.RoleButton, "Clear the search", "")
 	m.clear.act = func() { m.filter(0); m.setQuery("") }
+
+	if p.ed.WriteFile != nil && len(p.items) > 0 && p.items[0].Name == "" {
+		m.add = newSpot(a11y.RoleButton, "New look", "Makes a look of what the text has now")
+		m.add.act = func() {
+			name := formName(m.query.Get())
+			p.closeMenu(ctx)
+			p.askNew(name)
+		}
+		for i, label := range []string{"Keep", "Delete"} {
+			b := newSpot(a11y.RoleButton, label, "")
+			b.act = func() { m.answer(i == 1) }
+			b.state = func() a11y.State { return a11y.State{Focused: m.yes == (i == 1)} }
+			m.sure = append(m.sure, b)
+		}
+	}
 
 	names := []string{allLooks}
 	for _, it := range p.items {
@@ -202,7 +227,8 @@ func (m *lookMenu) find() {
 	if m.marked >= 0 {
 		before = m.tiles[m.marked].item
 	}
-	m.tiles, m.heads, m.scroll, m.marked = nil, nil, 0, -1
+	m.tiles, m.heads, m.scroll, m.marked, m.ask = nil, nil, 0, -1, -1
+	m.tools, m.over = nil, nil
 	var items []int // that the search has found
 	entries := make([]search.Entry, len(p.items))
 	for i, it := range p.items {
@@ -342,6 +368,9 @@ func (m *lookMenu) fit() {
 	old := m.Bounds()
 	window := m.ctx.WindowSize()
 	m.content = float32(emptySpace)
+	if m.add != nil {
+		m.content += 34
+	}
 	if len(m.tiles) > 0 {
 		m.content = m.tiles[len(m.tiles)-1].at.Max.Y
 	}
@@ -396,8 +425,28 @@ func (m *lookMenu) view() geometry.Rect {
 // placeParts moves everything to where the menu and the scrolling have it.
 func (m *lookMenu) placeParts() {
 	b, view := m.Bounds(), m.view()
-	m.field.SetBounds(geometry.NewRect(b.Min.X+menuPad, b.Min.Y+menuPad, b.Width()-2*menuPad, rowHeight+4))
+	field := geometry.NewRect(b.Min.X+menuPad, b.Min.Y+menuPad, b.Width()-2*menuPad, rowHeight+4)
+	if m.add != nil && len(m.tiles) > 0 {
+		at := field
+		at.Min.X = field.Max.X - newWidth
+		if field.Width() < 240 { // only the icon
+			at.Min.X = field.Max.X - field.Height()
+		}
+		m.add.place(at)
+		field.Max.X = at.Min.X - 6
+	}
+	m.field.SetBounds(field)
 	m.foot.SetBounds(geometry.Rect{Min: geometry.Pt(b.Min.X+menuPad+2, b.Max.Y-footHeight+9), Max: geometry.Pt(b.Max.X-menuPad, b.Max.Y-6)})
+	if m.ask >= 0 {
+		const wide, gap = 62, 6
+		x, y := b.Max.X-menuPad-2*wide-gap, b.Max.Y-footHeight+11
+		for i, s := range m.sure {
+			s.place(geometry.NewRect(x+float32(i)*(wide+gap), y, wide, 26))
+		}
+		foot := m.foot.Bounds()
+		foot.Max.X = x - 8
+		m.foot.SetBounds(foot)
+	}
 	for _, g := range m.groups {
 		g.place(g.at.Translate(b.Min))
 	}
@@ -405,6 +454,100 @@ func (m *lookMenu) placeParts() {
 		t.place(t.at.Translate(geometry.Pt(b.Min.X+menuPad, view.Min.Y-m.scroll)))
 	}
 	m.clear.place(geometry.NewRect(round(b.Center().X-66), view.Min.Y+104, 132, 28))
+	if len(m.tiles) == 0 && m.add != nil {
+		w := min(b.Width()-2*menuPad, 220)
+		m.add.place(geometry.NewRect(round(b.Center().X-w/2), view.Min.Y+104, w, 28))
+		m.clear.place(m.clear.Bounds().Translate(geometry.Pt(0, 34)))
+	}
+	if m.marked >= 0 {
+		pic := m.tiles[m.marked].Bounds()
+		x := pic.Max.X - 4 - float32(len(m.tools))*toolTile
+		for i, t := range m.tools {
+			t.place(geometry.NewRect(x+float32(i)*toolTile, pic.Min.Y+4, toolTile, toolTile))
+		}
+	}
+}
+
+const (
+	newWidth = 90 // of the button for a new look
+	toolTile = 24 // the size of a tool on a tile
+)
+
+// newLabel names the button for a new look, with what was searched for.
+func (m *lookMenu) newLabel() string {
+	if len(m.tiles) == 0 {
+		if name := formName(m.query.Get()); name != "" && m.p.ed.checkFormName(name) == nil {
+			return "New look " + name
+		}
+	}
+	return "New look"
+}
+
+// showTools gives the marked tile its tools.
+func (m *lookMenu) showTools() {
+	m.tools, m.over = nil, nil
+	if m.add == nil || m.marked < 0 {
+		return
+	}
+	p := m.p
+	i := m.tiles[m.marked].item
+	it := p.items[i]
+	if it.Name == "" {
+		return
+	}
+	tool := func(icon, label, hint string, act func()) {
+		t := newSpot(a11y.RoleButton, label+" "+it.Name, hint)
+		t.icon, t.act = icon, act
+		m.tools = append(m.tools, t)
+	}
+	copies := func() { p.closeMenu(m.ctx); p.askCopy(it.Name) }
+	if !it.Form {
+		tool("ui-edit", "Customize", "Ctrl+Enter makes a version of your own", copies)
+		return
+	}
+	tool("ui-edit", "Edit", "Ctrl+Enter changes it everywhere", func() {
+		p.closeMenu(m.ctx)
+		_ = p.ed.editLookOf(it.Name) // Message has the error
+	})
+	tool("ui-duplicate", "Duplicate", "Ctrl+D makes a copy to change", copies)
+	tool("ui-delete", "Delete", "Ctrl+Delete", func() { m.askDelete(i) })
+}
+
+// askDelete asks before a look goes, or says what needs it.
+func (m *lookMenu) askDelete(item int) {
+	name := m.p.items[item].Name
+	m.SetNeedsRedraw(true)
+	if err := m.p.ed.canDelete(name); err != nil {
+		m.doc.Set(err.Error() + ".")
+		m.bad = true
+		return
+	}
+	m.ask, m.yes = item, false
+	m.doc.Set("Delete " + name + "? Its file goes for good.")
+	m.placeParts()
+	m.MarkNeedsLayout()
+}
+
+// answer deletes the look in question, or keeps it.
+func (m *lookMenu) answer(yes bool) {
+	item := m.ask
+	m.ask = -1
+	m.placeParts()
+	m.MarkNeedsLayout()
+	m.mark(m.marked)
+	if !yes || item < 0 {
+		return
+	}
+	// The menu closes with the change, and comes back without the look.
+	p, ctx, anchor, query := m.p, m.ctx, m.anchor, m.query.Get()
+	err := p.ed.DeleteLook(p.items[item].Name)
+	if err == nil && p.menu == nil {
+		p.openMenu(ctx, anchor, query)
+	}
+	if err != nil && p.menu != nil {
+		p.menu.doc.Set(mistake(err))
+		p.menu.bad = true
+	}
 }
 
 func (m *lookMenu) scrollTo(y float32) {
@@ -446,10 +589,12 @@ func (m *lookMenu) markItem(item int) {
 // mark marks a tile, and shows its look on the canvas.
 func (m *lookMenu) mark(i int) {
 	p := m.p
-	if i != m.marked {
-		m.marked = i
+	if i != m.marked || m.bad || m.ask >= 0 {
+		m.marked, m.ask, m.bad = i, -1, false
 		m.SetNeedsRedraw(true)
 	}
+	m.showTools()
+	m.placeParts()
 	item := -1
 	if i >= 0 {
 		item = m.tiles[i].item
@@ -489,6 +634,17 @@ func (m *lookMenu) Children() []widget.Widget {
 	if len(m.tiles) == 0 {
 		all = append(all, m.clear)
 	}
+	if m.add != nil {
+		all = append(all, m.add)
+	}
+	for _, s := range m.tools {
+		all = append(all, s)
+	}
+	if m.ask >= 0 {
+		for _, s := range m.sure {
+			all = append(all, s)
+		}
+	}
 	return all
 }
 
@@ -501,6 +657,9 @@ func (m *lookMenu) Draw(ctx widget.Context, canvas widget.Canvas) {
 	canvas.StrokeRoundRect(b, on.WithAlpha(.16), 10, 1)
 	widget.StampScreenOrigin(m.field, canvas)
 	m.field.Draw(ctx, canvas)
+	if m.add != nil && len(m.tiles) > 0 {
+		m.drawNew(canvas)
+	}
 	for i, g := range m.groups {
 		m.drawGroup(canvas, g, i == m.group, m.inGroups && i == m.group)
 	}
@@ -524,6 +683,7 @@ func (m *lookMenu) Draw(ctx widget.Context, canvas widget.Canvas) {
 			again = m.drawTile(ctx, canvas, t, i == m.marked) || again
 		}
 	}
+	m.drawTools(canvas)
 	canvas.PopClip()
 	if h := view.Height(); m.content+menuPad > h {
 		long := max(24, h*h/(m.content+menuPad))
@@ -531,13 +691,69 @@ func (m *lookMenu) Draw(ctx widget.Context, canvas widget.Canvas) {
 		canvas.DrawRoundRect(geometry.NewRect(b.Max.X-6, y, 3, long), on.WithAlpha(.3), 1.5)
 	}
 	canvas.DrawRect(geometry.NewRect(b.Min.X+1, view.Max.Y, b.Width()-2, 1), on.WithAlpha(.1))
+	if m.foot.Color(on.WithAlpha(.7)); m.bad {
+		m.foot.Color(warn)
+	}
 	widget.StampScreenOrigin(m.foot, canvas)
 	m.foot.Draw(ctx, canvas)
+	if m.ask >= 0 {
+		for i, a := range m.sure {
+			b, color := a.Bounds(), on
+			if i == 1 {
+				color = warn
+			}
+			canvas.DrawRoundRect(b, color.WithAlpha(.14), 6)
+			if m.yes == (i == 1) {
+				canvas.StrokeRoundRect(b.Expand(-.75), color, 6, 1.5)
+			}
+			canvas.DrawText(a.label, b, rowFont, color, i == 1, widget.TextAlignCenter)
+		}
+	}
 	if again {
 		m.SetNeedsRedraw(true)
 		if sched, ok := ctx.(widget.AnimationScheduler); ok {
 			sched.ScheduleAnimationFrame()
 		}
+	}
+}
+
+// drawNew draws the button for a new look.
+func (m *lookMenu) drawNew(canvas widget.Canvas) {
+	b, accent := m.add.Bounds(), m.p.s.accent()
+	back := accent.WithAlpha(.18)
+	if m.over == m.add {
+		back = accent.WithAlpha(.3)
+	}
+	canvas.DrawRoundRect(b, back, 6)
+	if b.Width() < newWidth {
+		named("ui-plus").paint(canvas, b, 14, accent, accent)
+		return
+	}
+	label := m.newLabel()
+	long := round(render.TextWidth(m.ctx, label, rowFont, false))
+	x := round(max(b.Min.X+6, b.Center().X-(long+18)/2))
+	named("ui-plus").paint(canvas, geometry.NewRect(x, b.Min.Y, 14, b.Height()), 14, accent, accent)
+	canvas.PushClip(b)
+	canvas.DrawText(label, geometry.Rect{Min: geometry.Pt(x+18, b.Min.Y), Max: b.Max}, rowFont, accent, false, widget.TextAlignLeft)
+	canvas.PopClip()
+}
+
+// drawTools draws what can be done with the marked tile.
+func (m *lookMenu) drawTools(canvas widget.Canvas) {
+	if len(m.tools) == 0 {
+		return
+	}
+	on := m.p.s.color("onSurface")
+	b := m.tools[0].Bounds().Union(m.tools[len(m.tools)-1].Bounds())
+	canvas.DrawRoundRect(b, m.p.s.floating(), 6)
+	canvas.StrokeRoundRect(b.Expand(-.5), on.WithAlpha(.2), 6, 1)
+	for _, t := range m.tools {
+		color := on.WithAlpha(.75)
+		if t == m.over {
+			canvas.DrawRoundRect(t.Bounds().Expand(-2), on.WithAlpha(.14), 4)
+			color = on
+		}
+		named(t.icon).paint(canvas, t.Bounds(), 14, color, color)
 	}
 }
 
@@ -617,7 +833,11 @@ func (m *lookMenu) drawEmpty(canvas widget.Canvas, view geometry.Rect) {
 	line(46, said, 13, on, true)
 	line(68, "Try a mood, such as night, royal or sweet.", 11, on.WithAlpha(.6), false)
 	b := m.clear.Bounds()
-	canvas.DrawRoundRect(b, accent.WithAlpha(.18), 6)
+	if m.add == nil {
+		canvas.DrawRoundRect(b, accent.WithAlpha(.18), 6)
+	} else {
+		m.drawNew(canvas)
+	}
 	canvas.DrawText(m.clear.label, b, rowFont, accent, false, widget.TextAlignCenter)
 }
 
@@ -644,6 +864,26 @@ func (m *lookMenu) key(ctx widget.Context, e *event.KeyEvent) bool {
 	}
 	if m.field.Composing() {
 		return m.field.Event(ctx, e) // Enter and the arrows belong to the input method
+	}
+	if m.ask >= 0 {
+		switch e.Key {
+		case event.KeyEnter, event.KeyNumpadEnter, event.KeySpace:
+			m.answer(m.yes)
+		case event.KeyEscape:
+			m.answer(false)
+		case event.KeyTab, event.KeyLeft, event.KeyRight:
+			m.yes = !m.yes
+			m.SetNeedsRedraw(true)
+		}
+		return true
+	}
+	if e.Modifiers() == event.ModCtrl {
+		if i := map[event.Key]int{event.KeyEnter: 1, event.KeyNumpadEnter: 1, event.KeyD: 2, event.KeyDelete: 3}[e.Key]; i > 0 {
+			if i <= len(m.tools) {
+				m.tools[i-1].act()
+			}
+			return true
+		}
 	}
 	switch e.Key {
 	case event.KeyEscape:
@@ -750,6 +990,9 @@ func (m *lookMenu) mouse(ctx widget.Context, e *event.MouseEvent) bool {
 		return true
 	}
 	press := e.MouseType == event.MousePress && e.Button == event.ButtonLeft
+	if m.mouseTools(at, press, e.MouseType == event.MouseMove) {
+		return true
+	}
 	for _, g := range m.groups {
 		if press && g.Bounds().Contains(at) {
 			g.act()
@@ -777,6 +1020,38 @@ func (m *lookMenu) mouse(ctx widget.Context, e *event.MouseEvent) bool {
 		break
 	}
 	return true
+}
+
+// mouseTools gives the pointer to the buttons that make and change looks.
+func (m *lookMenu) mouseTools(at geometry.Point, press, move bool) bool {
+	var all []*spot
+	if m.ask >= 0 {
+		all = m.sure
+	} else {
+		if m.view().Contains(at) {
+			all = m.tools
+		}
+		if m.add != nil {
+			all = append(slices.Clone(all), m.add)
+		}
+	}
+	var over *spot
+	if i := slices.IndexFunc(all, func(s *spot) bool { return s.Bounds().Contains(at) }); i >= 0 {
+		over = all[i]
+	}
+	if move && over != m.over && m.ask < 0 {
+		if m.over = over; over != nil {
+			m.bad = false
+			m.doc.Set(over.label + ". " + over.hint + ".")
+		} else {
+			m.mark(m.marked)
+		}
+		m.SetNeedsRedraw(true)
+	}
+	if over != nil && press {
+		over.act()
+	}
+	return over != nil || m.ask >= 0 // the question comes first
 }
 
 // AccessibilityRole returns that of a list to choose from.

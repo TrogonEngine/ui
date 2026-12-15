@@ -67,7 +67,7 @@ type Editor struct {
 	look *lookEdit // the saved look that is being changed, or nil
 
 	// Of the editor for the file of a look.
-	ofLook bool
+	owner  *Editor                                  // that of the screen
 	accept func(f *screen.File, hidden []int) error // may refuse a change
 	hidden []int                                    // the effects that the screen goes without for now
 	sample float32                                  // font size of the text that shows the look
@@ -173,13 +173,21 @@ func (e *Editor) laidOut(v *screen.View) widget.Widget {
 }
 
 // preview shows a change on the canvas without making it, until endPreview or
-// a real change.
+// a real change. While a look is being changed, the change is one of that.
 func (e *Editor) preview(change func(f *screen.File) *screen.Node) {
+	if e.owner != nil {
+		e.owner.preview(change)
+		return
+	}
 	e.trial = &trial{change: change}
 	call(e.onPreview)
 }
 
 func (e *Editor) endPreview() {
+	if e.owner != nil {
+		e.owner.endPreview()
+		return
+	}
 	if e.trial != nil {
 		e.trial = nil
 		call(e.onPreview)
@@ -195,7 +203,11 @@ func (e *Editor) shownRoot() widget.Widget {
 	}
 	if !t.built {
 		t.built = true
-		if f, err := screen.Parse(e.name, e.text); err == nil {
+		if e.look != nil {
+			if v := e.tryLook(t.change); v != nil {
+				t.root = e.laidOut(v)
+			}
+		} else if f, err := screen.Parse(e.name, e.text); err == nil {
 			t.change(f)
 			if v, err := screen.Build(e.name, f, e.options); err == nil {
 				t.root = e.laidOut(v)

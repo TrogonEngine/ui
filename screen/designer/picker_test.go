@@ -585,7 +585,7 @@ func TestSaveLook(t *testing.T) {
 		t.Fatal("it does not ask for the name")
 	}
 	w.keys(event.KeyEscape)
-	if w.panel.saving || len(files) != 1 || e.Selected() != at(e, 0) {
+	if w.panel.naming != nil || len(files) != 1 || e.Selected() != at(e, 0) {
 		t.Error("Escape does not leave the name")
 	}
 	w.focus(w.panel.savedTool)
@@ -593,7 +593,7 @@ func TestSaveLook(t *testing.T) {
 	field = find[*textfield.Widget](w.panel.save)
 	field.SetText("gold")
 	w.keys(event.KeyEnter)
-	if got := w.panel.why.Get(); !strings.Contains(got, "capital") || !w.panel.saving {
+	if got := w.panel.why.Get(); !strings.Contains(got, "capital") || w.panel.naming == nil {
 		t.Errorf("a wrong name says %q", got)
 	}
 	w.typed("x")
@@ -606,7 +606,7 @@ func TestSaveLook(t *testing.T) {
 	if got := files["RoseGold.screen"]; got == nil || string(got.Data) != want {
 		t.Fatalf("got %s, want\n%s", got, want)
 	}
-	if w.panel.saving || !strings.Contains(e.Text(), "        RoseGold { tint: tint; deep: deep }\n") {
+	if w.panel.naming != nil || !strings.Contains(e.Text(), "        RoseGold { tint: tint; deep: deep }\n") {
 		t.Errorf("the text does not have it, or the question stays: %s", e.Text())
 	}
 	if e.Undo(); e.Text() != before || e.CanUndo() {
@@ -743,7 +743,8 @@ func TestShots(t *testing.T) {
 		w.typed("zzz")
 		shot("empty")
 		w.keys(event.KeyEscape)
-		w.panel.ask(true)
+		w.focus(w.panel.savedTool)
+		w.keys(event.KeySpace)
 		w.look()
 		w.keys(event.KeyEnd)
 		find[*textfield.Widget](w.panel.save).SetText("Gold")

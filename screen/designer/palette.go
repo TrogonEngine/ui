@@ -51,6 +51,7 @@ func headingOf(it Item) string {
 // selected container, or after the selected widget. Effects show while a text, a
 // button or one of their effects is selected, and go there. Looks are in the
 // inspector. The field above finds in the list, and Enter there adds the best.
+// While a look is being changed, it has only effects, and they go there.
 func NewPalette(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	var all, shown []Item
@@ -76,7 +77,7 @@ func NewPalette(ed *Editor, s Style) widget.Widget {
 		g := newItemGrid(names)
 		for _, it := range items {
 			b := button.New(button.Text(it.Name), button.A11yHint(it.Doc), button.OnClick(func() { add(it) }),
-				button.PainterOpt(itemPainter{toolPainter{style: s, icon: ed.icon(it.Name)}}))
+				button.PainterOpt(itemPainter{toolPainter{style: s, icon: ed.target().icon(it.Name)}}))
 			g.AddChild(s.tip(b, it.Doc, popover.Right))
 		}
 		return g
@@ -121,9 +122,10 @@ func NewPalette(ed *Editor, s Style) widget.Widget {
 	), primitives.Fill(), primitives.Fixed(rowHeight))
 	top := primitives.Box(field).PaddingXY(panelPadding, 0).PaddingTop(panelPadding).CrossAlign(primitives.CrossAxisStretch)
 	return follow(ed, primitives.VBox(top, primitives.Expanded(s.scroll(list))).CrossAlign(primitives.CrossAxisStretch), func() {
-		all = slices.DeleteFunc(ed.Items(), func(it Item) bool { return it.Look })
-		if f := ed.File(); f != nil {
-			if to, _ := ed.place(f, true); to == nil {
+		on := ed.target()
+		all = slices.DeleteFunc(on.Items(), func(it Item) bool { return it.Look || on.owner != nil && !it.Effect })
+		if f := on.File(); f != nil {
+			if to, _ := on.place(f, true); to == nil {
 				all = slices.DeleteFunc(all, func(it Item) bool { return it.Effect })
 			}
 		}

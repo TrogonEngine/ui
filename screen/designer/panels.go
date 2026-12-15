@@ -177,7 +177,8 @@ func caption(n *screen.Node) string {
 
 // NewInspector makes the list of the selected widget's properties. A text, a
 // button and a look in them also get the section "Look", in which the user
-// picks a look and changes its options.
+// picks a look and changes its options. While a saved look is being changed, its
+// effects are here instead.
 func NewInspector(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	var rows []row
@@ -185,9 +186,35 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 	title, body := primitives.VBox(), primitives.VBox().Gap(2).CrossAlign(primitives.CrossAxisStretch)
 	look := newLookPanel(ed, s)
 	lookPart := whole(look)
-	box := primitives.VBox(title, lookPart, body).Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch)
-	return s.scrollToFocus(follow(ed, box, func() {
+	all := whole(primitives.VBox(title, lookPart, body).Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch))
+	top, change := lines(0), lines(0)
+	topPart, changePart := whole(top).Show(false), whole(change).Show(false)
+	var session *lookEdit
+	var edit *editPanel
+	content := s.scrollToFocus(follow(ed, lines(0, all, changePart), func() {
+		if ed.look != session {
+			session, edit = ed.look, nil
+			top.ClearChildren()
+			change.ClearChildren()
+			if session != nil {
+				edit = newEditPanel(ed, s)
+				top.AddChild(edit.head)
+				change.AddChild(edit)
+			}
+			all.Show(edit == nil)
+			topPart.Show(edit != nil)
+			changePart.Show(edit != nil)
+			if edit != nil {
+				look.focus(edit.list)
+			} else {
+				look.focus(look.card)
+			}
+		}
 		lookPart.Show(look.update())
+		if edit != nil {
+			edit.update()
+			return
+		}
 		n := ed.Selected()
 		var now string
 		var own, common []screen.Prop
@@ -216,7 +243,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 				}
 				body.AddChild(s.section([]string{"Properties", "Size and place"}[i]))
 				for _, p := range group {
-					r := s.row(ed, p, func(v screen.Value) error { return ed.Set(p.Name, v) })
+					r := s.row(ed, p, ed.defaultOf(n, p.Name), func(v screen.Value) error { return ed.Set(p.Name, v) })
 					rows = append(rows, r)
 					body.AddChild(r.widget)
 				}
@@ -226,6 +253,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 			r.show(n.Get(r.prop.Name))
 		}
 	}))
+	return primitives.VBox(topPart, primitives.Expanded(content)).CrossAlign(primitives.CrossAxisStretch)
 }
 
 // applies reports whether a property means something for a node, so that the
@@ -256,8 +284,9 @@ type row struct {
 
 const unset = "default"
 
-// row makes the controls of a property, which set it with change.
-func (s Style) row(ed *Editor, p screen.Prop, change func(v screen.Value) error) row {
+// row makes the controls of a property, which set it with change. def is what it
+// is without a setting, if that is known.
+func (s Style) row(ed *Editor, p screen.Prop, def screen.Value, change func(v screen.Value) error) row {
 	r := row{prop: p}
 	label := s.label(p.Name)
 	var choices []string
@@ -276,7 +305,11 @@ func (s Style) row(ed *Editor, p screen.Prop, change func(v screen.Value) error)
 	if choices != nil {
 		control, r.show = s.choice(append([]string{unset}, choices...), change, func(choice string) *glyph { return named(p.Name + "-" + choice) })
 	} else {
-		control, r.show = s.field(ed, p, placeholder(p), change)
+		hint := placeholder(p)
+		if def.Kind != screen.NoValue {
+			hint = showValue(p.Kind, def)
+		}
+		control, r.show = s.field(ed, p, hint, change)
 	}
 	parts := []widget.Widget{label, primitives.Expanded(control)}
 	if p.Kind == screen.KindColor || p.Kind == screen.KindColors {
@@ -483,12 +516,14 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	run := func(do func() error) func() { return func() { _ = do() } } // Message has the error
 	// where returns the container of the selected widget, and its place there.
 	where := func() (n, parent *screen.Node, i int) {
-		if n = ed.Selected(); n != nil {
+		if n = ed.Selected(); ed.look != nil {
+			return nil, nil, 0 // the screen waits
+		} else if n != nil {
 			parent, i = ed.File().Parent(n)
 		}
 		return n, parent, i
 	}
-	some := func() bool { return ed.Selected() != nil }
+	some := func() bool { n, _, _ := where(); return n != nil }
 	inside := func() bool { _, parent, _ := where(); return parent != nil }
 	if save != nil {
 		group(s.button("Save", button.Tonal, save))

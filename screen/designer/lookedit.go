@@ -52,6 +52,14 @@ func (e *Editor) editLook(name string) error {
 	return e.openLook(name, string(src), string(src))
 }
 
+// folder returns the files as they are on the disk.
+func (e *Editor) folder() fs.FS {
+	if e.look != nil {
+		return e.look.folder
+	}
+	return e.options.Files
+}
+
 // canWrite reports why the files of looks cannot be changed now.
 func (e *Editor) canWrite() error {
 	switch {
@@ -106,7 +114,7 @@ func (e *Editor) openLook(name, disk, text string) error {
 	}
 	l := &lookEdit{ed: sub, name: name, file: file, disk: disk, folder: o.Files}
 	l.files = &overlay{FS: o.Files, name: file, text: text}
-	sub.ofLook, sub.sample = true, e.textSize()
+	sub.owner, sub.sample = e, e.textSize()
 	sub.accept = func(f *screen.File, hidden []int) error { return e.showLook(l, f, hidden) }
 	e.endPreview()
 	e.EndMerge()
@@ -130,20 +138,31 @@ func asList(file, text string) (string, error) {
 	return screen.Format(f), nil
 }
 
+// without returns the text of a look without some of its effects.
+func without(f *screen.File, hidden []int) (string, error) {
+	text := screen.Format(f)
+	if len(hidden) == 0 {
+		return text, nil
+	}
+	f, err := screen.Parse("", text)
+	if err != nil {
+		return "", err
+	}
+	kids := f.Root.Kids()
+	for _, i := range hidden {
+		if i < len(kids) {
+			f.Remove(kids[i])
+		}
+	}
+	return screen.Format(f), nil
+}
+
 // showLook builds the screen with a look as it is now, but for its hidden
 // effects.
 func (e *Editor) showLook(l *lookEdit, f *screen.File, hidden []int) error {
-	text := screen.Format(f)
-	if len(hidden) > 0 {
-		f, err := screen.Parse(l.file, text)
-		if err != nil {
-			return err
-		}
-		kids := f.Root.Kids()
-		for _, i := range hidden {
-			f.Remove(kids[i])
-		}
-		text = screen.Format(f)
+	text, err := without(f, hidden)
+	if err != nil {
+		return err
 	}
 	if text == l.files.text || e.look != l || e.file == nil {
 		l.files.text = text
@@ -159,6 +178,29 @@ func (e *Editor) showLook(l *lookEdit, f *screen.File, hidden []int) error {
 	e.view, e.err = v, nil
 	e.shown()
 	return nil
+}
+
+// tryLook returns the screen with a change of the look that is being changed, or
+// nil if it does not work.
+func (e *Editor) tryLook(change func(f *screen.File) *screen.Node) *screen.View {
+	l := e.look
+	f, err := screen.Parse(l.file, l.ed.text)
+	if err != nil {
+		return nil
+	}
+	change(f)
+	text, err := without(f, l.ed.hidden)
+	if err != nil {
+		return nil
+	}
+	old := l.files.text
+	l.files.text = text
+	defer func() { l.files.text = old }()
+	v, err := screen.Build(e.name, e.file, e.options)
+	if err != nil {
+		return nil
+	}
+	return v
 }
 
 // textSize returns the font size of the selected text.
@@ -732,7 +774,7 @@ func (e *Editor) checkOption(n *screen.Node, prop, name string) error {
 	if slices.ContainsFunc(e.file.Root.Items, func(it *screen.Item) bool { return it.Property && it.Name == name }) {
 		return fmt.Errorf("there is already an option %s", name)
 	}
-	if name == "true" || name == "false" || slices.ContainsFunc(screen.Common(), func(p screen.Prop) bool { return p.Name == name }) {
+	if slices.Contains([]string{"true", "false", "id", "property"}, name) {
 		return fmt.Errorf("%s means something else here, choose another name", name)
 	}
 	// A word of the property would win over the option.
