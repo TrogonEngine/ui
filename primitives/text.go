@@ -2,12 +2,14 @@ package primitives
 
 import (
 	"math"
+	"slices"
 
 	"github.com/gogpu/ui/a11y"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/state"
+	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -72,6 +74,11 @@ type TextWidget struct {
 	lineHeightExplicit bool // true when LineHeight() was called explicitly
 
 	laidOut textLayout // result of the last line breaking
+
+	effects       []textfx.Effect
+	effectsFn     func() []textfx.Effect
+	effectsSignal state.ReadonlySignal[[]textfx.Effect]
+	painter       render.EffectPainter
 }
 
 // textLayout is text broken into lines, with the inputs that produced them.
@@ -138,6 +145,71 @@ func TextFn(fn func() string) *TextWidget {
 func (t *TextWidget) ContentSignal(sig state.ReadonlySignal[string]) *TextWidget {
 	t.contentSignal = sig
 	return t
+}
+
+// --- Effects ---
+
+// Effects paints the text with effects, the first at the bottom, or plainly if
+// there are none:
+//
+//	title := primitives.Text("GAME OVER").FontSize(96).Effects(
+//	    textfx.Shadow{Y: 6, Blur: 8, Paint: textfx.Solid(widget.RGBA(0, 0, 0, .5))},
+//	    textfx.Outline{Width: 4, Paint: textfx.Solid(widget.Hex(0x2A0500))},
+//	    textfx.Fill{Paint: textfx.Paint{Colors: []widget.Color{top, bottom}, Angle: 90}},
+//	)
+//
+// The letters stand where they would without effects, and effects that reach
+// beyond them do not change the layout: give the text room where others must
+// not touch it. A container that clips its content, such as a scroll view,
+// clips them too. Effects that move keep the window drawing as long as the
+// text can be seen.
+//
+// A glyph without an outline, such as a color emoji, is left out, as it is
+// from a plain text. A canvas that cannot draw [widget.ScaledImageDrawer]
+// pictures shows the plain text.
+func (t *TextWidget) Effects(effects ...textfx.Effect) *TextWidget {
+	t.effects = slices.Clone(effects)
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// EffectsFn paints the text with the effects that fn returns, which is called
+// each time the text is drawn. When fn reads a signal's value, changes to that
+// signal cause a re-draw when the binding is set up externally. fn must not
+// change a list that it has returned.
+func (t *TextWidget) EffectsFn(fn func() []textfx.Effect) *TextWidget {
+	t.effectsFn = fn
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// EffectsSignal binds the effects to a read-only reactive signal. When set, the
+// signal value takes precedence over both [TextWidget.EffectsFn] and
+// [TextWidget.Effects].
+func (t *TextWidget) EffectsSignal(sig state.ReadonlySignal[[]textfx.Effect]) *TextWidget {
+	t.effectsSignal = sig
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// CurrentEffects returns the effects that the text is painted with.
+//
+// Resolution priority: [TextWidget.EffectsSignal] > [TextWidget.EffectsFn] >
+// [TextWidget.Effects].
+func (t *TextWidget) CurrentEffects() []textfx.Effect {
+	if t.effectsSignal != nil {
+		return t.effectsSignal.Get()
+	}
+	if t.effectsFn != nil {
+		return t.effectsFn()
+	}
+	return t.effects
+}
+
+// PaintOverflow returns how far the effects reach outside the widget.
+// Implements [widget.PaintOverflower].
+func (t *TextWidget) PaintOverflow() geometry.Insets {
+	return t.painter.Overflow(t.CurrentEffects(), t.Bounds().Size())
 }
 
 // --- Fluent style methods ---
@@ -297,13 +369,9 @@ func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 
-	text := t.Content()
-	if text == "" {
-		return
-	}
-
-	bounds := t.Bounds()
-	if bounds.IsEmpty() {
+	text, bounds := t.Content(), t.Bounds()
+	if text == "" || bounds.IsEmpty() {
+		t.painter.Plain()
 		return
 	}
 
@@ -316,17 +384,39 @@ func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	style := t.textStyle()
 	style.Color = t.resolveColor(ctx)
 
-	lines := t.laidOut.lines
+	lines := make([]render.TextLine, len(t.laidOut.lines))
 	if len(lines) == 1 {
-		drawTextLine(canvas, lines[0], bounds, style)
-		return
+		lines[0] = render.TextLine{Text: t.laidOut.lines[0], Bounds: bounds}
+	} else {
+		// Center the block vertically, as the canvas does with a single line.
+		lineH := t.laidOut.lineHeight
+		y := bounds.Min.Y + max(0, (bounds.Height()-float32(len(lines))*lineH)/2)
+		for i, line := range t.laidOut.lines {
+			lines[i] = render.TextLine{Text: line, Bounds: geometry.NewRect(bounds.Min.X, y+float32(i)*lineH, bounds.Width(), lineH)}
+		}
 	}
 
-	// Center the block vertically, as the canvas does with a single line.
-	lineH := t.laidOut.lineHeight
-	y := bounds.Min.Y + max(0, (bounds.Height()-float32(len(lines))*lineH)/2)
-	for i, line := range lines {
-		drawTextLine(canvas, line, geometry.NewRect(bounds.Min.X, y+float32(i)*lineH, bounds.Width(), lineH), style)
+	if effects := t.CurrentEffects(); len(effects) > 0 {
+		if ok, animated := t.painter.Draw(ctx, canvas, bounds, lines, style, effects); ok {
+			if animated {
+				t.animate(ctx)
+			}
+			return
+		}
+	}
+	t.painter.Plain()
+	for _, line := range lines {
+		drawTextLine(canvas, line.Text, line.Bounds, style)
+	}
+}
+
+// animate asks for the next frame.
+func (t *TextWidget) animate(ctx widget.Context) {
+	t.SetNeedsRedraw(true)
+	if sched, ok := ctx.(widget.AnimationScheduler); ok {
+		sched.ScheduleAnimationFrame()
+	} else {
+		ctx.InvalidateRect(t.Bounds())
 	}
 }
 
@@ -456,17 +546,22 @@ func (t *TextWidget) Mount(ctx widget.Context) {
 		b := state.BindToSchedulerLayout(t.contentSignal, t, sched)
 		t.AddBinding(b)
 	}
+	if t.effectsSignal != nil {
+		t.AddBinding(state.BindToScheduler(t.effectsSignal, t, sched))
+	}
 }
 
 // Unmount is called when the text widget is removed from the widget tree.
 // Implements [widget.Lifecycle].
 func (t *TextWidget) Unmount() {
 	// Bindings are cleaned up automatically by WidgetBase.CleanupBindings().
+	t.painter = render.EffectPainter{} // its pictures are large
 }
 
 // Compile-time interface checks.
 var (
-	_ widget.Widget    = (*TextWidget)(nil)
-	_ a11y.Accessible  = (*TextWidget)(nil)
-	_ widget.Lifecycle = (*TextWidget)(nil)
+	_ widget.Widget          = (*TextWidget)(nil)
+	_ a11y.Accessible        = (*TextWidget)(nil)
+	_ widget.Lifecycle       = (*TextWidget)(nil)
+	_ widget.PaintOverflower = (*TextWidget)(nil)
 )

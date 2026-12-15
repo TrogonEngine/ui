@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"reflect"
+	"slices"
 	"unicode"
 
 	"github.com/gogpu/gg"
@@ -78,6 +79,20 @@ func (l LetterLayout) Equal(o LetterLayout) bool {
 	a, b := l.style, o.style
 	a.Color, b.Color = widget.Color{}, widget.Color{}
 	return a == b
+}
+
+// sameText reports whether two layouts differ at most in where the lines and
+// their pixels are, so that a text that moves needs both.
+func (l LetterLayout) sameText(o LetterLayout) bool {
+	if len(l.lines) != len(o.lines) {
+		return false
+	}
+	l.lines = slices.Clone(l.lines)
+	for i := range l.lines {
+		l.lines[i].Bounds = o.lines[i].Bounds
+	}
+	l.phase = o.phase
+	return l.Equal(o)
 }
 
 // sameShaper compares without a panic for shapers that cannot be compared.

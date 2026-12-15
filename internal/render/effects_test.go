@@ -1,0 +1,111 @@
+package render
+
+import (
+	"image"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/gogpu/gg/scene"
+	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/textfx"
+	"github.com/gogpu/ui/widget"
+)
+
+// countingEngine notes what it is asked to paint.
+type countingEngine struct {
+	calls  int
+	colors []widget.Color
+	texts  []*textfx.Text
+}
+
+func (e *countingEngine) Draw(t *textfx.Text, _ []textfx.Effect, _ time.Duration) (*image.RGBA, image.Point) {
+	e.calls++
+	e.colors = append(e.colors, t.Color)
+	if !slices.Contains(e.texts, t) {
+		e.texts = append(e.texts, t)
+	}
+	return image.NewRGBA(image.Rect(0, 0, 4, 4)), image.Point{}
+}
+
+func countEngine(t *testing.T) *countingEngine {
+	e := &countingEngine{}
+	old, oldReach := NewEffectRenderer, EffectsReach
+	t.Cleanup(func() { NewEffectRenderer, EffectsReach = old, oldReach })
+	NewEffectRenderer = func() EffectRenderer { return e }
+	EffectsReach = func([]textfx.Effect, geometry.Size) geometry.Insets { return geometry.InsetsLTRB(1, 2, 3, 4) }
+	return e
+}
+
+func TestEffectPainter_PaintsOnlyWhatChanged(t *testing.T) {
+	e := countEngine(t)
+	var p EffectPainter
+	style := widget.TextStyle{FontSize: 20, Color: widget.ColorBlack}
+	shader := func(textfx.Pixel) widget.Color { return widget.ColorRed }
+	fill := []textfx.Effect{textfx.Fill{Paint: textfx.Solid(widget.ColorRed)}}
+	own := []textfx.Effect{textfx.Func{Color: shader}}
+	for i, tt := range []struct {
+		text    string
+		x       float32
+		color   widget.Color
+		effects []textfx.Effect
+		paints  int
+	}{
+		{"a", 2, widget.ColorBlack, fill, 1},
+		{"a", 2, widget.ColorBlack, fill, 0},
+		{"a", 2, widget.ColorBlack, []textfx.Effect{textfx.Fill{Paint: textfx.Solid(widget.ColorRed)}}, 0}, // equal
+		{"a", 4, widget.ColorBlack, fill, 0}, // the same pixels somewhere else
+		{"a", 3, widget.ColorBlack, fill, 1}, // half a pixel further
+		{"a", 2, widget.ColorBlack, fill, 0}, // and back
+		{"a", 2, widget.ColorWhite, fill, 1},
+		{"a", 2, widget.ColorWhite, append(fill, textfx.Outline{Width: 1}), 1},
+		{"b", 2, widget.ColorWhite, fill, 1},
+		{"a", 2, widget.ColorWhite, fill, 1}, // was forgotten with the other text
+		{"a", 2, widget.ColorWhite, own, 1},
+		{"a", 2, widget.ColorWhite, own, 0},
+		{"a", 2, widget.ColorWhite, []textfx.Effect{textfx.Func{Color: shader}}, 1}, // could be another function
+	} {
+		c := NewSceneCanvas(scene.NewScene(), 100, 100)
+		c.SetDeviceScale(1.5)
+		box := geometry.NewRect(tt.x, 0, 50, 30)
+		before := e.calls
+		style.Color = tt.color
+		if ok, animated := p.Draw(widget.NewContext(), c, box, []TextLine{{tt.text, box}}, style, tt.effects); !ok || animated {
+			t.Fatalf("step %d: drawn %v, animated %v", i, ok, animated)
+		}
+		if got := e.calls - before; got != tt.paints {
+			t.Errorf("step %d: painted %d times, want %d", i, got, tt.paints)
+		}
+		if e.colors[len(e.colors)-1] != tt.color {
+			t.Errorf("step %d: the text has the color %v", i, e.colors[len(e.colors)-1])
+		}
+		if len(c.Scene().Images()) != 1 {
+			t.Errorf("step %d: nothing was drawn", i)
+		}
+	}
+	if got, want := p.Overflow(nil, geometry.Sz(1, 1)), geometry.InsetsLTRB(2, 3, 4, 5); got != want {
+		t.Errorf("it painted %v outside, want %v", got, want)
+	}
+	p.Plain()
+	if got := p.Overflow(nil, geometry.Sz(1, 1)); !got.IsZero() {
+		t.Errorf("a plain text reaches %v outside", got)
+	}
+}
+
+// A text out of view is neither painted nor animated.
+func TestEffectPainter_OutOfView(t *testing.T) {
+	e := countEngine(t)
+	old := EffectsAnimated
+	t.Cleanup(func() { EffectsAnimated = old })
+	EffectsAnimated = func([]textfx.Effect) bool { return true }
+	var p EffectPainter
+	for x, want := range map[float32]bool{0: true, 104: false, -60: false, 100.5: true} {
+		box := geometry.NewRect(x, 0, 50, 30)
+		c := NewSceneCanvas(scene.NewScene(), 100, 100)
+		before := e.calls
+		ok, animated := p.Draw(widget.NewContext(), c, box, []TextLine{{"a", box}}, widget.TextStyle{FontSize: 20}, []textfx.Effect{textfx.Fill{}})
+		if !ok || animated != want || e.calls != before && !want {
+			t.Errorf("at %v: animated %v, painted %v, want %v", x, animated, e.calls != before, want)
+		}
+	}
+}
