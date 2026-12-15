@@ -47,8 +47,8 @@ func (f *follower) Unmount() {
 }
 
 // NewPalette makes the list of what can be added. A click adds it to the
-// selected container, or after the selected widget. Effects show while a text,
-// a button or one of their effects is selected, and go there.
+// selected container, or after the selected widget. Looks and effects show
+// while a text, a button or one of their effects is selected, and go there.
 func NewPalette(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	var shown []Item
@@ -65,13 +65,19 @@ func NewPalette(ed *Editor, s Style) widget.Widget {
 		}
 		shown = items
 		box.ClearChildren()
-		effects, widgets := primitives.Grid(2).Gap(4), primitives.Grid(2).Gap(4)
+		looks, effects, widgets := primitives.Grid(2).Gap(4), primitives.Grid(2).Gap(4), primitives.Grid(2).Gap(4)
 		for _, it := range items {
 			grid := widgets
-			if it.Effect {
+			if it.Look {
+				grid = looks
+			} else if it.Effect {
 				grid = effects
 			}
 			grid.AddChild(s.button(it.Name, button.Outlined, func() { _ = ed.Add(it.Text) })) // Message has the error
+		}
+		if looks.ChildCount() > 0 {
+			box.AddChild(s.section("Looks"))
+			box.AddChild(looks)
 		}
 		if effects.ChildCount() > 0 {
 			box.AddChild(s.section("Effects"))
@@ -192,6 +198,9 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 				return
 			}
 			box.AddChild(s.text(n.Type, 15).Bold())
+			if t := ed.typeOf(n.Type); t != nil && t.IsLook() {
+				box.AddChild(s.button("Replace by its effects", button.Outlined, func() { _ = ed.Unfold() })) // Message has the error
+			}
 			for i, group := range [][]screen.Prop{own, common} {
 				if len(group) == 0 {
 					continue

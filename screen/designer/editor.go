@@ -9,6 +9,7 @@ package designer
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"io/fs"
 	"path"
@@ -169,13 +170,30 @@ func (e *Editor) isEffect(n *screen.Node) bool {
 	}
 	e.effects[n.Type] = false // if the form contains itself
 	is := false
-	if t := e.options.Library.Type(n.Type); t != nil {
+	if t := e.typeOf(n.Type); t != nil {
 		is = t.IsEffect()
 	} else if f := e.form(n.Type); f != nil {
 		is = e.isEffect(f.Root)
 	}
 	e.effects[n.Type] = is
 	return is
+}
+
+// typeOf returns a type of the library, or nil for a form. A form wins over a
+// look with its name, but for the file of the form itself.
+func (e *Editor) typeOf(name string) *screen.Type {
+	t := e.options.Library.Type(name)
+	if t == nil || !t.IsLook() || e.options.Files == nil {
+		return t
+	}
+	file := path.Join(path.Dir(e.name), name+screen.Ext)
+	if file == path.Clean(e.name) {
+		return t
+	}
+	if _, err := fs.Stat(e.options.Files, file); err != nil {
+		return t
+	}
+	return nil
 }
 
 // form returns the file that a type stands for, or nil.
@@ -591,7 +609,7 @@ func (e *Editor) place(f *screen.File, effect bool) (parent *screen.Node, index 
 
 // takes reports whether a widget, or an effect, may be added to a node.
 func (e *Editor) takes(n *screen.Node, effect bool) bool {
-	t := e.options.Library.Type(n.Type)
+	t := e.typeOf(n.Type)
 	if t == nil || effect {
 		return t != nil && t.Children == screen.EffectChildren
 	}
@@ -650,6 +668,44 @@ func (e *Editor) Unwrap() error {
 	})
 }
 
+// Unfold replaces the selected look by the effects it consists of, so that
+// each can be changed. They keep the size that they have now.
+func (e *Editor) Unfold() error {
+	n := e.Selected()
+	if n == nil {
+		return errors.New("nothing is selected")
+	}
+	if e.view == nil || e.err != nil {
+		return e.err
+	}
+	effects, err := e.view.Unfold(n)
+	if err == nil && len(effects) == 0 {
+		err = fmt.Errorf("%s has no effects now", n.Type)
+	}
+	if err != nil {
+		e.Say(err.Error())
+		return err
+	}
+	return e.edit("", func(f *screen.File, n *screen.Node) *screen.Node {
+		parent, i := f.Parent(n)
+		if parent == nil { // the file is only this look
+			n.Unset("scale")
+			f.Root = &screen.Node{Type: "Effects", Items: n.Items, End: n.End}
+			parent, i = f.Root, 0
+			parent.Insert(0, n)
+		}
+		for _, it := range parent.Items {
+			if it.Child == n {
+				it.Child = effects[0] // with the comments of the look
+			}
+		}
+		for j, fx := range effects[1:] {
+			parent.Insert(i+1+j, fx)
+		}
+		return effects[0]
+	})
+}
+
 // Move moves a widget before the child of to with the given index. Both are
 // nodes of [Editor.File].
 func (e *Editor) Move(n, to *screen.Node, index int) error {
@@ -696,6 +752,7 @@ type Item struct {
 	Text      string // as in a screen file
 	Form      bool   // whether it is a file of the same folder
 	Effect    bool   // whether it goes into a text
+	Look      bool   // whether it is a ready-made list of effects
 }
 
 // Items returns what can be added: the widgets of the library and the forms
@@ -703,6 +760,9 @@ type Item struct {
 func (e *Editor) Items() []Item {
 	var items []Item
 	for _, t := range e.options.Library.Types() {
+		if e.typeOf(t.Name) == nil {
+			continue // a form takes its place
+		}
 		text := t.Example
 		if text == "" {
 			text = t.Name + " {}"
@@ -713,7 +773,7 @@ func (e *Editor) Items() []Item {
 				continue
 			}
 		}
-		items = append(items, Item{Name: t.Name, Doc: t.Doc, Text: text, Effect: t.IsEffect()})
+		items = append(items, Item{Name: t.Name, Doc: t.Doc, Text: text, Effect: t.IsEffect(), Look: t.IsLook()})
 	}
 	if e.options.Files == nil {
 		return items
@@ -761,7 +821,7 @@ func (e *Editor) Props(n *screen.Node) (own, common []screen.Prop) {
 	if !e.isEffect(n) {
 		common = screen.Common()
 	}
-	if t := e.options.Library.Type(n.Type); t != nil {
+	if t := e.typeOf(n.Type); t != nil {
 		return t.Props, common
 	}
 	// A form takes what it declares, and does not say what that is.
