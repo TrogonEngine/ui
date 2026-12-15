@@ -1,6 +1,7 @@
 package render_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gogpu/gg"
@@ -20,5 +21,17 @@ func TestMeasureText(t *testing.T) {
 	}
 	if size.Height != 17 {
 		t.Errorf("height = %v, want the font's line height 17", size.Height)
+	}
+}
+
+func TestWrapText(t *testing.T) {
+	style := widget.TextStyle{FontSize: 14}
+	width := render.MeasureText("two words", style).Width
+	got := render.WrapText("two words here\nand a newline", style, width)
+	if want := []string{"two words", "here", "and a", "newline"}; !slices.Equal(got, want) {
+		t.Errorf("WrapText = %q, want %q", got, want)
+	}
+	if got := render.WrapText("two words here\nand", style, 0); len(got) != 2 {
+		t.Errorf("WrapText without a width = %q, want two lines", got)
 	}
 }
