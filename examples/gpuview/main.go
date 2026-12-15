@@ -82,7 +82,8 @@ func buildUI(vp *gpuview.Widget) *primitives.BoxWidget {
 			FontSize(14).
 			Color(widget.RGBA8(100, 100, 100, 255)),
 
-		// The GPUView widget — a 400x300 offscreen GPU texture.
+		// The GPUView widget — 400x300 logical pixels; its offscreen GPU
+		// texture is that times the window scale factor.
 		vp,
 
 		// Controls below the view.

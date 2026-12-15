@@ -10,6 +10,7 @@ type config struct {
 	width      int
 	height     int
 	onRender   func(view gpucontext.TextureView)
+	onResize   func(width, height int)
 	continuous bool
 }
 
@@ -21,7 +22,9 @@ func defaultConfig() config {
 	}
 }
 
-// Size sets the viewport dimensions in logical pixels.
+// Size sets the preferred viewport size in logical pixels. The parent's
+// constraints decide the laid-out size (an expanded view fills its slot),
+// and the texture follows the laid-out size; see [Widget.ViewportSize].
 // Default is 320x240.
 func Size(w, h int) Option {
 	return func(c *config) {
@@ -38,12 +41,26 @@ func Size(w, h int) Option {
 // render a new frame. The callback receives the offscreen texture view
 // that the producer should render into.
 //
-// The callback is invoked during the Draw phase. The texture dimensions
-// match the configured [Size]. The producer is responsible for issuing
-// GPU commands that write to the provided texture view.
+// The callback is invoked during the Draw phase. The texture is
+// [Widget.TextureSize] physical pixels; [OnResize] reports each new size
+// before the first OnRender into that texture. The producer is responsible
+// for issuing GPU commands that write to the provided texture view.
 func OnRender(fn func(view gpucontext.TextureView)) Option {
 	return func(c *config) {
 		c.onRender = fn
+	}
+}
+
+// OnResize sets the callback invoked when the view allocates a texture: on
+// the first draw, and whenever the laid-out size or the window scale factor
+// changes. width and height are the new texture size in physical pixels.
+//
+// By the time OnResize runs, the previous texture has been released; drop
+// any view or per-size resources (depth buffers, projection) kept for it.
+// OnRender follows in the same Draw with the new texture.
+func OnResize(fn func(width, height int)) Option {
+	return func(c *config) {
+		c.onResize = fn
 	}
 }
 
