@@ -54,7 +54,7 @@ func (p *pixel) beside(c *pixel, cover, letters float32) {
 
 func premultiply(c widget.Color) pixel { return pixel{c.R * c.A, c.G * c.A, c.B * c.A, c.A} }
 
-// laid are the colors of a paint along its way from 0 to 1.
+// laidColors is how many colors a paint has along its way from 0 to 1.
 const laidColors = 1024
 
 // shader is a paint that is ready to be painted.
@@ -69,7 +69,7 @@ type shader struct {
 	places []affine
 	phase  float32
 	repeat bool
-	// depths are the cores that a contour runs to, one or one for each letter.
+	// depths are the cores that a contour runs to: one, or one for each letter.
 	depths []float32
 	deep   []float32 // of [Renderer.depths], for a contour in the letters
 	opaque bool
