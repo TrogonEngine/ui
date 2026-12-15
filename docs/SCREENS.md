@@ -93,7 +93,7 @@ Text {
 | `Shadow` | The shape of the letters behind them | `x`, `y`, `blur`, `spread`, `inner` |
 | `Glow` | Light around the letters | `size`, `strength`, `heat`, `inner`, `flicker`, `pulse`, `speed` |
 | `Bevel` | A raised edge | `depth`, `round`, `light`, `elevation`, `shine`, `sunken`, `highlight`, `shade` |
-| `Extrude` | Solid sides | `depth`, `angle`, `shade` |
+| `Extrude` | Solid sides | `depth`, `angle`, `shade`, `spread` |
 | `Pattern` | Stripes, dots, checks or noise | `figure`, `size`, `amount`, `angle`, `soft`, `speed` |
 | `Shine` | A band of light that passes | `width`, `angle`, `every`, `at` |
 | `Move` | Moves each letter | `motion`, `size`, `speed`, `delay` |
@@ -102,7 +102,7 @@ Text {
 | `Glitch` | Tears what is before it | `size`, `speed`, `seed` |
 | `Reflection` | Mirrors what is before it | `height`, `gap`, `opacity` |
 
-Effects with a color take `color`, or `colors` with `stops`, `kind` (`linear`, `radial`, `sweep` or `contour`), `angle`, `perLetter` and `speed`. Where the effect has an angle or a speed of its own, those of the colors are `colorAngle` and `colorSpeed`. `Extrude` lays its colors from front to back, so it has only `color`, `colors`, `stops` and `speed`.
+Effects with a color take `color` (by default that of the text, black for `Shadow` and white for `Shine`), or `colors` with `stops`, `kind` (`linear`, `radial`, `sweep` or `contour`), `angle`, `perLetter` and `speed`. Where the effect has an angle or a speed of its own, those of the colors are `colorAngle` and `colorSpeed`. `Extrude` lays its colors from front to back, so it has only `color`, `colors`, `stops` and `speed`. With a `spread` as wide as an `Outline` after it, the outline stands on the sides.
 
 A value of the program can drive most of the numbers, such as `Reveal { amount: intro.progress }`. `uiscreen docs` marks them.
 
