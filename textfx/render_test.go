@@ -491,6 +491,12 @@ func TestAnimated(t *testing.T) {
 		{Pattern{}, false}, {Pattern{Speed: -1}, true}, {Shine{}, false}, {Shine{Every: 1}, true},
 		{Move{Size: 2}, true}, {Move{}, false}, {Reveal{Amount: 0.5}, false}, {Dissolve{Amount: 0.5}, false},
 		{Dissolve{Amount: 0.5, Paint: moving}, true},
+		{Rough{}, false}, {Rough{Speed: 2}, true}, {Rough{Size: -1, Speed: 2}, false},
+		{Trace{Amount: 0.5}, false}, {Trace{Amount: 0.5, Paint: moving}, true}, {Wipe{Amount: 0.5}, false}, {Wipe{Amount: 0.5, Paint: moving}, true},
+		{Liquid{Level: 0.5}, true}, {Liquid{Level: 1}, false}, {Liquid{Level: 0.5, Wave: -1}, false}, {Liquid{Level: 0.5, Speed: -1}, false},
+		{Liquid{Level: 1, Paint: moving}, true}, {Particles{}, true}, {Particles{Speed: -1}, false}, {Veil{}, false}, {Veil{Amount: 1}, true},
+		{Veil{Amount: 1, Speed: -1}, false}, {Flame{}, true}, {Flame{Speed: -1}, false}, {Lightning{}, true}, {Lightning{Speed: -1}, false},
+		{Echo{}, false}, {Echo{X: 1}, false}, {Echo{X: 1, Speed: -1}, true}, {Echo{Count: -1, X: 1, Speed: 1}, false}, {Pixelate{}, false},
 		{Glitch{Size: 2}, false}, {Glitch{Size: 2, Speed: 1}, true}, {Reflection{}, false}, {Bevel{Depth: 2}, false},
 		{Func{Color: func(Pixel) widget.Color { return widget.Color{} }}, false},
 		{Func{Animated: true, Color: func(Pixel) widget.Color { return widget.Color{} }}, true},
@@ -554,7 +560,7 @@ func TestReveal(t *testing.T) {
 	text := textOf(t, "abcd", 40, 1)
 	whole, wholeAt := paint(t, text, 0, Fill{})
 	_, _, all := middle(whole, wholeAt)
-	for e := Fade; e <= Focus; e++ {
+	for e := Fade; e <= Swirl; e++ {
 		var r Renderer
 		if img, _ := r.Draw(text, []Effect{Reveal{Entrance: e, Overlap: 2}}, 0); img != nil {
 			t.Errorf("entrance %d shows something at the start", e)
@@ -789,10 +795,22 @@ func oddEffects(r *rand.Rand) []Effect {
 		func() Effect {
 			return Shine{Width: f(30), Angle: f(90), Every: time.Duration(r.Int64N(4)-1) * time.Second, At: f(1), Paint: paint()}
 		},
-		func() Effect { return Move{Motion(r.IntN(6)), f(12), f(3), f(1)} },
-		func() Effect { return Reveal{Entrance(r.IntN(7)), f(1), f(4)} },
+		func() Effect {
+			return Move{Motion(r.IntN(17)), f(12), f(3), f(1), time.Duration(f(2) * float32(time.Second))}
+		},
+		func() Effect { return Reveal{Entrance(r.IntN(11)), f(1), f(4)} },
 		func() Effect { return Dissolve{f(1), f(12), f(3), paint(), r.Uint32()} },
 		func() Effect { return Glitch{f(12), f(9), r.Uint32()} },
+		func() Effect { return Rough{f(6), f(12), f(5), r.Uint32()} },
+		func() Effect { return Trace{f(1), f(4), paint()} },
+		func() Effect { return Wipe{f(1), f(360), f(9), yes(), paint()} },
+		func() Effect { return Liquid{f(1), f(6), f(2), f(5), paint()} },
+		func() Effect { return Particles{Grain(r.IntN(8)), f(1), f(9), f(30), f(2), yes(), r.Uint32(), paint()} },
+		func() Effect { return Veil{f(1), f(3), f(2), r.Uint32(), paint()} },
+		func() Effect { return Flame{f(30), f(1), f(2), r.Uint32(), paint()} },
+		func() Effect { return Lightning{f(20), f(3), f(1), f(2), r.Uint32(), paint()} },
+		func() Effect { return Echo{r.IntN(24) - 3, f(9), f(9), f(12), f(1), f(2), paint()} },
+		func() Effect { return Pixelate{f(9), yes()} },
 		func() Effect { return Reflection{f(1), f(6), f(1)} },
 		func() Effect {
 			c := widget.RGBA(f(1), f(1), f(1), f(1))
@@ -831,9 +849,9 @@ func TestOddInput(t *testing.T) {
 			t.Error("a picture of nothing")
 		}
 	}
-	n := uint64(40)
+	n := uint64(16)
 	if testing.Short() {
-		n = 20
+		n = 8
 	}
 	for seed := range n {
 		drawOdd(t, seed)

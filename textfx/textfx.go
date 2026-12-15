@@ -75,8 +75,8 @@ type Letter struct {
 // Text without a [Fill] is filled with its own color. That fill stands before
 // the first effect in the list that goes on a text, or at the end. These go
 // behind a text: [Shadow] and [Glow] without Inner, [Outline] with an Offset
-// of zero or more, and [Extrude]. [Move] and [Reveal] do not count, and all
-// others go on it.
+// of zero or more, [Extrude] and [Flame]. [Move], [Reveal] and [Rough] do not
+// count, and all others go on it.
 //
 // An effect that goes behind a text but comes after a fill is only painted
 // around the letters, and never covers them.
@@ -84,6 +84,10 @@ type Letter struct {
 // Numbers that make no sense, such as a width that is not a number, count as
 // zero, and no length is more than 400 points. Where 0 stands for a default, a
 // number below it stands for none, but for the speed and the delay of a [Move].
+// An effect whose Speed is 1 by default stands still with one below zero.
+//
+// What moves only depends on the time that [Renderer.Draw] gets, and on Seed. So
+// any moment can be painted, and looks the same each time.
 type Effect interface{ effect() }
 
 // Kind is how a [Paint] lays out its colors.
@@ -101,8 +105,8 @@ const (
 // Paint is a color, or colors that run into each other.
 type Paint struct {
 	// Colors are spaced evenly unless Stops, from 0 to 1, says where each one
-	// is. One color is a solid paint. None is the color of the text, but black
-	// for a [Shadow] and white for a [Shine].
+	// is. One color is a solid paint. None is the color of the text, unless the
+	// effect says something else: a [Shadow] is black, and a [Shine] white.
 	Colors []widget.Color
 	Stops  []float32
 	Kind   Kind
@@ -259,16 +263,23 @@ const (
 )
 
 // Move moves every letter on its own, with all effects on it. It may stand
-// anywhere in the list.
+// anywhere in the list. [Nod], [Grow] and [Shrink] move the text as a whole.
 type Move struct {
 	Motion Motion
-	Size   float32 // how far, in points, or degrees for Swing, or percent for Breathe
+	// Size is how far, in points. It is in degrees for [Swing], [Nod] and
+	// [Flip], where 360 is a whole turn, and in percent for [Breathe],
+	// [Ripple], [Grow], [Shrink], [Bloom] and [Jelly].
+	Size float32
 	// Speed is in times per second. 0 is once, and below 0 the letters move
 	// backwards.
 	Speed float32
 	// Delay is the time from one letter to the next, in parts of a turn. 0 is a
 	// tenth. Below 0 the last letter is the first to move.
 	Delay float32
+	// Every is the time from the start of one play to the next, with a rest
+	// between them. A play is one time of Speed for each letter, and is faster
+	// if it would not fit. Without Every the motion goes on and on.
+	Every time.Duration
 }
 
 // Entrance is how letters appear.
@@ -322,16 +333,18 @@ type Reflection struct {
 }
 
 // Trace draws the edge of the letters as a pen does, all the way around, and
-// shows what is below it in the list only where the pen has been. At the end
-// the letters are whole.
+// shows everything that is below it in the list only where the pen has been.
+// Each letter fills when its line is done, and the line fades. At the end all is
+// as without the effect.
 type Trace struct {
 	Amount float32 // how far the pen is, from 0 to 1
 	Width  float32 // of the line. 0 is 2
-	Paint  Paint   // of the line
+	Paint  Paint   // of the line. A Contour runs along it, from the pen back
 }
 
 // Wipe paints over the letters from one side up to a place, as the words of a
-// song that is sung, or a bar that fills.
+// song that is sung, or a bar that fills. It is on the letters, as a [Fill] is:
+// what follows it in the list, such as a [Bevel], is on top.
 type Wipe struct {
 	Amount float32 // how much is painted, from 0 to 1
 	Angle  float32 // the direction in which it goes
@@ -340,12 +353,15 @@ type Wipe struct {
 	Paint  Paint
 }
 
-// Liquid fills the letters with a liquid up to a level.
+// Liquid fills the letters with a liquid up to a level, which all of them share.
+// It is on the letters, as a [Fill] is, and what is above the surface keeps the
+// paint from before. The surface stays level while letters move. The default
+// paint is water.
 type Liquid struct {
-	Level float32 // from 0 to 1
+	Level float32 // from 0 for empty to 1 for full, where it has no waves
 	Wave  float32 // height of the waves. 0 is 3, less than 0 is calm
 	Speed float32 // of the waves. 0 is 1
-	Foam  float32 // width of the bright surface
+	Foam  float32 // width of the bright rim of the surface
 	Paint Paint
 }
 
@@ -364,6 +380,8 @@ const (
 )
 
 // Particles lets small things fly around the letters, or with Inner, in them.
+// They are over everything below them in the list. To let them fly behind the
+// letters, put them before a [Fill]. There are never more than 4000.
 type Particles struct {
 	Grain  Grain
 	Amount float32 // how many there are, from 0 to 1. 0 is a half
@@ -372,11 +390,15 @@ type Particles struct {
 	Speed  float32 // 0 is 1
 	Inner  bool
 	Seed   uint32
-	Paint  Paint // each has one of the colors
+	// Paint has the colors, of which each grain gets one. By default they are
+	// those of the thing: warm white, fire, white, six bright colors, pale blue,
+	// warm white, and pink.
+	Paint Paint
 }
 
 // Veil hides everything that is below it in the list behind shimmering
-// dust, such as invisible ink, until Amount is zero.
+// dust, such as invisible ink, until Amount is zero. The dust has the color of
+// the text by default, and lies on the letters and close around them.
 type Veil struct {
 	Amount float32 // how much is hidden, from 0 to 1
 	Size   float32 // of a grain. 0 is 1.5
@@ -385,19 +407,24 @@ type Veil struct {
 	Paint  Paint
 }
 
-// Flame lets fire burn up from the letters.
+// Flame lets fire burn up from the letters. It goes behind them. Its colors run
+// from the letters to the tips, whatever the Kind of the Paint, and are those of
+// a fire by default.
 type Flame struct {
 	Height float32 // 0 is 24
 	Heat   float32 // how much of it is white, from 0 to 1
 	Speed  float32 // 0 is 1
 	Seed   uint32
-	Paint  Paint // from the letters to the tips. The default is fire
+	Paint  Paint
 }
 
-// Lightning lets sparks jump along and off the edge of the letters.
+// Lightning lets sparks jump along and off the edge of the letters. They are
+// over everything below them in the list, with light around them. Their core is
+// white, and several colors run from there outwards, whatever the Kind of the
+// Paint.
 type Lightning struct {
 	Reach  float32 // how far they jump. 0 is 16
-	Width  float32 // 0 is 1.5
+	Width  float32 // 0 is 1.5. It is at most a third of Reach
 	Amount float32 // how many there are, from 0 to 1. 0 is a half
 	Speed  float32 // 0 is 1
 	Seed   uint32
@@ -412,7 +439,9 @@ type Echo struct {
 	Grow  float32 // how much larger each is, in percent
 	Fade  float32 // how much fainter each is, from 0 to 1. 0 is 0.4
 	Speed float32 // moves the copies outwards, in copies per second
-	Paint Paint   // their color. Without colors they keep their own
+	// Paint has their color: several run from the first copy to the last,
+	// whatever its Kind. Without colors they keep their own.
+	Paint Paint
 }
 
 // Rough makes edges uneven, as those of chalk, torn paper or a drawing that
@@ -425,9 +454,11 @@ type Rough struct {
 	Seed  uint32
 }
 
-// Pixelate turns everything that is below it in the list into squares.
+// Pixelate turns everything that is below it in the list into squares, each as
+// large as some whole pixels of the display.
 type Pixelate struct {
 	Size float32 // of a square. 0 is 6
+	Hard bool    // squares are whole or not there, as in an old game
 }
 
 // Pixel is what a [Func] knows of a pixel.
