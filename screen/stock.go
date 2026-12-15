@@ -17,6 +17,7 @@ import (
 	"github.com/gogpu/ui/core/scrollview"
 	"github.com/gogpu/ui/core/slider"
 	"github.com/gogpu/ui/core/textfield"
+	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/icon"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
@@ -79,6 +80,23 @@ func NewLibrary() *Library {
 				}
 				return align(a, box(a, primitives.Grid(int(n), a.Children...)))
 			}},
+		{Name: "List", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
+			Props: props([]Prop{
+				{Name: "items", Kind: KindItems, Live: true, Doc: "The items. In the widget inside, item.name is a value of one."},
+				{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal"}, Doc: "The default is vertical."},
+				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, for a grid. The default is 1."},
+			}, boxProps, lineProps[:1]), New: newList},
+		{Name: "SafeArea", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
+			Props: []Prop{{Name: "margin", Kind: KindNumber, Doc: "The part of the width and the height that stays free at each edge. The default is 0.05."}},
+			New: func(a *Args) widget.Widget {
+				m := a.Number("margin", .05)
+				if m < 0 || m > .5 {
+					a.Fail("margin", "margin must be from 0 to 0.5")
+				}
+				s := &safeArea{BoxWidget: primitives.Stack(a.Children...), margin: m}
+				s.SetSelf(s)
+				return s
+			}},
 		{Name: "Scroll", Example: `Scroll { height: 160; Column { gap: 8 } }`, Doc: "One child that can be larger than the space there is.", Children: OneChild,
 			Props: []Prop{{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "both"}, Doc: "The default is vertical."}},
 			New: func(a *Args) widget.Widget {
@@ -132,7 +150,7 @@ func NewLibrary() *Library {
 			{Name: "color", Kind: KindColor, Live: true},
 		}, New: newIcon},
 		{Name: "Image", Doc: "A picture in a PNG or JPEG file.", Props: []Prop{
-			{Name: "source", Kind: KindText, Doc: "The file, from the folder of the screen file."},
+			{Name: "source", Kind: KindText, Live: true, Doc: "The file, from the folder of the screen file."},
 			{Name: "fit", Kind: KindChoice, Choices: []string{"contain", "cover", "fill", "none"}, Doc: "How it fits the widget. The default is contain."},
 			{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
 			{Name: "alt", Kind: KindText, Doc: "Description for people who cannot see it."},
@@ -304,17 +322,53 @@ func newIcon(a *Args) widget.Widget {
 }
 
 func newImage(a *Args) widget.Widget {
-	source := a.String("source")
-	var src primitives.ImageSource
-	if a.Files() == nil || source == "" {
-		a.Fail("source", "an Image needs a source")
-	} else if img, err := readImage(a, path.Join(path.Dir(a.b.name), source)); err != nil {
-		a.Fail("source", "cannot show %s: %v", source, err)
-	} else {
-		src = primitives.Picture(img)
+	load := func(source string) (primitives.ImageSource, error) {
+		img, err := readImage(a, path.Join(path.Dir(a.b.name), source))
+		if err != nil {
+			return nil, err
+		}
+		return primitives.Picture(img), nil
 	}
-	w := primitives.Image(src).Rounded(a.Number("radius", 0)).Alt(a.String("alt"))
-	return w.Fit([]primitives.ImageFit{primitives.ImageFitContain, primitives.ImageFitCover, primitives.ImageFitFill, primitives.ImageFitNone}[a.Choice("fit", 0)])
+	show := func(src primitives.ImageSource) *primitives.ImageWidget {
+		w := primitives.Image(src).Rounded(a.Number("radius", 0)).Alt(a.String("alt"))
+		return w.Fit([]primitives.ImageFit{primitives.ImageFitContain, primitives.ImageFitCover, primitives.ImageFitFill, primitives.ImageFitNone}[a.Choice("fit", 0)])
+	}
+	source := a.LiveText("source", -1)
+	_, live := a.data("source")
+	given := a.values["source"]
+	if given.Kind == String && given.Text == "" && given.in != a.in {
+		return primitives.Box() // a form that was given no picture
+	}
+	if a.Files() == nil || source.Get() == "" && !live {
+		a.Fail("source", "an Image needs a source")
+		return show(nil)
+	}
+	if a.named("source") {
+		return show(nil)
+	}
+	if !live {
+		src, err := load(source.Get())
+		if err != nil {
+			a.Fail("source", "cannot show %s: %v", source.Get(), err)
+		}
+		return show(src)
+	}
+	// An empty name, or one without a file, shows nothing.
+	return follow(primitives.Stack(), source, func(name string) []widget.Widget {
+		if name == "" {
+			return nil
+		}
+		src, _ := load(name)
+		// It is as large as the widget, where that has a size.
+		var w, h primitives.Extent
+		if a.Has("width") {
+			w = primitives.Fill()
+		}
+		if a.Has("height") {
+			h = primitives.Fill()
+		}
+		return []widget.Widget{primitives.Sized(show(src), w, h)}
+	})
 }
 
 func readImage(a *Args, name string) (image.Image, error) {
@@ -475,3 +529,25 @@ func newProgressBar(a *Args) widget.Widget {
 	}
 	return progressbar.New(o...)
 }
+
+// safeArea pads its child by a part of the space there is.
+type safeArea struct {
+	*primitives.BoxWidget
+	margin float32
+}
+
+// Layout sets the padding first.
+func (s *safeArea) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
+	x, y := float32(0), float32(0)
+	if c.HasBoundedWidth() {
+		x = c.MaxWidth * s.margin
+	}
+	if c.HasBoundedHeight() {
+		y = c.MaxHeight * s.margin
+	}
+	s.PaddingLeft(x).PaddingRight(x).PaddingTop(y).PaddingBottom(y)
+	return s.BoxWidget.Layout(ctx, c)
+}
+
+// LayoutFlex makes it take all the space.
+func (s *safeArea) LayoutFlex(bool) widget.Flex { return widget.FlexFill }

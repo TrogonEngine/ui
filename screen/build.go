@@ -147,6 +147,10 @@ type scope struct {
 	props map[string]bound
 	node  *Node  // that uses the form, in the screen's own file; nil outside forms
 	ids   string // before the ids in the form
+
+	row   bool           // whether it is a row of a List
+	item  map[string]any // its values
+	loose bool           // whether it only looks for mistakes
 }
 
 // bound is a value together with the scope its names belong to.
@@ -229,7 +233,7 @@ func (b *builder) declare(s *scope, root, use *Node, outer *scope) {
 		} else if v.Kind == NoValue {
 			v = bound{Value: Value{Kind: Name, Text: it.Name, Pos: it.Pos}, missing: true}
 		}
-		if v.Kind == Name && v.in == nil {
+		if v.in == nil {
 			v.in = &scope{file: s.file} // a default cannot use other properties
 		}
 		s.props[it.Name] = v
@@ -237,7 +241,8 @@ func (b *builder) declare(s *scope, root, use *Node, outer *scope) {
 }
 
 // node makes the widget of a node and everything in it. top is whether it
-// is the outermost one of the screen.
+// fills the space unless it has a size or a place, as the outermost one of
+// a screen does.
 func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 	t := b.Library.types[n.Type]
 	if t == nil {
@@ -251,12 +256,14 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 	if t.Children == OneChild && len(a.kids) != 1 {
 		b.fail(s, n.Pos, "%s needs one widget inside, and has %d", n.Type, len(a.kids))
 	}
-	for _, kid := range a.kids {
-		if w := b.node(kid, s, false); w != nil {
-			a.Children = append(a.Children, w)
+	if !t.rows {
+		for _, kid := range a.kids {
+			if w := b.node(kid, s, t.fills); w != nil {
+				a.Children = append(a.Children, w)
+			}
 		}
 	}
-	if a.bad || len(b.errs) > before || len(a.Children) != len(a.kids) {
+	if a.bad || len(b.errs) > before || !t.rows && len(a.Children) != len(a.kids) {
 		return nil
 	}
 	w := t.New(a)
@@ -319,7 +326,7 @@ func (b *builder) use(n *Node, s *scope, top bool) widget.Widget {
 	if f == nil || f.root == nil {
 		return nil
 	}
-	inner := &scope{file: f.file, node: s.node, ids: s.ids}
+	inner := &scope{file: f.file, node: s.node, ids: s.ids, row: s.row}
 	if inner.node == nil {
 		inner.node = n
 	}
@@ -446,10 +453,10 @@ func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) 
 	for _, x := range []widget.Widget{w, out} {
 		b.view.nodes[x] = node
 	}
-	if s.node == nil {
+	if s.node == nil && b.view.widgets[n] == nil { // the first row of a List stands for all
 		b.view.widgets[n] = out
 	}
-	if id, ok := a.values["id"]; ok {
+	if id, ok := a.values["id"]; ok && !s.row {
 		name := s.ids + id.Text
 		if b.view.ids[name] != nil {
 			b.fail(s, id.Pos, "the id %s is used twice", name)
@@ -473,7 +480,7 @@ func (b *builder) check(p *Prop, v bound) {
 		}
 		b.fail(v.in, v.Pos, "%s takes %s, not %s", p.Name, what, found)
 	}
-	if v.missing && !(p.Live && b.Data.Preview) {
+	if v.missing && !((p.Live || p.Kind == KindAction) && b.Data.Preview) {
 		b.fail(v.in, v.Pos, "%s needs a default to be shown on its own, such as property %s: 1", v.Text, v.Text)
 		return
 	}
@@ -544,11 +551,13 @@ func (b *builder) check(p *Prop, v bound) {
 		if !ok {
 			bad()
 		}
+	case KindItems:
+		bad() // only the program has them
 	case KindAction:
 		if v.Kind != Name {
 			bad()
-		} else if _, ok := b.Data.Actions[v.Text]; !ok && !b.Data.Preview {
-			b.fail(v.in, v.Pos, "there is no action %s%s", v.Text, near(v.Text, slices.Collect(maps.Keys(b.Data.Actions))))
+		} else if _, ok, loose := b.action(v); !ok && !loose {
+			b.fail(v.in, v.Pos, "there is no action %s%s", v.Text, near(v.Text, b.names(v, true)))
 		}
 	case KindID:
 		if v.Kind != Name || strings.Contains(v.Text, ".") {
@@ -570,10 +579,10 @@ func (b *builder) literal(p *Prop, v bound) bool {
 
 // checkLive reports a name that is no value, or one of the wrong type.
 func (b *builder) checkLive(p *Prop, v bound) {
-	data, ok := b.Data.Values[v.Text]
+	data, ok, loose := b.value(v)
 	if !ok {
-		if !b.Data.Preview {
-			b.fail(v.in, v.Pos, "there is no value %s%s", v.Text, near(v.Text, slices.Collect(maps.Keys(b.Data.Values))))
+		if !loose {
+			b.fail(v.in, v.Pos, "there is no value %s%s", v.Text, near(v.Text, b.names(v, false)))
 		}
 		return
 	}
@@ -588,6 +597,8 @@ func (b *builder) checkLive(p *Prop, v bound) {
 		_, ok = colorSignal(data)
 	case KindTexts:
 		_, ok = textsSignal(data)
+	case KindItems:
+		_, ok = itemsSignal(data)
 	}
 	if !ok {
 		b.fail(v.in, v.Pos, "%s takes %s, and %s is a %T", p.Name, p.Kind, v.Text, data)
@@ -677,7 +688,7 @@ func (a *Args) Action(prop string) func() {
 	if !a.Has(prop) {
 		return nil
 	}
-	if do := a.b.Data.Actions[a.values[prop].Text]; do != nil {
+	if do, _, _ := a.b.action(a.values[prop]); do != nil {
 		return do
 	}
 	return func() {}
@@ -689,7 +700,7 @@ func (a *Args) data(prop string) (any, bool) {
 	if v.Kind != Name {
 		return nil, false
 	}
-	d, ok := a.b.Data.Values[v.Text]
+	d, ok, _ := a.b.value(v)
 	return d, ok
 }
 

@@ -26,6 +26,7 @@ const (
 	KindSides     // a number, [horizontal, vertical] or [left, top, right, bottom]
 	KindTexts     // ["a", "b"]
 	KindAction    // the name of an action
+	KindItems     // the rows of a List, which only the program has
 	KindID        // a name
 	KindAny       // whatever a form does with it
 )
@@ -33,7 +34,7 @@ const (
 func (k Kind) String() string {
 	return [...]string{
 		"a number", "a text", "a text key", "true or false", "a choice", `a color such as "#ff8800"`, "a text style", "a container style",
-		"a number, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "the name of an action", "a name", "a value", "a value",
+		"a number, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "the name of an action", "the name of a list of items", "a name", "a value", "a value",
 	}[k]
 }
 
@@ -68,6 +69,9 @@ type Type struct {
 	Example string
 	// New makes the widget. The values in a have been checked.
 	New func(a *Args) widget.Widget
+
+	rows  bool // whether New makes the widgets inside, for each row
+	fills bool // whether the widget inside fills it
 }
 
 func (t *Type) prop(name string) *Prop {
@@ -193,6 +197,8 @@ Column {
 - A file ` + "`HealthBar.screen`" + ` makes a widget ` + "`HealthBar`" + ` for the other files in its folder.
   It declares what it takes with ` + "`property hp`" + `, or ` + "`property hp: 100`" + ` with a default, and uses
   ` + "`hp`" + ` as a value. Whoever uses it writes ` + "`HealthBar { hp: player.hp }`" + `.
+- A List makes the widget inside it once for each item of the program. In there, ` + "`item.name`" + `
+  stands for a value or an action of that item.
 
 ## Layout
 
