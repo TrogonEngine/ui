@@ -52,7 +52,7 @@ func (f *follower) Unmount() {
 func NewPalette(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	var shown []Item
-	box := primitives.VBox().Gap(4).PaddingXY(8, 4)
+	box := primitives.VBox().Gap(4).PaddingXY(12, 8)
 	return s.scroll(follow(ed, box, func() {
 		items := ed.Items()
 		if f := ed.File(); f != nil {
@@ -74,9 +74,9 @@ func NewPalette(ed *Editor, s Style) widget.Widget {
 			grid.AddChild(s.button(it.Name, button.Outlined, func() { _ = ed.Add(it.Text) })) // Message has the error
 		}
 		if effects.ChildCount() > 0 {
-			box.AddChild(s.text("EFFECTS", 10).Bold())
+			box.AddChild(s.section("Effects"))
 			box.AddChild(effects)
-			box.AddChild(s.text("WIDGETS", 10).Bold())
+			box.AddChild(s.section("Widgets"))
 		}
 		box.AddChild(widgets)
 	}))
@@ -171,7 +171,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	var rows []row
 	var of string // what the rows are for
-	box := primitives.VBox().Gap(2).PaddingXY(8, 4).CrossAlign(primitives.CrossAxisStretch)
+	box := primitives.VBox().Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch)
 	return s.scroll(follow(ed, box, func() {
 		n := ed.Selected()
 		var now string
@@ -196,7 +196,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 				if len(group) == 0 {
 					continue
 				}
-				box.AddChild(primitives.Box(s.text([]string{"PROPERTIES", "SIZE AND PLACE"}[i], 10).Bold()).PaddingTop(8).PaddingBottom(2))
+				box.AddChild(s.section([]string{"Properties", "Size and place"}[i]))
 				for _, p := range group {
 					r := s.row(ed, p)
 					rows = append(rows, r)
@@ -404,8 +404,8 @@ var Sizes = []struct {
 	{"480 × 640 panel", geometry.Sz(480, 640)}, {"390 × 844 phone", geometry.Sz(390, 844)},
 }
 
-// NewToolbar makes the row of commands. save may be nil if the program
-// saves in its own way.
+// NewToolbar makes the row of commands. save is nil if the program has its
+// own buttons for Save, Undo and Redo.
 func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget {
 	s = s.withDefaults()
 	var all []*primitives.BoxWidget
@@ -416,8 +416,8 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	run := func(do func() error) func() { return func() { _ = do() } } // Message has the error
 	if save != nil {
 		group(s.button("Save", button.Tonal, save))
+		group(tool("Undo", ed.Undo), tool("Redo", ed.Redo))
 	}
-	group(tool("Undo", ed.Undo), tool("Redo", ed.Redo))
 	group(tool("Up", run(func() error { return ed.Shift(-1) })), tool("Down", run(func() error { return ed.Shift(1) })))
 	group(tool("In a row", run(func() error { return ed.Wrap("Row") })), tool("In a column", run(func() error { return ed.Wrap("Column") })),
 		tool("Unwrap", run(ed.Unwrap)))
@@ -464,10 +464,10 @@ func New(ed *Editor, s Style, save func()) *Designer {
 		bar(NewToolbar(ed, canvas, s, save)),
 		primitives.Expanded(primitives.HBox(
 			side(230,
-				s.heading("ADD"), primitives.Sized(NewPalette(ed, s), primitives.Fill(), primitives.Fill().Weight(2)),
-				s.heading("STRUCTURE"), primitives.Sized(NewOutline(ed, s), primitives.Fill(), primitives.Fill().Weight(3))),
+				s.heading("Add"), primitives.Sized(NewPalette(ed, s), primitives.Fill(), primitives.Fill().Weight(2)),
+				s.heading("Structure"), primitives.Sized(NewOutline(ed, s), primitives.Fill(), primitives.Fill().Weight(3))),
 			primitives.Expanded(canvas),
-			side(300, NewInspector(ed, s)),
+			side(300, s.heading("Inspector"), primitives.Sized(NewInspector(ed, s), primitives.Fill(), primitives.Fill())),
 		).Gap(1)),
 		bar(NewStatus(ed, s)),
 	).Gap(1).Background(s.color("surfaceVariant"))}

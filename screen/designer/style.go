@@ -37,8 +37,17 @@ func (s Style) text(text string, size float32) *primitives.TextWidget {
 	return primitives.Text(text).FontSize(size).Color(s.color("onSurface"))
 }
 
+// heading is the title of a panel, with a line below it.
 func (s Style) heading(text string) widget.Widget {
-	return primitives.Box(s.text(text, 11).Bold()).PaddingXY(8, 6)
+	return primitives.VBox(
+		primitives.Box(s.text(text, 13).Bold()).PaddingXY(12, 8),
+		primitives.Box().Height(1).Background(s.color("onSurface").WithAlpha(.1)),
+	).CrossAlign(primitives.CrossAxisStretch)
+}
+
+// section is the title of a group in a panel.
+func (s Style) section(text string) widget.Widget {
+	return primitives.Box(s.text(text, 12).Bold().Color(s.color("onSurface").WithAlpha(.7))).PaddingTop(8).PaddingBottom(2)
 }
 
 func (s Style) button(text string, variant button.Variant, do func()) *button.Widget {
