@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -25,6 +26,8 @@ const (
 	KindSize      // a number, fill or hug
 	KindSides     // a number, [horizontal, vertical] or [left, top, right, bottom]
 	KindTexts     // ["a", "b"]
+	KindNumbers   // [0, 0.5, 1]
+	KindColors    // ["#f80", primary]
 	KindAction    // the name of an action
 	KindItems     // the rows of a List, which only the program has
 	KindID        // a name
@@ -34,7 +37,7 @@ const (
 func (k Kind) String() string {
 	return [...]string{
 		"a number", "a text", "a text key", "true or false", "a choice", `a color such as "#ff8800"`, "a text style", "a container style",
-		"a number, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "the name of an action", "the name of a list of items", "a name", "a value", "a value",
+		"a number, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "a list of numbers", "a list of colors", "the name of an action", "the name of a list of items", "a name", "a value", "a value",
 	}[k]
 }
 
@@ -56,6 +59,7 @@ const (
 	NoChildren Children = iota
 	OneChild
 	ManyChildren
+	EffectChildren // only effects, in painting order
 )
 
 // Type is a kind of widget that screen files may use.
@@ -69,9 +73,27 @@ type Type struct {
 	Example string
 	// New makes the widget. The values in a have been checked.
 	New func(a *Args) widget.Widget
+	// Effect makes an effect of a Text instead of a widget, such as a
+	// [textfx.Func]. It runs again when the value of a Live property has
+	// changed, and then [Args.Number] and [Args.Color] return the new one.
+	// Effects have only their own properties, and no children.
+	Effect func(a *Args) textfx.Effect
 
 	rows  bool // whether New makes the widgets inside, for each row
 	fills bool // whether the widget inside fills it
+	group bool // whether it stands for the effects inside
+}
+
+// IsEffect reports whether the type stands inside a Text, and not among
+// widgets.
+func (t *Type) IsEffect() bool { return t.Effect != nil || t.group }
+
+// common returns the properties besides its own.
+func (t *Type) common() []Prop {
+	if t.IsEffect() {
+		return nil
+	}
+	return commonProps
 }
 
 func (t *Type) prop(name string) *Prop {
@@ -80,8 +102,8 @@ func (t *Type) prop(name string) *Prop {
 			return &t.Props[i]
 		}
 	}
-	for i := range commonProps {
-		if commonProps[i].Name == name {
+	for i, p := range t.common() {
+		if p.Name == name {
 			return &commonProps[i]
 		}
 	}
@@ -94,7 +116,7 @@ func (t *Type) props() []string {
 	for _, p := range t.Props {
 		names = append(names, p.Name)
 	}
-	for _, p := range commonProps {
+	for _, p := range t.common() {
 		names = append(names, p.Name)
 	}
 	return names
@@ -162,13 +184,21 @@ func (l *Library) Reference() string {
 	}
 	b.WriteString("\n## Properties of every widget\n\n")
 	table(commonProps)
-	for _, t := range l.Types() {
-		fmt.Fprintf(&b, "\n## %s\n\n%s\n", t.Name, t.Doc)
-		if len(t.Props) > 0 {
-			b.WriteString("\n")
-			table(t.Props)
+	types := func(effects bool, level string) {
+		for _, t := range l.Types() {
+			if t.IsEffect() != effects {
+				continue
+			}
+			fmt.Fprintf(&b, "\n%s %s\n\n%s\n", level, t.Name, t.Doc)
+			if len(t.Props) > 0 {
+				b.WriteString("\n")
+				table(t.Props)
+			}
 		}
 	}
+	types(false, "##")
+	b.WriteString(effectsDoc)
+	types(true, "###")
 	return b.String()
 }
 
@@ -189,7 +219,7 @@ Column {
 }
 ` + "```" + `
 
-- Widgets start with a capital letter and properties with a small one.
+- Widgets and effects start with a capital letter, and properties with a small one.
 - A property is ` + "`name: value`" + `. Each stands on its own line, or they are separated by ` + "`;`" + `.
 - Values are numbers, "texts", names, and lists such as ` + "`[8, 16]`" + `.
 - Names with a dot, such as ` + "`player.gold`" + `, stand for values and actions of the program.
@@ -208,4 +238,25 @@ Column {
   controls never shrink; they overflow, and the check reports it.
 - ` + "`align`" + ` places children across a row or column, and ` + "`justify`" + ` shares out space that is left along it.
 - The outermost widget fills the window, unless it has an ` + "`anchor`" + `.
+`
+
+const effectsDoc = `
+## Effects
+
+A Text takes effects inside it, and nothing else does. They paint in order, the first at the
+bottom, and do not change the layout. They have no id, size or place.
+
+` + "```" + `
+Text {
+    text: "GAME OVER"
+    size: 96
+    Shadow { y: 6; blur: 8; color: "#0008" }
+    Outline { width: 4; color: "#2a0500" }
+    Fill { colors: ["#fff3b0", "#ff8a00"]; angle: 90 }
+}
+` + "```" + `
+
+Text without a Fill has its own color, above the effects that go behind it. A file with
+` + "`Effects { ... }`" + ` as its outermost element makes a list of effects that others use by name.
+Lengths are in pixels and angles in degrees, clockwise from the right.
 `

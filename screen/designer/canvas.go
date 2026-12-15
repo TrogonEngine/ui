@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"time"
 
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
@@ -31,6 +32,8 @@ type Canvas struct {
 
 	picture     *image.RGBA // the screen at scale
 	pictureOf   widget.Widget
+	animated    bool      // whether the picture looks different later on
+	pictureAt   time.Time // when it looks so
 	scale       float32
 	origin      geometry.Point // of the screen, from the canvas's corner
 	hover       *screen.Node
@@ -131,7 +134,7 @@ var (
 )
 
 // Draw draws the screen and the selection.
-func (c *Canvas) Draw(_ widget.Context, canvas widget.Canvas) {
+func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) {
 	b := c.Bounds()
 	if !c.IsVisible() || b.IsEmpty() {
 		return
@@ -146,9 +149,16 @@ func (c *Canvas) Draw(_ widget.Context, canvas widget.Canvas) {
 		canvas.DrawText("This file has mistakes, see below", b, 14, warn, false, widget.TextAlignCenter)
 		return
 	}
-	if want := image.Pt(int(math.Round(float64(frame.Width()))), int(math.Round(float64(frame.Height())))); c.pictureOf != c.ed.root || c.picture == nil ||
+	if want := image.Pt(int(math.Round(float64(frame.Width()))), int(math.Round(float64(frame.Height())))); c.pictureOf != c.ed.root || c.picture == nil || c.animated && c.pictureAt != ctx.Now() ||
 		abs(c.picture.Rect.Dx()-want.X) > 1 || abs(c.picture.Rect.Dy()-want.Y) > 1 {
-		c.picture, c.pictureOf = c.ed.Picture(c.scale), c.ed.root
+		c.pictureOf, c.pictureAt = c.ed.root, ctx.Now()
+		c.picture, c.animated = c.ed.PictureAt(c.scale, c.pictureAt)
+	}
+	if c.animated {
+		c.redraw()
+		if s, ok := ctx.(widget.AnimationScheduler); ok {
+			s.ScheduleAnimationFrame()
+		}
 	}
 	canvas.DrawImage(c.picture, frame.Min)
 	canvas.StrokeRect(frame, widget.Hex(0x3A414C), 1)
@@ -185,7 +195,9 @@ func (c *Canvas) drawLabel(canvas widget.Canvas, n *screen.Node, r geometry.Rect
 	if id := n.Get("id").Text; id != "" {
 		text += " " + id
 	}
-	text = fmt.Sprintf("%s  %.0f × %.0f", text, own.Width(), own.Height())
+	if !c.ed.isEffect(n) {
+		text = fmt.Sprintf("%s  %.0f × %.0f", text, own.Width(), own.Height())
+	}
 	w := canvas.MeasureText(text, 11, false) + 12
 	tag := geometry.NewRect(r.Min.X, r.Min.Y-20, w, 18)
 	if tag.Min.Y < c.Bounds().Min.Y {
@@ -220,8 +232,11 @@ func (h handle) place(r geometry.Rect) geometry.Rect {
 }
 
 // handles returns the edges that can be dragged. Those that the widget is
-// anchored to stay where they are.
+// anchored to stay where they are. An effect has none.
 func (c *Canvas) handles(n *screen.Node) []handle {
+	if c.ed.isEffect(n) {
+		return nil
+	}
 	ax, ay := c.anchor(n)
 	var xs, ys []int
 	if ax != 1 {
@@ -457,7 +472,7 @@ func (c *Canvas) set(d *drag, fn func(*screen.Node)) {
 func (c *Canvas) target(n *screen.Node, p geometry.Point) (to *screen.Node, index int, mark geometry.Rect) {
 	inside := func(x *screen.Node) bool { return !n.Walk(func(y *screen.Node) bool { return y != x }) }
 	for x := c.ed.nodeAtBut(n, p); x != nil; x, _ = c.ed.File().Parent(x) {
-		if inside(x) || !c.ed.takes(x) {
+		if inside(x) || !c.ed.takes(x, false) {
 			continue
 		}
 		to = x

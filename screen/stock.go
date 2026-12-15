@@ -116,7 +116,7 @@ func NewLibrary() *Library {
 		{Name: "Divider", Doc: "A thin line across its container.",
 			Props: []Prop{{Name: "color", Kind: KindColor}, {Name: "vertical", Kind: KindBool, Doc: "For a Row."}},
 			New: func(a *Args) widget.Widget {
-				c, ok := a.color("color")
+				c, ok := a.Color("color")
 				if !ok {
 					c = a.Look().Colors["divider"]
 				}
@@ -126,7 +126,7 @@ func NewLibrary() *Library {
 				}
 				return primitives.Sized(b.Height(1), primitives.Fill(), primitives.Fixed(1))
 			}},
-		{Name: "Text", Example: `Text { text: "Text" }`, Doc: "Text, or a value of the program. It wraps where its width ends.",
+		{Name: "Text", Example: `Text { text: "Text" }`, Doc: "Text, or a value of the program. It wraps where its width ends. Effects stand inside it.", Children: EffectChildren,
 			Props: props(textProps, []Prop{
 				{Name: "style", Kind: KindTextStyle, Doc: "A text style of the look, such as title."},
 				{Name: "size", Kind: KindNumber, Doc: "Font size."},
@@ -192,15 +192,10 @@ func NewLibrary() *Library {
 	} {
 		l.Register(t)
 	}
-	return l
-}
-
-// color returns a color that does not change.
-func (a *Args) color(prop string) (widget.Color, bool) {
-	if s, ok := a.LiveColor(prop); ok {
-		return s.Get(), true
+	for _, t := range effectTypes() {
+		l.Register(t)
 	}
-	return widget.Color{}, false
+	return l
 }
 
 // box applies the properties of containers. They hug their content: a
@@ -208,10 +203,10 @@ func (a *Args) color(prop string) (widget.Color, bool) {
 func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 	s := a.Look().Box[a.String("style")]
 	background, borderColor := s.Background, s.BorderColor
-	if c, ok := a.color("background"); ok {
+	if c, ok := a.Color("background"); ok {
 		background = c
 	}
-	if c, ok := a.color("borderColor"); ok {
+	if c, ok := a.Color("borderColor"); ok {
 		borderColor = c
 	} else if borderColor.IsTransparent() {
 		borderColor = a.Look().Colors["outline"]
@@ -265,7 +260,7 @@ func newText(a *Args) widget.Widget {
 	if a.Bool("italic", s.Italic) {
 		t.Italic()
 	}
-	if c, ok := a.color("color"); ok {
+	if c, ok := a.Color("color"); ok {
 		t.Color(c)
 	} else if !s.Color.IsTransparent() {
 		t.Color(s.Color)
@@ -277,6 +272,9 @@ func newText(a *Args) widget.Widget {
 	}
 	if a.Bool("ellipsis", false) {
 		t.Ellipsis()
+	}
+	if fx := a.Effects(); fx != nil {
+		t.EffectsSignal(fx)
 	}
 	return t.Align([]widget.TextAlign{widget.TextAlignLeft, widget.TextAlignCenter, widget.TextAlignRight}[a.Choice("align", 0)]).
 		MaxLines(int(a.Number("maxLines", 0)))

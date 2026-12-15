@@ -2,6 +2,7 @@ package offscreen
 
 import (
 	"image"
+	"time"
 
 	"github.com/gogpu/gg"
 	"github.com/gogpu/ui/geometry"
@@ -34,6 +35,8 @@ type Renderer struct {
 	fitSize    bool
 	maxWidth   int
 	maxHeight  int
+	now        time.Time
+	animated   bool
 }
 
 // Option configures a [Renderer].
@@ -62,6 +65,14 @@ func WithScale(s float32) Option {
 func WithBackground(c widget.Color) Option {
 	return func(r *Renderer) {
 		r.background = c
+	}
+}
+
+// WithNow sets the time that animations see. A widget that is drawn again with
+// a later time shows how it looks then.
+func WithNow(t time.Time) Option {
+	return func(r *Renderer) {
+		r.now = t
 	}
 }
 
@@ -124,6 +135,9 @@ func (r *Renderer) Render(w widget.Widget) {
 	ctx := widget.NewContext()
 	ctx.SetThemeProvider(r.theme)
 	ctx.SetScale(r.scale)
+	ctx.SetNow(r.now)
+	r.animated = false
+	ctx.SetOnScheduleAnimation(func() { r.animated = true })
 
 	width, height := r.width, r.height
 
@@ -188,3 +202,6 @@ func (r *Renderer) measure(w widget.Widget, ctx *widget.ContextImpl) (int, int) 
 func (r *Renderer) Image() *image.RGBA {
 	return r.img
 }
+
+// Animated reports whether what was drawn last looks different later on.
+func (r *Renderer) Animated() bool { return r.animated }

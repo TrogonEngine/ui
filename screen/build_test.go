@@ -42,7 +42,7 @@ func layout(v *View, w, h float32) {
 
 func TestMistakes(t *testing.T) {
 	data := Data{
-		Values:  map[string]any{"player.hp": state.NewSignal(1.0), "player.name": state.NewSignal("Ada"), "fixed": 3},
+		Values:  map[string]any{"player.hp": state.NewSignal(1.0), "player.name": state.NewSignal("Ada"), "player.rows": Items{}, "fixed": 3},
 		Actions: map[string]func(){"game.resume": func() {}},
 		Text:    func(k string) (string, bool) { return "Resume", k == "menu.resume" },
 	}
@@ -59,7 +59,33 @@ func TestMistakes(t *testing.T) {
 		{`Text { text: "a"; textKey: "menu.resume" }`, "a.screen:1:28: use text or textKey, not both"},
 		{`Text { textKey: "menu.rsume" }`, `a.screen:1:17: there is no text for "menu.rsume"`},
 		{`Text { text: "a"; format: "gold" }`, "a.screen:1:27: format needs {} where the value goes"},
-		{`Text { Text { } }`, "a.screen:1:8: Text cannot have widgets inside"},
+		{`Text { Text { } }`, "a.screen:1:8: Text takes only effects inside, such as Shadow, and Text is a widget"},
+		{`Button { Text { } }`, "a.screen:1:10: Button cannot have widgets inside"},
+		{`Column { Shadow { } }`, "a.screen:1:10: Shadow is an effect, and stands only inside a Text"},
+		{`Shadow { Glow { } }`, "a.screen:1:10: Shadow cannot have anything inside"},
+		{`Scroll { Fire { } }`, "a.screen:1:10: Fire is an effect, and stands only inside a Text"},
+		{`List { items: player.rows; Shadow { } }`, "a.screen:1:28: Shadow is an effect, and stands only inside a Text"},
+		{`Text { Effects { Glow { }; Button { } } }`, "a.screen:1:28: Effects takes only effects inside, such as Shadow, and Button is a widget"},
+		{`Text { Bar { hp: 1 } }`, "a.screen:1:8: Text takes only effects inside, such as Shadow, and Bar is a widget"},
+		{`Text { Shadw { } }`, "a.screen:1:8: there is no widget Shadw, did you mean Shadow?"},
+		{`Text { Shadow { width: 3 } }`, "a.screen:1:17: Shadow has no property width"},
+		{`Text { Shadow { id: a } }`, "a.screen:1:17: Shadow has no property id"},
+		{`Text { Fire { heat: 1; anchor: top } }`, "a.screen:1:24: Fire has no property anchor"},
+		{`Text { Fire { } }`, "a.screen:1:8: Fire needs heat"},
+		{`Text { Fire { heat: "x" } }`, `a.screen:1:21: heat takes a number, not "x"`},
+		{`Text { Fire { heat: 1; Glow { } } }`, "a.screen:1:24: Fire cannot have anything inside"},
+		{`Text { LoopFire { } }`, "contains itself"},
+		{`Text { Glow { strength: player.hq } }`, "a.screen:1:25: there is no value player.hq, did you mean player.hp?"},
+		{`Text { Glow { speed: player.hp } }`, "a.screen:1:22: speed takes a number, not player.hp"},
+		{`Text { Fill { colors: "#fff" } }`, `a.screen:1:23: colors takes a list of colors, not "#fff"`},
+		{`Text { Fill { colors: [] } }`, "a.screen:1:23: colors takes a list of colors, not []"},
+		{`Text { Fill { colors: ["#fff", primry] } }`, "a.screen:1:32: there is no color primry, did you mean primary?"},
+		{`Text { Fill { colors: ["#fff", "red"] } }`, `a.screen:1:32: colors takes a color such as "#ff8800", not "red"`},
+		{`Text { Fill { color: "#fff"; colors: ["#fff"] } }`, "a.screen:1:38: use color or colors, not both"},
+		{`Text { Fill { colors: ["#fff", "#000"]; stops: [0, "1"] } }`, `a.screen:1:48: stops takes a list of numbers, not [0, "1"]`},
+		{`Text { Fill { colors: ["#fff", "#000"]; stops: [0] } }`, "a.screen:1:48: stops needs a number for each of the colors, 2 instead of 1"},
+		{`Text { Fill { colors: ["#fff", "#000"]; stops: [1, 0] } }`, "a.screen:1:48: stops must go up, from 0 to 1"},
+		{`Text { Glitch { seed: 0.5 } }`, "a.screen:1:23: seed must be a whole number from 0"},
 		{`Scroll { }`, "a.screen:1:1: Scroll needs one widget inside, and has 0"},
 		{`Button { action: game.resum }`, "a.screen:1:18: there is no action game.resum, did you mean game.resume?"},
 		{`Slider { value: player.name }`, "a.screen:1:17: value takes a number, and player.name is a "},
@@ -78,7 +104,8 @@ func TestMistakes(t *testing.T) {
 		{`Column { property size; gap: size }`, "size needs a default to be shown on its own"},
 	} {
 		_, err := Load("a.screen", Options{Data: data, Files: folder("a.screen", c.src,
-			"Bar.screen", `ProgressBar { property hp; value: hp }`, "Loop.screen", `Column { Loop { } }`)})
+			"Bar.screen", `ProgressBar { property hp; value: hp }`, "Loop.screen", `Column { Loop { } }`,
+			"Fire.screen", `Effects { property heat; Glow { heat: heat } }`, "LoopFire.screen", `Effects { LoopFire { }; LoopFire { } }`)})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s\n got %v\nwant %s", c.src, err, c.want)
 		}
@@ -202,18 +229,20 @@ func TestEveryWidgetDraws(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, typ := range NewLibrary().Types() {
-		for _, p := range append(Common(), typ.Props...) {
+		for _, p := range append(typ.common(), typ.Props...) {
 			values := map[Kind][]string{
 				KindNumber: {"0.5"}, KindText: {`"{}"`}, KindKey: {`"k"`}, KindBool: {"true", "false"}, KindChoice: p.Choices,
 				KindColor: {`"#f80"`, "primary"}, KindSize: {"30", "fill", "hug"}, KindSides: {"4", "[1, 2]", "[1, 2, 3, 4]"},
-				KindTexts: {`["a", "b"]`}, KindAction: {"act"}, KindID: {"me"}, KindBoxStyle: {"panel"}, KindTextStyle: {"title"},
+				KindTexts: {`["a", "b"]`}, KindColors: {`["#f80", primary]`}, KindNumbers: {"[0.5]"}, KindAction: {"act"}, KindID: {"me"}, KindBoxStyle: {"panel"}, KindTextStyle: {"title"},
 			}[p.Kind]
 			for _, value := range values {
 				src := typ.Name + " { "
 				need := map[string]string{"Icon": `name: "close"`, "Image": `source: "p.png"`}[typ.Name]
 				switch {
-				case p.Name == "columns":
+				case p.Name == "columns", p.Name == "seed":
 					value = "3"
+				case p.Name == "stops":
+					src += `color: "#fff"; `
 				case p.Name == "name":
 					value = `"close"`
 				case p.Name == "source":
@@ -222,8 +251,11 @@ func TestEveryWidgetDraws(t *testing.T) {
 					src += need + "; "
 				}
 				src += p.Name + ": " + value
-				if typ.Children != NoChildren {
+				switch typ.Children {
+				case OneChild, ManyChildren:
 					src += `; Text { text: "x" }`
+				case EffectChildren:
+					src += `; Shadow { y: 2 }`
 				}
 				files := folder("a.screen", src+" }")
 				files["p.png"] = &fstest.MapFile{Data: pic.Bytes()}

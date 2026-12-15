@@ -47,23 +47,38 @@ func (f *follower) Unmount() {
 }
 
 // NewPalette makes the list of what can be added. A click adds it to the
-// selected container, or after the selected widget.
+// selected container, or after the selected widget. Effects show while a text
+// or one of its effects is selected, and go there.
 func NewPalette(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	var shown []Item
 	box := primitives.VBox().Gap(4).PaddingXY(8, 4)
 	return s.scroll(follow(ed, box, func() {
 		items := ed.Items()
+		if f := ed.File(); f != nil {
+			if to, _ := ed.place(f, true); to == nil {
+				items = slices.DeleteFunc(items, func(it Item) bool { return it.Effect })
+			}
+		}
 		if slices.Equal(items, shown) {
 			return
 		}
 		shown = items
 		box.ClearChildren()
-		grid := primitives.Grid(2).Gap(4)
+		effects, widgets := primitives.Grid(2).Gap(4), primitives.Grid(2).Gap(4)
 		for _, it := range items {
+			grid := widgets
+			if it.Effect {
+				grid = effects
+			}
 			grid.AddChild(s.button(it.Name, button.Outlined, func() { _ = ed.Add(it.Text) })) // Message has the error
 		}
-		box.AddChild(grid)
+		if effects.ChildCount() > 0 {
+			box.AddChild(s.text("EFFECTS", 10).Bold())
+			box.AddChild(effects)
+			box.AddChild(s.text("WIDGETS", 10).Bold())
+		}
+		box.AddChild(widgets)
 	}))
 }
 
@@ -141,6 +156,11 @@ func caption(n *screen.Node) string {
 				s = append(s[:19], '…')
 			}
 			return n.Type + "  " + string(s)
+		}
+	}
+	for _, p := range []string{"motion", "entrance", "figure", "color", "colors"} {
+		if v := n.Get(p); v.Kind != screen.NoValue {
+			return n.Type + "  " + showValue(screen.KindColors, v)
 		}
 	}
 	return n.Type
@@ -240,13 +260,20 @@ func (s Style) row(ed *Editor, p screen.Prop) row {
 		control, r.show = s.field(ed, p)
 	}
 	parts := []widget.Widget{label, primitives.Expanded(control)}
-	if p.Kind == screen.KindColor {
-		swatch := primitives.Box().Width(16).Height(16).Rounded(3)
+	if p.Kind == screen.KindColor || p.Kind == screen.KindColors {
+		swatch := primitives.HBox().Width(16).Height(16).Rounded(3)
 		show := r.show
 		r.show = func(v screen.Value) {
 			show(v)
-			c, _ := ed.options.Look.Color(v)
-			swatch.Background(c)
+			swatch.ClearChildren()
+			all := v.List
+			if v.Kind != screen.List {
+				all = []screen.Value{v}
+			}
+			for _, e := range all {
+				c, _ := ed.options.Look.Color(e)
+				swatch.AddChild(primitives.Box().Width(16 / float32(len(all))).Height(16).Background(c))
+			}
 		}
 		parts = append(parts, swatch)
 	}
@@ -293,9 +320,13 @@ func (s Style) field(ed *Editor, p screen.Prop) (widget.Widget, func(screen.Valu
 			_ = ed.Set(p.Name, v) // Message has the error
 		}),
 	)
+	var shown string
 	return primitives.Sized(field, primitives.Fill(), primitives.Fixed(rowHeight)), func(v screen.Value) {
-		// While the user types "0.", the value is 0, and the point stays.
-		if now, err := readValue(p.Kind, value.Get()); field.IsFocused() && (err != nil || now.String() == v.String()) {
+		// While the user types "0.", the value is 0, and the point stays. So
+		// does "#ff", which is no color yet, and leaves the file as it is.
+		was := shown
+		shown = v.String()
+		if now, err := readValue(p.Kind, value.Get()); field.IsFocused() && (err != nil || now.String() == shown || was == shown) {
 			return
 		}
 		if text := showValue(p.Kind, v); text != value.Get() {
@@ -312,6 +343,10 @@ func placeholder(p screen.Prop) string {
 		return "primary or #f80"
 	case screen.KindSides:
 		return "8 or 8, 16"
+	case screen.KindNumbers:
+		return "0, 0.5, 1"
+	case screen.KindColors:
+		return "#fff, #f80"
 	case screen.KindTexts:
 		return "One, Two"
 	case screen.KindAction:

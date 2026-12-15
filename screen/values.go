@@ -137,11 +137,15 @@ func colorSignal(v any) (state.ReadonlySignal[widget.Color], bool) {
 	return nil, false
 }
 
-// parseColor reads "#rgb", "#rrggbb" and "#rrggbbaa".
+// parseColor reads "#rgb", "#rgba", "#rrggbb" and "#rrggbbaa".
 func parseColor(s string) (widget.Color, bool) {
 	hex, ok := strings.CutPrefix(s, "#")
-	if ok && len(hex) == 3 {
-		hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
+	if len(hex) == 3 || len(hex) == 4 {
+		var long []byte
+		for i := range len(hex) {
+			long = append(long, hex[i], hex[i])
+		}
+		hex = string(long)
 	}
 	if len(hex) == 6 {
 		hex += "ff"

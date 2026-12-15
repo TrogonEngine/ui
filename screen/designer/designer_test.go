@@ -240,6 +240,18 @@ func TestInspector(t *testing.T) {
 		t.Error("a wrong value is not reported")
 	}
 	w.draw(t, "inspector")
+	background := w.field(t, "background")
+	w.Window().Context().RequestFocus(background)
+	for _, r := range "#f80" { // the first ones are no color yet
+		w.Window().HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyUnknown, r, 0))
+	}
+	if got := at(w.ed, 2).Get("background").Text; got != "#f80" || w.ed.Message() != "" {
+		t.Errorf("background is %q, message %q", got, w.ed.Message())
+	}
+	w.ed.Undo()
+	if got := background.Text(); got != "" {
+		t.Errorf("after undo, background shows %q", got)
+	}
 	w.ed.Undo()
 	w.Window().Context().ReleaseFocus(width)
 	w.ed.SetSize(geometry.Sz(800, 600))
@@ -279,6 +291,7 @@ func TestValuesReadBack(t *testing.T) {
 		{screen.KindNumber, "-1.5", "-1.5"}, {screen.KindNumber, "player.hp", "player.hp"}, {screen.KindSize, "fill", "fill"}, {screen.KindColor, `"#f80"`, "#f80"},
 		{screen.KindColor, "primary", "primary"}, {screen.KindSides, "[8, 16]", "8, 16"}, {screen.KindSides, "8", "8"},
 		{screen.KindTexts, `["One", "Two words"]`, "One, Two words"}, {screen.KindTexts, "video.modes", "{video.modes}"},
+		{screen.KindColors, `["#f80", primary, "#0008"]`, "#f80, primary, #0008"}, {screen.KindNumbers, "[0, 0.5, 1]", "0, 0.5, 1"},
 		{screen.KindAny, `"x"`, `"x"`}, {screen.KindAny, "player.hp", "player.hp"},
 	} {
 		v, err := screen.ParseValue(c.src)
@@ -292,6 +305,19 @@ func TestValuesReadBack(t *testing.T) {
 		if back, err := readValue(c.kind, shown); err != nil || back.String() != v.String() {
 			t.Errorf("%q reads as %s, %v, want %s", shown, back, err, c.src)
 		}
+	}
+	for _, c := range []struct {
+		kind       screen.Kind
+		typed, src string
+	}{
+		{screen.KindColors, "#fff, ", `["#fff"]`}, {screen.KindColors, `["#fff", error]`, `["#fff", error]`}, {screen.KindNumbers, "0,.5", "[0, .5]"}, {screen.KindNumbers, " ", ""},
+	} {
+		if v, err := readValue(c.kind, c.typed); err != nil || v.String() != c.src {
+			t.Errorf("%q reads as %s, %v, want %s", c.typed, v, err, c.src)
+		}
+	}
+	if _, err := readValue(screen.KindColors, "#fff, a b"); err == nil {
+		t.Error("two words are a color")
 	}
 	if _, err := readValue(screen.KindSize, "fill; x: 1"); err == nil {
 		t.Error("a second property got in")

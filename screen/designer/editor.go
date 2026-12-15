@@ -14,6 +14,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/offscreen"
@@ -36,6 +37,7 @@ type Editor struct {
 	root    widget.Widget
 	size    geometry.Size
 	rects   map[*screen.Node]geometry.Rect
+	effects map[string]bool // whether a type is an effect, as far as known
 
 	selected screen.Path // nil is nothing
 	problems []Problem
@@ -94,7 +96,7 @@ func NewEditor(name, text string, o screen.Options) *Editor {
 // load shows a text, whether it works or not.
 func (e *Editor) load(text string) {
 	e.text = text
-	e.view, e.file, e.problems = nil, nil, nil
+	e.view, e.file, e.problems, e.effects = nil, nil, nil, nil
 	if e.file, e.err = screen.Parse(e.name, text); e.err == nil {
 		e.view, e.err = screen.Build(e.name, e.file, e.options)
 	}
@@ -141,8 +143,57 @@ func (e *Editor) measure(w widget.Widget, at geometry.Point) {
 	}
 }
 
-// Rect returns where the widget of a node stands on the screen.
-func (e *Editor) Rect(n *screen.Node) geometry.Rect { return e.rects[n] }
+// Rect returns where the widget of a node stands on the screen. For an effect
+// it is the text.
+func (e *Editor) Rect(n *screen.Node) geometry.Rect {
+	for e.isEffect(n) && e.file != nil {
+		parent, _ := e.file.Parent(n)
+		if parent == nil {
+			break
+		}
+		n = parent
+	}
+	return e.rects[n]
+}
+
+// isEffect reports whether a node stands inside a Text.
+func (e *Editor) isEffect(n *screen.Node) bool {
+	if n == nil {
+		return false
+	}
+	if is, known := e.effects[n.Type]; known {
+		return is
+	}
+	if e.effects == nil {
+		e.effects = map[string]bool{}
+	}
+	e.effects[n.Type] = false // if the form contains itself
+	is := false
+	if t := e.options.Library.Type(n.Type); t != nil {
+		is = t.IsEffect()
+	} else if f := e.form(n.Type); f != nil {
+		is = e.isEffect(f.Root)
+	}
+	e.effects[n.Type] = is
+	return is
+}
+
+// form returns the file that a type stands for, or nil.
+func (e *Editor) form(name string) *screen.File {
+	if e.options.Files == nil {
+		return nil
+	}
+	file := path.Join(path.Dir(e.name), name+screen.Ext)
+	src, err := fs.ReadFile(e.options.Files, file)
+	if err != nil {
+		return nil
+	}
+	f, err := screen.Parse(file, string(src))
+	if err != nil {
+		return nil
+	}
+	return f
+}
 
 // NodeAt returns the node at a point of the screen: the front one, and the
 // innermost.
@@ -241,16 +292,23 @@ func (e *Editor) Problems() []Problem { return e.problems }
 // Picture draws the screen, with scale pixels for each pixel of the layout.
 // It returns nil for a file with mistakes.
 func (e *Editor) Picture(scale float32) *image.RGBA {
+	img, _ := e.PictureAt(scale, time.Time{})
+	return img
+}
+
+// PictureAt is like [Editor.Picture] for animations, which start with the
+// first picture after a change. animated is whether a later one differs.
+func (e *Editor) PictureAt(scale float32, now time.Time) (img *image.RGBA, animated bool) {
 	if e.root == nil {
-		return nil
+		return nil, false
 	}
 	background, ok := e.options.Look.Colors["background"]
 	if !ok {
 		background = widget.Hex(0x24282F)
 	}
-	r := offscreen.NewRenderer(int(e.size.Width), int(e.size.Height), offscreen.WithScale(scale), offscreen.WithBackground(background))
+	r := offscreen.NewRenderer(int(e.size.Width), int(e.size.Height), offscreen.WithScale(scale), offscreen.WithBackground(background), offscreen.WithNow(now))
 	r.Render(e.root)
-	return r.Image()
+	return r.Image(), r.Animated()
 }
 
 // Size returns the size of the window that the screen is shown in.
@@ -474,7 +532,8 @@ func (e *Editor) Paste() error {
 }
 
 // Add adds a widget, written as in a screen file: inside the selected one if
-// that takes several, or else after it. The new one is selected.
+// that takes several, or else after it. The new one is selected. An effect
+// goes into the selected text, or after the selected effect.
 func (e *Editor) Add(text string) error {
 	x, err := screen.Parse("", text)
 	if err != nil {
@@ -483,17 +542,14 @@ func (e *Editor) Add(text string) error {
 	if e.file == nil {
 		return e.err
 	}
-	path := e.selected
+	effect := e.isEffect(x.Root)
+	if to, _ := e.place(e.file, effect); effect && to == nil {
+		err := errors.New("an effect goes into a text, select one first")
+		e.Say(err.Error())
+		return err
+	}
 	return e.Change("", func(f *screen.File) *screen.Node {
-		n := f.Root
-		if path != nil {
-			n = f.At(path)
-		}
-		parent, index := n, len(n.Kids())
-		for parent != nil && !e.takes(parent) {
-			parent, index = f.Parent(parent)
-			index++
-		}
+		parent, index := e.place(f, effect)
 		if parent == nil { // such as a screen that is a single Text
 			parent, index = wrap(f, "Column"), 1
 		}
@@ -519,10 +575,27 @@ func hasID(f *screen.File, id string) bool {
 	return !f.Root.Walk(func(n *screen.Node) bool { return n.Get("id").Text != id })
 }
 
-// takes reports whether a widget may be added to a node.
-func (e *Editor) takes(n *screen.Node) bool {
+// place returns where something new would go, or nil.
+func (e *Editor) place(f *screen.File, effect bool) (parent *screen.Node, index int) {
+	parent = f.Root
+	if e.selected != nil {
+		parent = f.At(e.selected)
+	}
+	index = len(parent.Kids())
+	for parent != nil && !e.takes(parent, effect) {
+		parent, index = f.Parent(parent)
+		index++
+	}
+	return parent, index
+}
+
+// takes reports whether a widget, or an effect, may be added to a node.
+func (e *Editor) takes(n *screen.Node, effect bool) bool {
 	t := e.options.Library.Type(n.Type)
-	return t != nil && (t.Children == screen.ManyChildren || t.Children == screen.OneChild && len(n.Kids()) == 0)
+	if t == nil || effect {
+		return t != nil && t.Children == screen.EffectChildren
+	}
+	return (t.Children == screen.ManyChildren || t.Children == screen.OneChild && len(n.Kids()) == 0)
 }
 
 // wrap puts the outermost widget into a new one.
@@ -588,11 +661,11 @@ func (e *Editor) Move(n, to *screen.Node, index int) error {
 	if !ok || !ok2 {
 		return errors.New("the widget is not in the file")
 	}
-	stack := to.Type == "Stack"
+	stays := to.Type == "Stack" || e.isEffect(n)
 	old, _ := e.file.Parent(n)
 	return e.Change("", func(f *screen.File) *screen.Node {
 		n := f.At(from)
-		if f.Move(n, f.At(dest), index) && old != to && !stack {
+		if f.Move(n, f.At(dest), index) && old != to && !stays {
 			n.Unset("anchor") // means nothing there
 			n.Unset("x")
 			n.Unset("y")
@@ -622,6 +695,7 @@ type Item struct {
 	Name, Doc string
 	Text      string // as in a screen file
 	Form      bool   // whether it is a file of the same folder
+	Effect    bool   // whether it goes into a text
 }
 
 // Items returns what can be added: the widgets of the library and the forms
@@ -639,7 +713,7 @@ func (e *Editor) Items() []Item {
 				continue
 			}
 		}
-		items = append(items, Item{Name: t.Name, Doc: t.Doc, Text: text})
+		items = append(items, Item{Name: t.Name, Doc: t.Doc, Text: text, Effect: t.IsEffect()})
 	}
 	if e.options.Files == nil {
 		return items
@@ -662,7 +736,7 @@ func (e *Editor) Items() []Item {
 				n.Set(it.Name, screen.NameValue(it.Name))
 			}
 		}
-		items = append(items, Item{Name: form, Doc: "The form in " + path.Base(name) + ".", Text: n.String(), Form: true})
+		items = append(items, Item{Name: form, Doc: "The form in " + path.Base(name) + ".", Text: n.String(), Form: true, Effect: e.isEffect(n)})
 	}
 	return items
 }
@@ -684,21 +758,19 @@ func (e *Editor) imageExample() string {
 
 // Props returns the properties that a node can have, its own first.
 func (e *Editor) Props(n *screen.Node) (own, common []screen.Prop) {
+	if !e.isEffect(n) {
+		common = screen.Common()
+	}
 	if t := e.options.Library.Type(n.Type); t != nil {
-		return t.Props, screen.Common()
+		return t.Props, common
 	}
 	// A form takes what it declares, and does not say what that is.
-	if e.options.Files != nil {
-		name := path.Join(path.Dir(e.name), n.Type+screen.Ext)
-		if src, err := fs.ReadFile(e.options.Files, name); err == nil {
-			if f, err := screen.Parse(name, string(src)); err == nil {
-				for _, it := range f.Root.Items {
-					if it.Property {
-						own = append(own, screen.Prop{Name: it.Name, Kind: screen.KindAny, Doc: strings.TrimLeft(strings.Join(it.Before, " "), "/ ")})
-					}
-				}
+	if f := e.form(n.Type); f != nil {
+		for _, it := range f.Root.Items {
+			if it.Property {
+				own = append(own, screen.Prop{Name: it.Name, Kind: screen.KindAny, Doc: strings.TrimLeft(strings.Join(it.Before, " "), "/ ")})
 			}
 		}
 	}
-	return own, screen.Common()
+	return own, common
 }

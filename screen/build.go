@@ -108,7 +108,12 @@ func Build(name string, f *File, o Options) (*View, error) {
 	top := &scope{file: name}
 	// A form on its own shows the defaults of its properties.
 	b.declare(top, f.Root, nil, nil)
-	w := b.node(f.Root, top, true)
+	var w widget.Widget
+	if b.role(f.Root, top) == effectRole {
+		w = b.sample(f.Root, top)
+	} else {
+		w = b.node(f.Root, top, true)
+	}
 	if len(b.errs) > 0 {
 		slices.SortStableFunc(b.errs, func(x, y *Error) int {
 			if x.File != y.File {
@@ -133,6 +138,7 @@ type builder struct {
 	errs  Errors
 	fails int // how often there was one, also the same one again
 	depth int
+	loop  bool // whether a form contains itself
 }
 
 // form is a file that other files use as a widget.
@@ -250,6 +256,10 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 	if t == nil {
 		return b.use(n, s, top)
 	}
+	if t.IsEffect() {
+		b.fail(s, n.Pos, "%s is an effect, and stands only inside a Text", n.Type)
+		return nil
+	}
 	before := b.fails
 	a := b.args(n, s, t)
 	if t.Children == NoChildren && len(a.kids) > 0 {
@@ -257,6 +267,10 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 	}
 	if t.Children == OneChild && len(a.kids) != 1 {
 		b.fail(s, n.Pos, "%s needs one widget inside, and has %d", n.Type, len(a.kids))
+	}
+	if t.Children == EffectChildren {
+		a.effects = b.effects(n, a.kids, s)
+		a.kids = nil
 	}
 	if !t.rows {
 		for _, kid := range a.kids {
@@ -325,20 +339,42 @@ func (b *builder) rootOf(s *scope) *Node {
 // use makes a widget from another file.
 func (b *builder) use(n *Node, s *scope, top bool) widget.Widget {
 	f := b.form(n, s)
-	if f == nil || f.root == nil {
+	if f != nil && f.root != nil && b.role(n, s) == effectRole {
+		b.fail(s, n.Pos, "%s is an effect, and stands only inside a Text", n.Type)
 		return nil
 	}
-	inner := &scope{file: f.file, node: s.node, ids: s.ids, row: s.row}
-	if inner.node == nil {
-		inner.node = n
-	}
-	if b.depth++; b.depth > 50 {
-		if b.depth == 51 {
-			b.fail(s, n.Pos, "%s contains itself", n.Type)
-		}
+	inner, a := b.enter(n, s, f, &Type{Name: n.Type})
+	if inner == nil {
 		return nil
 	}
 	defer func() { b.depth-- }()
+	w := b.node(f.root, inner, false)
+	if w == nil || a.bad {
+		return nil
+	}
+	return b.finish(n, s, a, w, top)
+}
+
+// enter makes the scope inside a form that a node uses. t is the type of the
+// node, and a has what it sets besides the form's properties. inner is nil if
+// that fails, and otherwise the caller takes one from b.depth in the end.
+func (b *builder) enter(n *Node, s *scope, f *form, t *Type) (inner *scope, a *Args) {
+	if f == nil || f.root == nil {
+		return nil, nil
+	}
+	if b.loop {
+		return nil, nil
+	}
+	if b.depth == 50 {
+		b.loop = true
+		b.fail(s, n.Pos, "%s contains itself", n.Type)
+		return nil, nil
+	}
+	b.depth++
+	inner = &scope{file: f.file, node: s.node, ids: s.ids, row: s.row}
+	if inner.node == nil {
+		inner.node = n
+	}
 
 	// What the user of the form sets besides its properties belongs to the
 	// widget as a whole: its id, its size and its place.
@@ -354,23 +390,20 @@ func (b *builder) use(n *Node, s *scope, top bool) widget.Widget {
 	for _, it := range n.Items {
 		switch {
 		case it.Child != nil:
-			b.fail(s, it.Pos, "%s cannot have widgets inside", n.Type)
+			b.fail(s, it.Pos, "%s cannot have anything inside", n.Type)
 		case it.Property:
 			b.fail(s, it.Pos, "a property is declared in the outermost widget of a file")
 		case !declared[it.Name]:
 			own.Items = append(own.Items, it)
 		}
 	}
-	a := b.args(own, s, &Type{Name: n.Type, Props: commonNames(names)})
+	t.Props = commonNames(names)
+	a = b.args(own, s, t)
 	b.declare(inner, f.root, n, s)
 	if id, ok := a.values["id"]; ok {
 		inner.ids = s.ids + id.Text + "."
 	}
-	w := b.node(f.root, inner, false)
-	if w == nil || a.bad {
-		return nil
-	}
-	return b.finish(n, s, a, w, top)
+	return inner, a
 }
 
 // commonNames makes properties of a form known to the search for typos.
@@ -553,6 +586,21 @@ func (b *builder) check(p *Prop, v bound) {
 		if !ok {
 			bad()
 		}
+	case KindNumbers:
+		ok := v.Kind == List && len(v.List) > 0
+		for _, e := range v.List {
+			ok = ok && b.element(v, e).Kind == Number
+		}
+		if !ok {
+			bad()
+		}
+	case KindColors:
+		if v.Kind != List || len(v.List) == 0 {
+			bad()
+		}
+		for _, e := range v.List {
+			b.check(&Prop{Name: p.Name, Kind: KindColor}, b.element(v, e))
+		}
 	case KindItems:
 		bad() // only the program has them
 	case KindAction:
@@ -566,6 +614,18 @@ func (b *builder) check(p *Prop, v bound) {
 			bad()
 		}
 	}
+}
+
+// element returns one of a list. It may be the name of a form's property.
+func (b *builder) element(list bound, e Value) bound {
+	v := bound{Value: e, in: list.in}
+	if _, ok := b.Look.Colors[e.Text]; e.Kind == Name && ok {
+		return v
+	}
+	if v = b.resolve(v); v.in == nil {
+		v.in = list.in
+	}
+	return v
 }
 
 // literal reports whether a name stands for itself in a live property.
@@ -618,6 +678,9 @@ type Args struct {
 	kids   []*Node
 	values map[string]bound
 	bad    bool
+
+	effects []effect
+	quiet   bool // whether mistakes were reported already
 }
 
 // Look returns the look of the screen.
@@ -628,6 +691,9 @@ func (a *Args) Files() fs.FS { return a.b.Files }
 
 // Fail reports a mistake in a property, at its place in the file.
 func (a *Args) Fail(prop, format string, args ...any) {
+	if a.quiet {
+		return
+	}
 	if v, ok := a.values[prop]; ok {
 		a.b.fail(v.in, v.Pos, format, args...)
 		return
@@ -638,12 +704,25 @@ func (a *Args) Fail(prop, format string, args ...any) {
 // Has reports whether a property is set.
 func (a *Args) Has(prop string) bool { return a.values[prop].Kind != NoValue }
 
-// Number returns a number.
+// Number returns a number. One that follows the program is as it is now.
 func (a *Args) Number(prop string, def float32) float32 {
-	if v := a.values[prop]; v.Kind == Number {
+	switch v := a.values[prop]; v.Kind {
+	case Number:
 		return float32(v.Num())
+	case Name:
+		return float32(a.LiveNumber(prop, float64(def)).Get())
 	}
 	return def
+}
+
+// Numbers returns a list of numbers.
+func (a *Args) Numbers(prop string) []float32 {
+	v := a.values[prop]
+	all := make([]float32, len(v.List))
+	for i, e := range v.List {
+		all[i] = float32(a.b.element(v, e).Num())
+	}
+	return all
 }
 
 // Bool returns true or false.
@@ -775,11 +854,11 @@ func (a *Args) LiveColor(prop string) (color state.ReadonlySignal[widget.Color],
 	if !a.Has(prop) {
 		return nil, false
 	}
-	if d, ok := a.data(prop); ok {
+	v := a.values[prop]
+	if d, ok := a.data(prop); ok && strings.Contains(v.Text, ".") {
 		s, _ := colorSignal(d)
 		return s, true
 	}
-	v := a.values[prop]
 	c, ok := a.b.Look.Colors[v.Text]
 	if v.Kind == String {
 		c, ok = parseColor(v.Text)
@@ -788,6 +867,25 @@ func (a *Args) LiveColor(prop string) (color state.ReadonlySignal[widget.Color],
 		c = widget.ColorGray
 	}
 	return state.NewSignal(c), true
+}
+
+// Color returns a color as it is now. ok is whether the property is set.
+func (a *Args) Color(prop string) (c widget.Color, ok bool) {
+	s, ok := a.LiveColor(prop)
+	if !ok {
+		return widget.Color{}, false
+	}
+	return s.Get(), true
+}
+
+// Colors returns a list of colors.
+func (a *Args) Colors(prop string) []widget.Color {
+	v := a.values[prop]
+	all := make([]widget.Color, len(v.List))
+	for i, e := range v.List {
+		all[i], _ = a.Look().Color(a.b.element(v, e).Value)
+	}
+	return all
 }
 
 // Text returns the widget's text from a pair of properties, one with the

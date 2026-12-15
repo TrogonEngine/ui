@@ -147,6 +147,9 @@ func TestItems(t *testing.T) {
 	form := false
 	for _, it := range e.Items() {
 		form = form || it.Form && it.Name == "Bar"
+		if it.Effect {
+			e.Select(at(e, 0))
+		}
 		if err := e.Add(it.Text); err != nil {
 			t.Errorf("%s: %v", it.Text, err)
 		}
