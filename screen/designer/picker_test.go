@@ -69,7 +69,7 @@ func openMetal(t *testing.T, text string) *Editor {
 	lib.RegisterLook(metal("Gold", 0xFFC93C))
 	lib.RegisterLook(metal("Copper", 0xD8743B))
 	e := NewEditor("a.screen", text, screen.Options{Library: lib, Files: fstest.MapFS{
-		"Fire.screen": {Data: []byte(`Effects { property heat: 0.6; Glow { heat: heat; color: "#ff5000" }; Fill { colors: ["#fff3b0", "#ff5000"]; angle: 90 } }`)},
+		"Torch.screen": {Data: []byte(`Effects { property heat: 0.6; Glow { heat: heat; color: "#ff5000" }; Fill { colors: ["#fff3b0", "#ff5000"]; angle: 90 } }`)},
 	}})
 	if e.Err() != nil {
 		t.Fatal(e.Err())
@@ -111,11 +111,11 @@ func TestSetLook(t *testing.T) {
 			inText(pick + "Fill {}\n" + pick + "Gold {}\n" + pick + "Shine {}\n" + pick + "Reveal {}\n")},
 		{"in place of another", inText(pick + "Glow {}\n\n" + pick + "// Shiny\n" + pick + "Gold { preset: rose; scale: 0.5; edge: 3 } // half\n" + pick + "Shine {}\n"), "Copper", screen.Path{0},
 			inText(pick + "Glow {}\n\n" + pick + "// Shiny\n" + pick + "Copper { scale: 0.5 } // half\n" + pick + "Shine {}\n")},
-		{"a form has no scale", inText(pick + "Gold { scale: 2 }\n"), "Fire", screen.Path{0}, inText(pick + "Fire {}\n")},
-		{"of a form", inText(pick + "Fire { heat: 1 }\n"), "Gold", screen.Path{0}, inText(pick + "Gold {}\n")},
+		{"a form has no scale", inText(pick + "Gold { scale: 2 }\n"), "Torch", screen.Path{0}, inText(pick + "Torch {}\n")},
+		{"of a form", inText(pick + "Torch { heat: 1 }\n"), "Gold", screen.Path{0}, inText(pick + "Gold {}\n")},
 		{"none", inText(pick + "Glow {}\n" + pick + "Gold { edge: 3 }\n"), "", screen.Path{0}, inText(pick + "Glow {}\n")},
 		{"the selected of two", inText(pick + "Gold {}\n" + pick + "Gold { edge: 3 }\n"), "Copper", screen.Path{0, 1}, inText(pick + "Gold {}\n" + pick + "Copper {}\n")},
-		{"the first of two", inText(pick + "Gold {}\n" + pick + "Copper {}\n"), "Fire", screen.Path{0}, inText(pick + "Fire {}\n" + pick + "Copper {}\n")},
+		{"the first of two", inText(pick + "Gold {}\n" + pick + "Copper {}\n"), "Torch", screen.Path{0}, inText(pick + "Torch {}\n" + pick + "Copper {}\n")},
 		{"the whole file", "Gold { property deep: 3; edge: deep }\n", "Copper", screen.Path{}, "Copper {\n    property deep: 3\n}\n"},
 	} {
 		e := openMetal(t, c.text)
@@ -263,7 +263,7 @@ func TestLookPicker(t *testing.T) {
 	}
 	canvas.Mount(widget.NewContext())
 	redrawn()
-	fire := func() bool { // whether the canvas shows the look Fire
+	fire := func() bool { // whether the canvas shows the look Torch
 		v := e.shownRoot()
 		found := false
 		var walk func(x widget.Widget)
@@ -283,7 +283,7 @@ func TestLookPicker(t *testing.T) {
 
 	w.focus(w.panel.card)
 	w.keys(event.KeyEnter)
-	w.typed("fire")
+	w.typed("torch")
 	if !redrawn() || !fire() || e.Text() != text || e.CanUndo() {
 		t.Errorf("the canvas does not show the look, or the file has it: %s", e.Text())
 	}
@@ -292,9 +292,9 @@ func TestLookPicker(t *testing.T) {
 		t.Error("Escape does not bring the old one back")
 	}
 	w.keys(event.KeyEnter)
-	w.typed("fire")
+	w.typed("torch")
 	w.keys(event.KeyEnter)
-	if want := inText("        Glow {}\n        Fire {}\n"); e.Text() != want {
+	if want := inText("        Glow {}\n        Torch {}\n"); e.Text() != want {
 		t.Errorf("got\n%s", e.Text())
 	}
 	if e.trial != nil || w.App.Window().HasOverlays() {
@@ -304,7 +304,7 @@ func TestLookPicker(t *testing.T) {
 		t.Errorf("undo gives\n%s", e.Text())
 	}
 	// The picker still has the focus.
-	for query, want := range map[string]string{"metal": "Metal", "award": "Metal", "cop": "Metal", "fir": formGroup} {
+	for query, want := range map[string]string{"metal": "Metal", "award": "Metal", "cop": "Metal", "tor": formGroup} {
 		w.keys(event.KeyEnter)
 		w.typed(query)
 		w.keys(event.KeyEnter)
@@ -519,11 +519,11 @@ func TestLookOptions(t *testing.T) {
 		t.Error("the slider would replace the name")
 	}
 	// The properties of a form.
-	e.SetText(inText("        Fire {}\n"))
+	e.SetText(inText("        Torch {}\n"))
 	w.look()
 	w.focus(control("heat")[0])
 	w.typed("0.2")
-	has("Fire { heat: 0.2 }")
+	has("Torch { heat: 0.2 }")
 }
 
 // The section is that of the selected look, or of the first one.
@@ -570,7 +570,7 @@ func TestSaveLook(t *testing.T) {
 	e.Refresh()
 	for name, want := range map[string]string{
 		"": "needs a name", "myGold": "starts with a capital letter", "My Gold": "only letters and digits", "Gold": "already something called Gold",
-		"GOLD": "already something", "Fire": "already something", "Slider": "already something", "A": "already something",
+		"GOLD": "already something", "Torch": "already something", "Slider": "already something", "A": "already something",
 	} {
 		if err := e.SaveLook(name); err == nil || !strings.Contains(err.Error(), want) || len(files) != 1 {
 			t.Errorf("%q: got %v, want %s", name, err, want)

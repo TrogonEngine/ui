@@ -54,7 +54,7 @@ func must(t *testing.T, err error) {
 const loose = "        // Soft\n        Shadow { y: 4 }\n        Gold { edge: deep } // thick\n        Shine { color: tint }\n"
 
 func withProps(effects string) string {
-	return "Column {\n    property tint: \"#f00\"\n    property deep: 3\n    Text {\n        text: \"Level 3\"\n        size: 60\n" + effects + "    }\n    Text { text: \"b\"; Fire {} }\n}\n"
+	return "Column {\n    property tint: \"#f00\"\n    property deep: 3\n    Text {\n        text: \"Level 3\"\n        size: 60\n" + effects + "    }\n    Text { text: \"b\"; Torch {} }\n}\n"
 }
 
 // All that a text has becomes a look, in its order and with its comments.
@@ -86,11 +86,11 @@ func TestSaveLook_Loose(t *testing.T) {
 }
 
 func TestEditLook(t *testing.T) {
-	e := openMetal(t, "Column {\n    Text { text: \"a\"; Fire {} }\n    Text { text: \"b\"; Fire { heat: 1 } }\n}\n")
+	e := openMetal(t, "Column {\n    Text { text: \"a\"; Torch {} }\n    Text { text: \"b\"; Torch { heat: 1 } }\n}\n")
 	files := canSave(e)
-	disk, text := string(files["Fire.screen"].Data), e.Text()
+	disk, text := string(files["Torch.screen"].Data), e.Text()
 	e.Select(at(e, 1))
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	sub := e.look.ed
 	if e.Dirty() || e.CanUndo() {
 		t.Error("opening is a change")
@@ -106,7 +106,7 @@ func TestEditLook(t *testing.T) {
 			t.Errorf("text %d has %v", i, fx)
 		}
 	}
-	if string(files["Fire.screen"].Data) != disk || e.Text() != text || !e.Dirty() {
+	if string(files["Torch.screen"].Data) != disk || e.Text() != text || !e.Dirty() {
 		t.Error("a file has changed, or nothing is to be saved")
 	}
 	// Undo and redo are for the look.
@@ -116,10 +116,10 @@ func TestEditLook(t *testing.T) {
 	e.Redo()
 
 	// The screen waits.
-	if err := e.Set("text", screen.StringValue("c")); err == nil || !strings.Contains(e.Message(), "finish the look Fire first") || e.Text() != text {
+	if err := e.Set("text", screen.StringValue("c")); err == nil || !strings.Contains(e.Message(), "finish the look Torch first") || e.Text() != text {
 		t.Errorf("the screen has changed: %v", err)
 	}
-	if e.EditLook("Fire") == nil || e.DeleteLook("Fire") == nil || e.SaveLook("Other") == nil {
+	if e.EditLook("Torch") == nil || e.DeleteLook("Torch") == nil || e.SaveLook("Other") == nil {
 		t.Error("two looks at once")
 	}
 
@@ -152,27 +152,27 @@ func TestEditLook(t *testing.T) {
 	sub.toggleHidden(0)
 	must(t, e.DoneLook())
 	want := "Effects {\n    property heat: 0.6\n    Outline { width: 7 }\n    Glow { heat: heat; color: \"#ff5000\" }\n    Fill { colors: [\"#fff3b0\", \"#ff5000\"]; angle: 90 }\n}\n"
-	if got := string(files["Fire.screen"].Data); got != want {
+	if got := string(files["Torch.screen"].Data); got != want {
 		t.Errorf("the file has\n%s", got)
 	}
-	if e.look != nil || e.Dirty() || e.Text() != text || len(effectsOf(t, e, at(e, 0))) != 3 || e.Message() != "Fire is saved." {
+	if e.look != nil || e.Dirty() || e.Text() != text || len(effectsOf(t, e, at(e, 0))) != 3 || e.Message() != "Torch is saved." {
 		t.Errorf("after Done: %s", e.Message())
 	}
 	must(t, e.Set("text", screen.StringValue("c")))
 
 	// Cancel drops the changes.
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	must(t, e.look.ed.Delete())
 	must(t, e.CancelLook())
-	if string(files["Fire.screen"].Data) != want || len(effectsOf(t, e, at(e, 0))) != 3 || e.look != nil {
+	if string(files["Torch.screen"].Data) != want || len(effectsOf(t, e, at(e, 0))) != 3 || e.look != nil {
 		t.Error("Cancel leaves changes")
 	}
 	// Done without a change writes nothing, and keeps how the file is written.
-	files["Fire.screen"].Data = []byte(disk)
+	files["Torch.screen"].Data = []byte(disk)
 	e.Refresh()
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	must(t, e.DoneLook())
-	if string(files["Fire.screen"].Data) != disk {
+	if string(files["Torch.screen"].Data) != disk {
 		t.Error("it writes the file in another form")
 	}
 }
@@ -181,17 +181,17 @@ func TestEditLook(t *testing.T) {
 func TestEditLook_ChangedOnDisk(t *testing.T) {
 	const theirs = "Effects {\n    Fill { color: \"#00f\" }\n}\n"
 	for _, gone := range []bool{false, true} {
-		e := openMetal(t, inText("        Fire {}\n"))
+		e := openMetal(t, inText("        Torch {}\n"))
 		files := canSave(e)
 		e.Select(at(e, 0))
-		must(t, e.EditLook("Fire"))
+		must(t, e.EditLook("Torch"))
 		must(t, e.Add("Shine {}"))
 		other := theirs
 		if gone {
 			other = ""
-			delete(files, "Fire.screen")
+			delete(files, "Torch.screen")
 		} else {
-			files["Fire.screen"] = &fstest.MapFile{Data: []byte(theirs)}
+			files["Torch.screen"] = &fstest.MapFile{Data: []byte(theirs)}
 		}
 		e.Refresh() // as the watch does
 		if len(effectsOf(t, e, at(e, 0))) != 3 {
@@ -200,34 +200,34 @@ func TestEditLook_ChangedOnDisk(t *testing.T) {
 		if err := e.DoneLook(); !errors.Is(err, ErrChanged) || !strings.Contains(e.Message(), "on the disk") || e.look == nil {
 			t.Fatalf("Done says %v, %s", err, e.Message())
 		}
-		if f := files["Fire.screen"]; (f == nil) != gone || f != nil && string(f.Data) != other {
+		if f := files["Torch.screen"]; (f == nil) != gone || f != nil && string(f.Data) != other {
 			t.Error("it writes over the change")
 		}
 		must(t, e.DoneLook())
-		if got := string(files["Fire.screen"].Data); !strings.Contains(got, "Shine") {
+		if got := string(files["Torch.screen"].Data); !strings.Contains(got, "Shine") {
 			t.Errorf("the second time it has\n%s", got)
 		}
 	}
 
 	// Without changes here, theirs show.
-	e := openMetal(t, inText("        Fire {}\n"))
+	e := openMetal(t, inText("        Torch {}\n"))
 	files := canSave(e)
 	e.Select(at(e, 0))
-	must(t, e.EditLook("Fire"))
-	for _, bad := range []string{"Effects {", "Effects { Fire {} }", "Text {}"} {
-		files["Fire.screen"] = &fstest.MapFile{Data: []byte(bad)}
+	must(t, e.EditLook("Torch"))
+	for _, bad := range []string{"Effects {", "Effects { Torch {} }", "Text {}"} {
+		files["Torch.screen"] = &fstest.MapFile{Data: []byte(bad)}
 		e.Refresh()
 		if len(effectsOf(t, e, at(e, 0))) != 2 || e.look.ed.Err() != nil {
 			t.Errorf("%s is taken over", bad)
 		}
 	}
-	files["Fire.screen"] = &fstest.MapFile{Data: []byte(theirs)}
+	files["Torch.screen"] = &fstest.MapFile{Data: []byte(theirs)}
 	e.Refresh()
 	if fx := effectsOf(t, e, at(e, 0)); len(fx) != 1 || e.Dirty() {
 		t.Errorf("the canvas has %v", fx)
 	}
 	must(t, e.CancelLook())
-	if string(files["Fire.screen"].Data) != theirs {
+	if string(files["Torch.screen"].Data) != theirs {
 		t.Error("Cancel writes")
 	}
 }
@@ -286,8 +286,8 @@ func TestNewLook(t *testing.T) {
 		{"from effects", inText("        Glow {}\n        Gold {}\n"), func(e *Editor) error { return e.newLook("Mine") }, "Gold {}", "Mine {}"},
 		{"a copy with settings", inText("        Glow {}\n        Gold { shine: 1; scale: 0.5 }\n"), func(e *Editor) error { return e.copyLook("Gold", "Mine") }, "Gold { shine: 1; scale: 0.5 }", "Glow {}\n        Mine {}"},
 		{"a copy of another", inText("        Glow {}\n        Gold { shine: 1; scale: 0.5 }\n"), func(e *Editor) error { return e.copyLook("Copper", "Mine") }, "Copper { scale: 0.5 }", "Glow {}\n        Mine {}"},
-		{"a copy of a form", inText("        Fire { heat: 1 }\n"), func(e *Editor) error { return e.copyLook("Fire", "Mine") }, "property heat: 0.6", "Mine { heat: 1 }"},
-		{"a copy of another form", inText("        Gold {}\n"), func(e *Editor) error { return e.copyLook("Fire", "Mine") }, "property heat: 0.6", "Mine {}"},
+		{"a copy of a form", inText("        Torch { heat: 1 }\n"), func(e *Editor) error { return e.copyLook("Torch", "Mine") }, "property heat: 0.6", "Mine { heat: 1 }"},
+		{"a copy of another form", inText("        Gold {}\n"), func(e *Editor) error { return e.copyLook("Torch", "Mine") }, "property heat: 0.6", "Mine {}"},
 	} {
 		e := openMetal(t, c.text)
 		files := canSave(e)
@@ -335,8 +335,8 @@ func TestNewLook(t *testing.T) {
 	e = openMetal(t, inText("        Gold {}\n"))
 	canSave(e)
 	e.Select(at(e, 0))
-	must(t, e.editLookOf("Fire"))
-	if e.Look().Type != "Fire" {
+	must(t, e.editLookOf("Torch"))
+	if e.Look().Type != "Torch" {
 		t.Error("the text does not have the look")
 	}
 	must(t, e.CancelLook())
@@ -359,10 +359,10 @@ func TestEditLook_Unfold(t *testing.T) {
 }
 
 func TestEditLook_Options(t *testing.T) {
-	e := openMetal(t, "Column {\n    Text { text: \"a\"; Fire {} }\n}\n")
+	e := openMetal(t, "Column {\n    Text { text: \"a\"; Torch {} }\n}\n")
 	canSave(e)
 	e.Select(at(e, 0))
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	sub := e.look.ed
 	glow := sub.file.Root.Kids()[0]
 	sub.Select(glow)
@@ -396,7 +396,7 @@ func TestEditLook_Options(t *testing.T) {
 		t.Errorf("the text has %v", got)
 	}
 	must(t, e.setOption("", "reach", screen.Value{}))
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	must(t, e.dropLookOption("reach"))
 	if got := e.look.ed.Text(); !strings.Contains(got, "Glow { heat: heat; color: \"#ff5000\"; size: 20 }") || strings.Contains(got, "reach") {
 		t.Errorf("without the option it is\n%s", got)
@@ -404,30 +404,30 @@ func TestEditLook_Options(t *testing.T) {
 }
 
 func TestDeleteLook(t *testing.T) {
-	e := openMetal(t, inText("        Fire {}\n"))
+	e := openMetal(t, inText("        Torch {}\n"))
 	files := canSave(e)
 	files["a.screen"] = &fstest.MapFile{Data: []byte(e.Text())}
 	e.Select(at(e, 0))
 	refused := func(want string) {
 		t.Helper()
-		if err := e.DeleteLook("Fire"); err == nil || !strings.Contains(err.Error(), want) || files["Fire.screen"] == nil {
+		if err := e.DeleteLook("Torch"); err == nil || !strings.Contains(err.Error(), want) || files["Torch.screen"] == nil {
 			t.Errorf("got %v, want %s", err, want)
 		}
 	}
-	refused("a.screen uses Fire")
+	refused("a.screen uses Torch")
 	must(t, e.SetLook("Gold"))
-	refused("the saved a.screen still uses Fire")
+	refused("the saved a.screen still uses Torch")
 	files["a.screen"] = &fstest.MapFile{Data: []byte(e.Text())}
-	files["b.screen"] = &fstest.MapFile{Data: []byte("Text { Fire {} }")}
-	refused("b.screen uses Fire")
-	files["b.screen"] = &fstest.MapFile{Data: []byte("Text { Fire {")}
-	refused("b.screen has a mistake and mentions Fire")
+	files["b.screen"] = &fstest.MapFile{Data: []byte("Text { Torch {} }")}
+	refused("b.screen uses Torch")
+	files["b.screen"] = &fstest.MapFile{Data: []byte("Text { Torch {")}
+	refused("b.screen has a mistake and mentions Torch")
 	delete(files, "b.screen")
 	if e.DeleteLook("Gold") == nil || e.DeleteLook("a") == nil {
 		t.Error("it deletes what is no saved look")
 	}
-	must(t, e.DeleteLook("Fire"))
-	if files["Fire.screen"] != nil || slices.ContainsFunc(e.looks(), func(it Item) bool { return it.Name == "Fire" }) {
+	must(t, e.DeleteLook("Torch"))
+	if files["Torch.screen"] != nil || slices.ContainsFunc(e.looks(), func(it Item) bool { return it.Name == "Torch" }) {
 		t.Error("it is still there")
 	}
 	// Undo may bring back a text that needs it. That is a mistake in the file, and
@@ -441,25 +441,25 @@ func TestDeleteLook(t *testing.T) {
 
 // What a crash leaves is as before, also if the file is gone.
 func TestLookDraft(t *testing.T) {
-	e := openMetal(t, inText("        Fire {}\n"))
+	e := openMetal(t, inText("        Torch {}\n"))
 	files := canSave(e)
 	e.Select(at(e, 0))
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	if _, ok := e.LookDraft(); ok {
 		t.Error("there is nothing to keep")
 	}
 	must(t, e.Add("Shine {}"))
 	d, ok := e.LookDraft()
-	if !ok || d.Name != "Fire" || d.Disk != string(files["Fire.screen"].Data) || !strings.Contains(d.Text, "Shine") {
+	if !ok || d.Name != "Torch" || d.Disk != string(files["Torch.screen"].Data) || !strings.Contains(d.Text, "Shine") {
 		t.Fatalf("kept %+v", d)
 	}
 	for _, gone := range []bool{false, true} {
 		e := openMetal(t, inText("        Gold {}\n"))
 		files := canSave(e)
 		if gone {
-			delete(files, "Fire.screen")
+			delete(files, "Torch.screen")
 		}
-		e.SetText(inText("        Fire {}\n"))
+		e.SetText(inText("        Torch {}\n"))
 		must(t, e.ResumeLook(d))
 		must(t, e.Err())
 		if !e.Dirty() || len(effectsOf(t, e, at(e, 0))) != 3 {
@@ -469,7 +469,7 @@ func TestLookDraft(t *testing.T) {
 			t.Errorf("gone %v: Done says %v", gone, err)
 		}
 		must(t, e.DoneLook())
-		if !strings.Contains(string(files["Fire.screen"].Data), "Shine") {
+		if !strings.Contains(string(files["Torch.screen"].Data), "Shine") {
 			t.Error("the file does not have them")
 		}
 	}
@@ -477,7 +477,7 @@ func TestLookDraft(t *testing.T) {
 		t.Error("two at once")
 	}
 	must(t, e.CancelLook())
-	if err := e.ResumeLook(LookDraft{Name: "Fire", Text: "Effects {"}); err == nil || e.look != nil {
+	if err := e.ResumeLook(LookDraft{Name: "Torch", Text: "Effects {"}); err == nil || e.look != nil {
 		t.Error("a draft with a mistake")
 	}
 }

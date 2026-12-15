@@ -29,7 +29,7 @@ func TestShots_EditLook(t *testing.T) {
 		width float32
 		scale float32
 	}{{"dark-230-2x", Style{}, 230, 2}, {"jade-300-2x", jade(), 300, 2}, {"jade-230-1x", jade(), 230, 1}, {"dark-300-1x", Style{}, 300, 1}} {
-		e := openMetal(t, `Column { padding: 24; gap: 12; Text { text: "Level 3"; size: 96; Gold { preset: rose; shine: 0.8 }; Shine {} }; Text { text: "Again"; size: 40; Fire {} } }`)
+		e := openMetal(t, `Column { padding: 24; gap: 12; Text { text: "Level 3"; size: 96; Gold { preset: rose; shine: 0.8 }; Shine {} }; Text { text: "Again"; size: 40; Torch {} } }`)
 		canSave(e)
 		e.Select(at(e, 1))
 		s := c.style.withDefaults()
@@ -51,7 +51,7 @@ func TestShots_EditLook(t *testing.T) {
 		w.typed("my sunset")
 		shot("empty")
 		w.keys(event.KeyEscape)
-		must(t, e.EditLook("Fire"))
+		must(t, e.EditLook("Torch"))
 		w.look()
 		shot("edit")
 		w.focus(find[*effectList](w.App.Window().Root()))
@@ -67,11 +67,11 @@ func TestShots_EditLook(t *testing.T) {
 		shot("new")
 		w.Close()
 	}
-	e := openMetal(t, inText("        Fire {}\n"))
+	e := openMetal(t, inText("        Torch {}\n"))
 	canSave(e)
 	e.Select(at(e, 0))
 	w := show(t, e)
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	for range 4 {
 		w.draw(t, "")
 	}
@@ -131,7 +131,7 @@ func order(e *Editor) string {
 
 func TestEditPanel(t *testing.T) {
 	countPictures(t)
-	e := openMetal(t, "Column {\n    Text { text: \"a\"; Fire {} }\n    Text { text: \"b\"; Fire {} }\n}\n")
+	e := openMetal(t, "Column {\n    Text { text: \"a\"; Torch {} }\n    Text { text: \"b\"; Torch {} }\n}\n")
 	files := canSave(e)
 	e.Select(at(e, 0))
 	w := inspector(t, e, 300)
@@ -251,15 +251,15 @@ func TestEditPanel(t *testing.T) {
 		t.Errorf("the option stays:\n%s", e.look.ed.Text())
 	}
 
-	before := string(files["Fire.screen"].Data)
+	before := string(files["Torch.screen"].Data)
 	w.push(t, "Done")
-	if e.look != nil || string(files["Fire.screen"].Data) == before || !inView(w.App.Window().Root(), w.panel.card) || !w.panel.card.IsFocused() {
+	if e.look != nil || string(files["Torch.screen"].Data) == before || !inView(w.App.Window().Root(), w.panel.card) || !w.panel.card.IsFocused() {
 		t.Error("Done does not go back")
 	}
 	w.push(t, "Edit the look")
 	must(t, e.Add("Shine {}"))
 	w.push(t, "Cancel")
-	if e.look != nil || strings.Contains(string(files["Fire.screen"].Data), "Shine") || len(effectsOf(t, e, at(e, 0))) != 3 {
+	if e.look != nil || strings.Contains(string(files["Torch.screen"].Data), "Shine") || len(effectsOf(t, e, at(e, 0))) != 3 {
 		t.Error("Cancel does not go back")
 	}
 }
@@ -397,19 +397,19 @@ func TestLookMenu_Tools(t *testing.T) {
 	w.look()
 
 	// Another saved look goes to the text and opens.
-	open("fire")
-	if got := tools(); got != "Edit Fire, Duplicate Fire, Delete Fire" {
+	open("torch")
+	if got := tools(); got != "Edit Torch, Duplicate Torch, Delete Torch" {
 		t.Errorf("a saved look has %s", got)
 	}
 	w.with(event.KeyEnter, event.ModCtrl)
-	if e.look == nil || e.look.name != "Fire" || e.Look().Type != "Fire" {
+	if e.look == nil || e.look.name != "Torch" || e.Look().Type != "Torch" {
 		t.Fatal("Ctrl+Enter does not open it")
 	}
 	must(t, e.CancelLook())
 	w.look()
-	open("fire")
+	open("torch")
 	w.with(event.KeyD, event.ModCtrl)
-	if w.panel.naming == nil || find[*textfield.Widget](w.panel.save).Text() != "Fire2" {
+	if w.panel.naming == nil || find[*textfield.Widget](w.panel.save).Text() != "Torch2" {
 		t.Error("Ctrl+D does not ask for the name of a copy")
 	}
 	w.keys(event.KeyEscape)
@@ -421,39 +421,39 @@ func TestLookMenu_Tools(t *testing.T) {
 		t.Errorf("a look in use: %s", m.doc.Get())
 	}
 	w.keys(event.KeyEscape)
-	open("fire")
+	open("torch")
 	for _, keys := range [][]event.Key{{event.KeyEnter}, {event.KeyEscape}, {event.KeyTab, event.KeyTab, event.KeyEnter}} {
 		w.with(event.KeyDelete, event.ModCtrl)
-		if m.ask < 0 || !strings.Contains(m.doc.Get(), "Delete Fire?") {
+		if m.ask < 0 || !strings.Contains(m.doc.Get(), "Delete Torch?") {
 			t.Fatal("it does not ask")
 		}
-		if w.keys(keys...); m.ask >= 0 || files["Fire.screen"] == nil || w.panel.menu != m {
+		if w.keys(keys...); m.ask >= 0 || files["Torch.screen"] == nil || w.panel.menu != m {
 			t.Errorf("%v deletes", keys)
 		}
 	}
 	w.with(event.KeyDelete, event.ModCtrl)
 	w.click(m.sure[1].Bounds().Center())
-	if files["Fire.screen"] != nil || w.panel.menu == nil || slices.Contains(w.panel.menu.names(), "Fire") {
+	if files["Torch.screen"] != nil || w.panel.menu == nil || slices.Contains(w.panel.menu.names(), "Torch") {
 		t.Error("it is not deleted, or the menu is gone")
 	}
 }
 
 // The whole editor: its undo is for the look, and the rest waits.
 func TestEditLook_InTheDesigner(t *testing.T) {
-	e := openMetal(t, inText("        Fire {}\n"))
+	e := openMetal(t, inText("        Torch {}\n"))
 	canSave(e)
 	e.Select(at(e, 0))
 	w := show(t, e)
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	w.Frame()
 	palette := texts(NewPalette(e, Style{}))
-	if !slices.Contains(palette, "Glow") || slices.Contains(palette, "Column") || slices.Contains(palette, "Fire") {
+	if !slices.Contains(palette, "Glow") || slices.Contains(palette, "Column") || slices.Contains(palette, "Torch") {
 		t.Errorf("the list has %v", palette)
 	}
 	must(t, e.Add("Shine {}"))
 	w.Window().Context().RequestFocus(w.canvas)
 	w.key(event.KeyDelete, 0)
-	if e.Text() != inText("        Fire {}\n") || !strings.Contains(e.Message(), "finish the look") {
+	if e.Text() != inText("        Torch {}\n") || !strings.Contains(e.Message(), "finish the look") {
 		t.Errorf("the canvas changes the screen: %s", e.Message())
 	}
 	w.key(event.KeyZ, event.ModCtrl)

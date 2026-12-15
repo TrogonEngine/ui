@@ -49,7 +49,7 @@ func TestEditEffects(t *testing.T) {
 		{"add to a text", screen.Path{0}, add("Glow {}"), "Text(Shadow Outline Fill Glow) Text Row(Button)", screen.Path{0, 3}},
 		{"add to a plain text", screen.Path{1}, add("Glow {}"), "Text(Shadow Outline Fill) Text(Glow) Row(Button)", screen.Path{1, 0}},
 		{"add after an effect", screen.Path{0, 0}, add("Glow {}"), "Text(Shadow Glow Outline Fill) Text Row(Button)", screen.Path{0, 1}},
-		{"add a form of effects", screen.Path{0, 2}, add("Fire {}"), "Text(Shadow Outline Fill Fire) Text Row(Button)", screen.Path{0, 3}},
+		{"add a form of effects", screen.Path{0, 2}, add("Torch {}"), "Text(Shadow Outline Fill Torch) Text Row(Button)", screen.Path{0, 3}},
 		{"add a widget after the text", screen.Path{0, 1}, add("Divider {}"), "Text(Shadow Outline Fill) Divider Text Row(Button)", screen.Path{1}},
 		{"duplicate", screen.Path{0, 1}, (*Editor).Duplicate, "Text(Shadow Outline Outline Fill) Text Row(Button)", screen.Path{0, 2}},
 		{"delete", screen.Path{0, 0}, (*Editor).Delete, "Text(Outline Fill) Text Row(Button)", screen.Path{0, 0}},
@@ -108,8 +108,8 @@ func TestEditEffects(t *testing.T) {
 func openEffects(t *testing.T, text string) *Editor {
 	t.Helper()
 	e := NewEditor("a.screen", text, screen.Options{Files: fstest.MapFS{
-		"Fire.screen":  {Data: []byte(`Effects { property heat: 1; Glow { heat: heat } }`)},
-		"Again.screen": {Data: []byte(`Fire { }`)},
+		"Torch.screen":  {Data: []byte(`Effects { property heat: 1; Glow { heat: heat } }`)},
+		"Again.screen": {Data: []byte(`Torch { }`)},
 		"Loop.screen":  {Data: []byte(`Loop2 { }`)},
 		"Loop2.screen": {Data: []byte(`Loop { }`)},
 	}})
@@ -125,7 +125,7 @@ func TestEffectItemsAndProperties(t *testing.T) {
 	for _, it := range e.Items() {
 		effect[it.Name] = it.Effect
 	}
-	for name, want := range map[string]bool{"Shadow": true, "Effects": true, "Fire": true, "Again": true, "Text": false, "Loop": false} {
+	for name, want := range map[string]bool{"Shadow": true, "Effects": true, "Torch": true, "Again": true, "Text": false, "Loop": false} {
 		if effect[name] != want {
 			t.Errorf("%s is an effect: %v", name, effect[name])
 		}
@@ -134,7 +134,7 @@ func TestEffectItemsAndProperties(t *testing.T) {
 	if len(own) == 0 || len(common) != 0 {
 		t.Errorf("a shadow has %d and %d properties", len(own), len(common))
 	}
-	if own, common = e.Props(&screen.Node{Type: "Fire"}); len(own) != 1 || len(common) != 0 {
+	if own, common = e.Props(&screen.Node{Type: "Torch"}); len(own) != 1 || len(common) != 0 {
 		t.Errorf("a form of effects has %v and %v", own, common)
 	}
 	if got := caption(at(e, 0, 0)) + "|" + caption(at(e, 0, 2)); got != "Shadow  #0008|Fill  #fff3b0, primary" {
@@ -193,7 +193,7 @@ func TestEffectPanels(t *testing.T) {
 	}{{screen.Path{0}, true}, {screen.Path{0, 2}, true}, {screen.Path{2}, false}, {screen.Path{2, 0}, true}, {screen.Path{1}, true}} {
 		w.ed.Select(w.ed.File().At(c.pick))
 		w.Frame()
-		if offered("Glow") != c.want || offered("Fire") != c.want || !offered("Slider") {
+		if offered("Glow") != c.want || offered("Torch") != c.want || !offered("Slider") {
 			t.Errorf("with %v selected, the palette offers effects: %v", w.ed.Selected(), offered("Glow"))
 		}
 	}

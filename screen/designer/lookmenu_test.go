@@ -78,7 +78,7 @@ func TestLookMenu_Groups(t *testing.T) {
 	if metal.AccessibilityState().Checked != a11y.CheckedTrue || m.groups[0].AccessibilityState().Checked != a11y.CheckedFalse {
 		t.Error("the chips do not say which is chosen")
 	}
-	w.typed("fire") // the search is for the group only
+	w.typed("torch") // the search is for the group only
 	if len(m.tiles) != 0 {
 		t.Errorf("found %v", m.names())
 	}
@@ -96,11 +96,11 @@ func TestLookMenu_Groups(t *testing.T) {
 		t.Errorf("the group is %d", m.group)
 	}
 	w.keys(event.KeyHome, event.KeyRight)
-	if got := strings.Join(m.names(), " "); m.groups[1].label != formGroup || got != "Fire" {
+	if got := strings.Join(m.names(), " "); m.groups[1].label != formGroup || got != "Torch" {
 		t.Errorf("%s shows %s", m.groups[1].label, got)
 	}
 	w.keys(event.KeyDown, event.KeyEnter)
-	if got := e.Look().Type; got != "Fire" || w.App.Window().HasOverlays() || !w.panel.card.IsFocused() {
+	if got := e.Look().Type; got != "Torch" || w.App.Window().HasOverlays() || !w.panel.card.IsFocused() {
 		t.Errorf("the look is %s", got)
 	}
 	w.keys(event.KeyEnter)
@@ -145,11 +145,11 @@ func TestLookMenu_Place(t *testing.T) {
 // A file that changes on the disk may take looks away from under the menu.
 func TestLookMenu_Reload(t *testing.T) {
 	countPictures(t)
-	for _, text := range []string{inText("        Fire {}\n"), "Column {}\n", "Column {"} {
+	for _, text := range []string{inText("        Torch {}\n"), "Column {}\n", "Column {"} {
 		e := openMetal(t, inText("        Gold {}\n"))
 		e.Select(at(e, 0))
 		w, _ := menuIn(t, e, 420, 700)
-		delete(e.options.Files.(fstest.MapFS), "Fire.screen")
+		delete(e.options.Files.(fstest.MapFS), "Torch.screen")
 		e.SetText(text)
 		w.look()
 		if w.panel.menu != nil || w.App.Window().HasOverlays() || e.trial != nil {
@@ -209,7 +209,7 @@ func TestLook_Recent(t *testing.T) {
 		w.typed(name)
 		w.keys(event.KeyEnter)
 	}
-	for _, name := range []string{"Gold", "Fire", "Copper", "Gold", "none", "Arcade"} {
+	for _, name := range []string{"Gold", "Torch", "Copper", "Gold", "none", "Arcade"} {
 		pick(name)
 	}
 	if got := strings.Join(w.panel.recent, " "); got != "Arcade Gold Copper" {
