@@ -6,6 +6,10 @@
 //
 // Supports theme switching: Material 3 (4 seed colors) and DevTools (dark/light).
 //
+// The second dropdown makes the whole interface larger or smaller, as an
+// options menu would; -scale 1.5 starts with another size. It comes on top of
+// the text size of the system, unless -system-text-size=false.
+//
 // Architecture:
 //
 //	ui widgets -> render.Canvas (gg) -> ggcanvas -> GPU surface (zero-copy)
@@ -20,6 +24,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log"
 	"math"
@@ -185,6 +190,8 @@ type galleryState struct {
 	progressBar *progressbar.Widget
 	circularPrg *progress.Widget
 	themeIdx    int // currently selected theme index
+	scale       func() float32
+	setScale    func(float32)
 }
 
 // theme option names for the design-system dropdown.
@@ -194,7 +201,14 @@ var themeNames = []string{
 	"Fluent", "Cupertino",
 }
 
+// scales are the sizes of the interface to choose from.
+var scales = []float32{.75, 1, 1.25, 1.5, 2}
+
 func main() {
+	scale := flag.Float64("scale", 1, "size of the interface, 1.5 is half as large again")
+	systemText := flag.Bool("system-text-size", true, "follow the text size of the system")
+	flag.Parse()
+
 	m3 := material3.New(widget.Hex(0x6750A4))
 
 	gogpuApp := gogpu.NewApp(gogpu.DefaultConfig().
@@ -206,9 +220,11 @@ func main() {
 		app.WithPlatformProvider(gogpuApp),
 		app.WithEventSource(gogpuApp.EventSource()),
 		app.WithTheme(m3.AsTheme()),
+		app.WithScale(float32(*scale)),
+		app.WithSystemTextSize(*systemText),
 	)
 
-	gs := &galleryState{}
+	gs := &galleryState{scale: uiApp.Scale, setScale: uiApp.SetScale}
 	ps := m3Painters(m3)
 	var onThemeChange func(int)
 	onThemeChange = func(idx int) {
@@ -331,6 +347,7 @@ func buildGallery(gs *galleryState, ps painterSet, onThemeChange func(int)) *scr
 			FontSize(28).Bold().
 			Color(ps.textColor()),
 		dropdown.New(themeDropdownOpts...),
+		buildScaleDropdown(gs, ps),
 	).Gap(16).PaddingXY(0, 8)
 
 	// Build all sections.
@@ -345,6 +362,25 @@ func buildGallery(gs *galleryState, ps painterSet, onThemeChange func(int)) *scr
 
 	return scrollview.New(content,
 		scrollview.PainterOpt(ps.scrollbar),
+	)
+}
+
+// buildScaleDropdown creates the choice of how large everything is.
+func buildScaleDropdown(gs *galleryState, ps painterSet) *dropdown.Widget {
+	names := make([]string, len(scales))
+	selected := -1
+	for i, scale := range scales {
+		names[i] = fmt.Sprintf("%.0f %%", scale*100) //nolint:mnd // percent
+		if scale == gs.scale() {
+			selected = i
+		}
+	}
+	return dropdown.New(
+		dropdown.Items(names...),
+		dropdown.Selected(selected),
+		dropdown.Placeholder("Size"),
+		dropdown.PainterOpt(ps.dropdown),
+		dropdown.OnChange(func(i int, _ string) { gs.setScale(scales[i]) }),
 	)
 }
 
