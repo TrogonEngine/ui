@@ -3,13 +3,48 @@ package offscreen_test
 import (
 	"image"
 	"testing"
+	"time"
 
+	"github.com/gogpu/ui/core/scrollview"
 	"github.com/gogpu/ui/offscreen"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/textfx"
 	"github.com/gogpu/ui/widget"
 )
+
+// An animation out of view lets the window rest, and goes on in view.
+func TestEffects_AnimationOutOfView(t *testing.T) {
+	for _, boundary := range []string{"none", "text", "wrapper"} {
+		t.Run(boundary, func(t *testing.T) {
+			f := fake(t)
+			y := state.NewSignal[float32](0)
+			text := primitives.Text("Hi").Effects(textfx.Shine{Every: time.Second})
+			var kept widget.Widget = text
+			switch boundary {
+			case "text":
+				text.SetRepaintBoundary(true)
+			case "wrapper":
+				kept = primitives.NewRepaintBoundary(text)
+			}
+			content := primitives.VBox(box(60, 20, kept), box(60, 400, primitives.Text(" ")))
+			w := offscreen.NewWindow(box(100, 120, scrollview.New(content, scrollview.ScrollYSignal(y))))
+			defer w.Close()
+			w.Resize(200, 150, 1)
+			for _, s := range []float32{0, 100, 0} {
+				y.Set(s)
+				w.RequestRedraw()
+				w.Draw()
+				calls := f.calls
+				w.RequestRedraw()
+				w.Draw()
+				if moves := w.Window().NeedsAnimationFrame(); moves != (s == 0) || f.calls != calls && s != 0 {
+					t.Errorf("scrolled by %v: asks for a frame %v, painted %d times", s, moves, f.calls-calls)
+				}
+			}
+		})
+	}
+}
 
 // The letters stay on the same pixels however far an effect reaches.
 func TestEffects_GrowDoesNotMoveLetters(t *testing.T) {

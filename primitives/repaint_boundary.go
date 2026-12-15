@@ -409,6 +409,13 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 
+	// Out of view it stays as it is, and what is animated in it does not run.
+	if visible := canvas.ClipBounds().Translate(canvas.TransformOffset().Negate()); !visible.Intersects(bounds) &&
+		!visible.Intersects(bounds.Inset(widget.PaintOverflow(rb.child).Negate())) {
+		return
+	}
+	widget.StampScreenOrigin(rb, canvas)
+
 	// Cache hit: boundary is clean and we have a cached scene.
 	// Suppress damage tracking during replay — cached content hasn't changed,
 	// so it must not inflate the gg-level damage list (ADR-021 false positive).
