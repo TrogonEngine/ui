@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -294,43 +293,6 @@ func TestFieldStays(t *testing.T) {
 	}
 	if fields > 6 {
 		t.Errorf("%d fields for 100 frames", fields)
-	}
-}
-
-// What Fits promises, Draw keeps: the picture ends where the ink does.
-func TestFits(t *testing.T) {
-	long := func(w, h int, scale float32) *Text {
-		m := image.NewAlpha(image.Rect(0, 0, w, h))
-		for i := range m.Pix {
-			m.Pix[i] = 255
-		}
-		return &Text{Letters: []Letter{{Mask: m}}, Size: geometry.Sz(float32(w)/scale, float32(h)/scale), Scale: scale, Color: widget.ColorWhite}
-	}
-	for _, tt := range []struct {
-		w, h  int
-		scale float32
-		want  bool
-	}{
-		{100, 30, 1, true}, {8100, 30, 2, true}, {8200, 30, 2, false}, {12000, 30, 1, false}, {30, 9000, 1, false}, {6000, 3000, 1, false},
-	} {
-		text := long(tt.w, tt.h, tt.scale)
-		effects := []Effect{Fill{}, Outline{Width: 2}}
-		if got := Fits(effects, text.Size, tt.scale); got != tt.want {
-			t.Errorf("%d x %d fits: %t", tt.w, tt.h, got)
-		}
-		img, at := paint(t, text, 0, effects...)
-		whole := at.X < 0 && at.Y < 0 && at.X+img.Rect.Dx() > tt.w && at.Y+img.Rect.Dy() > tt.h
-		if tt.want && !whole {
-			t.Errorf("%d x %d is cut to %v at %v", tt.w, tt.h, img.Rect, at)
-		}
-	}
-	for _, s := range []geometry.Size{{Width: 1e9}, {Width: float32(math.NaN())}, {Height: -1}} {
-		if Fits(nil, s, 1) {
-			t.Errorf("%v fits", s)
-		}
-	}
-	if !Fits(nil, geometry.Sz(10, 10), 0) || Fits(nil, geometry.Sz(10, 10), 100) {
-		t.Error("the scale counts wrong")
 	}
 }
 

@@ -91,8 +91,8 @@ func TestEffectDefaults(t *testing.T) {
 	if w := got[0].(textfx.Outline).Width; w != 2 {
 		t.Errorf("outline is %v wide", w)
 	}
-	if s := got[1].(textfx.Glow).Strength; s <= 0 || s > .001 {
-		t.Errorf("a glow of strength 0 has %v", s)
+	if s := got[1].(textfx.Glow).Strength; s >= 0 { // none
+		t.Errorf("a glow of strength 0 has %v, want less than 0", s)
 	}
 	if g := got[2].(textfx.Glow); g.Strength != 0 || g.Size != 8 {
 		t.Errorf("got %+v", g)

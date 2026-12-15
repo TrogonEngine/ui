@@ -36,7 +36,7 @@ type fieldKey struct {
 // text first showed. The picture is never changed afterwards, and is nowhere
 // outside of the [Reach] of the effects. It is nil if there is nothing to
 // paint. A picture that is too large is cut around the middle of the letters.
-// See [Fits].
+// See [Text].
 func (r *Renderer) Draw(t *Text, effects []Effect, now time.Duration) (*image.RGBA, image.Point) {
 	if t == nil || len(t.Letters) == 0 {
 		return nil, image.Point{}
@@ -44,17 +44,6 @@ func (r *Renderer) Draw(t *Text, effects []Effect, now time.Duration) (*image.RG
 	scale := min(or(num(t.Scale, 0, math.MaxFloat32, 1), 1), maxScale)
 	size := cleanSize(t.Size)
 	return r.draw(t, clean(effects), size, scale, now, areaOf(effects, size, scale))
-}
-
-// Fits reports whether a [Renderer] paints all of a text of the given size in
-// points. A picture has at most 8192 pixels on each side, and about 16 million
-// in all. Text that does not fit is better drawn without effects.
-func Fits(effects []Effect, size geometry.Size, scale float32) bool {
-	if cleanSize(size) != size || !(scale >= 0 && scale <= maxScale) {
-		return false
-	}
-	area := areaOf(effects, size, or(scale, 1))
-	return area.Dx() <= maxSide && area.Dy() <= maxSide && area.Dx()*area.Dy() <= maxArea
 }
 
 // areaOf returns the pixels that a text and its effects may paint on.

@@ -205,10 +205,7 @@ func (l *liveEffects) Subscribe(ctx context.Context, fn func([]textfx.Effect)) s
 	return func() { done(); stop() }
 }
 
-const (
-	paintSolid = 3 // how many of paintProps every paint has
-	noZero     = 1e-6
-)
+const paintSolid = 3 // how many of paintProps every paint has
 
 // paintProps are the properties of a [textfx.Paint]. An effect that has an
 // angle or a speed of its own calls those of the colors differently.
@@ -246,13 +243,16 @@ func paint(a *Args, angle, speed string) textfx.Paint {
 	return p
 }
 
-// strength reads a number of which 0 means the default in textfx, but not
-// in a file.
+// strength reads a number of which 0 means the default in textfx, but none in
+// a file.
 func strength(a *Args, prop string) float32 {
 	if !a.Has(prop) {
 		return 0
 	}
-	return max(a.Number(prop, 0), noZero)
+	if v := a.Number(prop, 0); v > 0 {
+		return v
+	}
+	return -1
 }
 
 func seed(a *Args) uint32 {
@@ -421,5 +421,5 @@ func delay(a *Args) float32 {
 	if d := a.Number("delay", .1); d != 0 {
 		return d
 	}
-	return noZero
+	return 1e-6
 }

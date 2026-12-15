@@ -21,8 +21,9 @@ import (
 
 // Text is what effects are painted on: the coverage of its letters, in pixels
 // of the display. Letters that stick out of the size by more than an eighth of
-// its height may be cut. See [Reach]. So is text that is too large for a
-// picture. See [Fits].
+// its height may be cut. See [Reach]. So is what does not fit into a picture of
+// 8192 pixels on each side and about 16 million in all: text as large as that
+// is better drawn without effects.
 type Text struct {
 	Letters []Letter
 	// Size is the size of the text in points, from its top left corner. A
