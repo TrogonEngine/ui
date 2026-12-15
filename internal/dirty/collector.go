@@ -185,9 +185,10 @@ func (c *Collector) markClippedDirty(w widget.Widget, vpBounds geometry.Rect) {
 	}
 }
 
-// paintedBounds adds what w paints outside its bounds.
+// paintedBounds adds what w paints outside its bounds. The outermost widget
+// fills the window, so there is no need to look at everything in it.
 func paintedBounds(w widget.Widget, bounds geometry.Rect) geometry.Rect {
-	if bounds.IsEmpty() {
+	if p, ok := w.(interface{ Parent() widget.Widget }); bounds.IsEmpty() || ok && p.Parent() == nil {
 		return bounds
 	}
 	return bounds.Inset(widget.PaintOverflow(w).Negate())
