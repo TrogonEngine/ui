@@ -116,7 +116,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 		// correct screen positions. Draw is NOT called on cache hit,
 		// so StampScreenOrigin inside Draw never runs.
 		StampScreenOrigin(w, canvas)
-		canvas.PushTransform(bounds.Min)
+		canvas.PushTransform(bounds.Min.Sub(sceneCorner(w)))
 		if dc, ok2 := canvas.(DamageController); ok2 {
 			dc.SetDamageTracking(false)
 		}
@@ -126,11 +126,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 		}
 		canvas.PopTransform()
 
-		// Flutter compositeFrame: even when parent is cache-hit, dirty
-		// child boundaries must still be re-recorded and replayed.
-		// Without this, animated children (spinner) inside a clean
-		// parent boundary would freeze after the first frame.
-		visitDirtyChildBoundaries(w, ctx, canvas, stats)
+		drawChildBoundaries(w, ctx, canvas, stats, true)
 		return
 	}
 
@@ -141,13 +137,14 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	}
 	cachedScene.Reset()
 
-	recorder, cleanup := sceneRecorderFactory(cachedScene, width, height)
+	over := UpdateSceneOverflow(w)
+	recorder, cleanup := sceneRecorderFactory(cachedScene, width+int(over.Horizontal()), height+int(over.Vertical()))
 	// Set screen-space base offset so StampScreenOrigin inside Draw computes
 	// correct screen positions for dirty.Collector. Without this, PushTransform
 	// (-bounds.Min) shifts TransformOffset to local coords → ScreenOrigin = (0,0)
 	// → overlay shows dirty regions at wrong positions.
 	// Flutter: PaintingContext carries offset from parent for screen-space mapping.
-	screenBase := canvas.TransformOffset().Add(canvas.ScreenOriginBase()).Add(bounds.Min)
+	screenBase := canvas.TransformOffset().Add(canvas.ScreenOriginBase()).Add(bounds.Min).Sub(over.TopLeft())
 	type screenBaseSetter interface{ SetScreenOriginBase(geometry.Point) }
 	if sbs, ok := recorder.(screenBaseSetter); ok {
 		sbs.SetScreenOriginBase(screenBase)
@@ -160,7 +157,8 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	}
 	UseTextFonts(ctx, recorder)
 	StampScreenOrigin(w, canvas)
-	recorder.PushTransform(geometry.Pt(-bounds.Min.X, -bounds.Min.Y))
+	recorder.PushTransform(over.TopLeft().Sub(bounds.Min))
+	hideChildBoundaries(w)
 
 	// Clear dirty BEFORE Draw so we can detect re-dirtying during Draw.
 	// Animated widgets (spinner) call SetNeedsRedraw(true) inside Draw
@@ -187,37 +185,83 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	bw.SetCachedScene(cachedScene)
 
 	// Replay the freshly recorded scene into the parent canvas.
-	canvas.PushTransform(bounds.Min)
+	canvas.PushTransform(bounds.Min.Sub(over.TopLeft()))
 	canvas.ReplayScene(cachedScene)
 	canvas.PopTransform()
+	drawChildBoundaries(w, ctx, canvas, stats, false)
 }
 
-// visitDirtyChildBoundaries walks the subtree looking for child boundaries
-// that are dirty and need re-recording. This is called after a parent
-// boundary cache-hit to ensure animated children (spinner) still update.
-//
-// Flutter compositeFrame walks the layer tree; clean layers use addRetained
-// while dirty layers re-compose. This function provides the same guarantee
-// at the DrawTree level: clean parent + dirty child = child still draws.
-func visitDirtyChildBoundaries(w Widget, ctx Context, canvas Canvas, stats *DrawStats) {
+// sceneCorner returns how far the scene of a boundary begins before its
+// bounds.
+func sceneCorner(w Widget) geometry.Point {
+	if b, ok := w.(interface{ SceneOverflow() geometry.Insets }); ok {
+		return b.SceneOverflow().TopLeft()
+	}
+	return geometry.Point{}
+}
+
+// eachChildBoundary calls fn for the closest boundaries below w, with the
+// context that they are drawn with.
+func eachChildBoundary(w Widget, ctx Context, fn func(Widget, boundaryWidget, Context)) {
 	ctx = scopeContext(w, ctx)
 	for _, child := range w.Children() {
-		if child == nil {
+		if v, ok := child.(interface{ IsVisible() bool }); child == nil || ok && !v.IsVisible() {
 			continue
 		}
-
 		if bw, ok := child.(boundaryWidget); ok && bw.IsRepaintBoundary() {
-			if bw.IsSceneDirty() || bw.CachedScene() == nil {
-				drawBoundaryWidget(child, ctx, canvas, stats)
-			} else {
-				// Child boundary is clean — still check ITS children
-				// for deeper dirty boundaries.
-				visitDirtyChildBoundaries(child, ctx, canvas, stats)
-			}
+			fn(child, bw, ctx)
 			continue
 		}
-
-		// Non-boundary child: recurse looking for boundaries deeper.
-		visitDirtyChildBoundaries(child, ctx, canvas, stats)
+		eachChildBoundary(child, ctx, fn)
 	}
+}
+
+// skippedBoundary is what a recording notes of a boundary that it skips.
+type skippedBoundary interface {
+	HasCompositorClip() bool
+	CompositorClip() geometry.Rect
+	SetCompositorClip(geometry.Rect)
+	IsScreenOriginValid() bool
+	ScreenOrigin() geometry.Point
+}
+
+// hideChildBoundaries forgets where the boundaries below w were visible. The
+// recording of w, which skips them, notes it again for those it comes by.
+func hideChildBoundaries(w Widget) {
+	eachChildBoundary(w, nil, func(child Widget, _ boundaryWidget, _ Context) {
+		if c, ok := child.(skippedBoundary); ok && c.HasCompositorClip() {
+			c.SetCompositorClip(geometry.Rect{})
+		}
+	})
+}
+
+// drawChildBoundaries draws the boundaries below w on top of its scene, which
+// leaves them out, where its recording came by them. A canvas that records
+// leaves them to the compositor. replayed tells that the scene is an old one.
+func drawChildBoundaries(w Widget, ctx Context, canvas Canvas, stats *DrawStats, replayed bool) {
+	if br, ok := canvas.(BoundaryRecorder); ok && br.IsBoundaryRecording() {
+		return
+	}
+	eachChildBoundary(w, ctx, func(child Widget, bw boundaryWidget, ctx Context) {
+		c, ok := child.(skippedBoundary)
+		if !ok || !c.IsScreenOriginValid() {
+			return // never shown, such as on a tab that was not opened yet
+		}
+		bounds := bw.Bounds()
+		here := canvas.TransformOffset().Add(canvas.ScreenOriginBase())
+		place := geometry.FromPointSize(c.ScreenOrigin(), bounds.Size())
+		if c.HasCompositorClip() {
+			clip := c.CompositorClip()
+			if clip.IsEmpty() || !clip.Intersects(place) && !clip.Intersects(place.Inset(PaintOverflow(child).Negate())) {
+				return // also keeps what is animated there from running
+			}
+			canvas.PushClip(clip.Translate(here.Negate()))
+			defer canvas.PopClip()
+		} else if !replayed || !bw.IsSceneDirty() {
+			return // its container drew it into the scene of w
+		}
+		canvas.PushTransform(place.Min.Sub(bounds.Min).Sub(here))
+		drawBoundaryWidget(child, ctx, canvas, stats)
+		canvas.PopTransform()
+	})
 }

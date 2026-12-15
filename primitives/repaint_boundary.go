@@ -76,6 +76,9 @@ type RepaintBoundary struct {
 	// propagation (ADR-007) via [MarkBoundaryDirty].
 	boundaryDirty bool
 
+	recording bool            // the child is drawing into the scene
+	over      geometry.Insets // how far the scene reaches beyond the bounds
+
 	// onBoundaryDirty is a callback invoked when this boundary transitions
 	// from clean to dirty. Used by the Window to collect dirty boundaries
 	// into its dirtyBoundaries set (ADR-007, Task 1e).
@@ -201,7 +204,8 @@ func (rb *RepaintBoundary) MarkBoundaryDirty() {
 	// (cache miss path) to keep MarkBoundaryDirty O(1).
 	rb.consecutiveHits = 0
 
-	if rb.onBoundaryDirty != nil {
+	// While it records, an animated child asks for the next frame by itself.
+	if rb.onBoundaryDirty != nil && !rb.recording {
 		rb.onBoundaryDirty(rb)
 	}
 }
@@ -412,7 +416,7 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 		rb.recordCacheHit(ctx)
 		rb.consecutiveHits++
 		rb.evaluatePromotion(w, h)
-		canvas.PushTransform(bounds.Min)
+		canvas.PushTransform(bounds.Min.Sub(rb.over.TopLeft()))
 		if dc, ok := canvas.(widget.DamageController); ok {
 			dc.SetDamageTracking(false)
 		}
@@ -434,20 +438,35 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 	rb.cachedScene.Reset()
 
-	recorder := internalRender.NewSceneCanvas(rb.cachedScene.(*scene.Scene), w, h)
+	rb.over = widget.PaintOverflow(rb.child)
+	recorder := internalRender.NewSceneCanvas(rb.cachedScene.(*scene.Scene), w+int(rb.over.Horizontal()), h+int(rb.over.Vertical()))
+	if ctx != nil {
+		recorder.SetDeviceScale(ctx.Scale())
+	}
+	corner := bounds.Min.Sub(rb.over.TopLeft())
+	recorder.SetScreenOriginBase(canvas.TransformOffset().Add(canvas.ScreenOriginBase()).Add(corner))
 	widget.UseTextFonts(ctx, recorder)
-	rb.child.Draw(ctx, recorder)
-	recorder.Close()
 
-	// Clear redraw flags in the child subtree since we just rendered them.
+	// Before the drawing, so that a child that is animated can ask for the
+	// next frame during it.
 	widget.ClearRedrawInTree(rb.child)
-
 	rb.boundaryDirty = false
+	rb.recording = true
+	recorder.PushTransform(rb.over.TopLeft())
+	rb.child.Draw(ctx, recorder)
+	recorder.PopTransform()
+	rb.recording = false
+	recorder.Close()
+	if rb.boundaryDirty {
+		// The boundaries around it did not hear of it while it was recording.
+		rb.SetNeedsRedraw(true)
+	}
+
 	rb.cacheVersion++
 	rb.lastSceneVersion = rb.cacheVersion
 
 	// Replay the freshly recorded scene into the parent canvas.
-	canvas.PushTransform(bounds.Min)
+	canvas.PushTransform(corner)
 	canvas.ReplayScene(rb.cachedScene)
 	canvas.PopTransform()
 }

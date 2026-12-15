@@ -541,7 +541,26 @@ func (c *SceneCanvas) ReplayScene(s widget.SceneCache) {
 	if !ok || sc.IsEmpty() {
 		return
 	}
-	c.sc.AppendWithTranslation(sc, c.currentOffset.X, c.currentOffset.Y)
+	// On whole pixels of the display, or pictures in the scene would blur.
+	dx, dy := float32(snapTo(c.currentOffset.X, c.DeviceScale())), float32(snapTo(c.currentOffset.Y, c.DeviceScale()))
+	before := len(c.sc.Encoding().Transforms())
+	c.sc.AppendWithTranslation(sc, dx, dy)
+
+	// gg moves everything but images.
+	moved := c.sc.Encoding().Transforms()[before:]
+	for _, tag := range sc.Encoding().Tags() {
+		if tag != scene.TagImage && tag != scene.TagTransform {
+			continue
+		}
+		if len(moved) == 0 {
+			return
+		}
+		if tag == scene.TagImage {
+			moved[0].C += dx
+			moved[0].F += dy
+		}
+		moved = moved[1:]
+	}
 }
 
 // --- Internal helpers ---

@@ -81,8 +81,9 @@ type WidgetBase struct {
 	sceneCacheVersion     uint64     // Monotonic counter (increments on re-record)
 	sceneCacheWidth       int        // Cache dimensions for size-change detection
 	sceneCacheHeight      int        // Cache dimensions for size-change detection
-	onBoundaryDirty       func()     // Callback when boundary transitions to dirty
-	suppressDirtyCallback bool       // Suppressed during Draw recording (animation defers render)
+	sceneOverflow         geometry.Insets
+	onBoundaryDirty       func() // Callback when boundary transitions to dirty
+	suppressDirtyCallback bool   // Suppressed during Draw recording (animation defers render)
 
 	// --- Compositor clip (for per-boundary GPU textures) ---
 	// When this boundary is skipped during parent BoundaryRecording (DrawChild),

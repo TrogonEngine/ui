@@ -1042,6 +1042,7 @@ func (w *animContainerWidget) Layout(_ Context, c geometry.Constraints) geometry
 func (w *animContainerWidget) Draw(ctx Context, canvas Canvas) {
 	w.drawCalled = true
 	for _, child := range w.kids {
+		StampScreenOrigin(child, canvas)
 		child.Draw(ctx, canvas)
 	}
 }

@@ -39,6 +39,7 @@ type boundaryInfo interface {
 	ScreenOrigin() geometry.Point
 	BoundaryCacheKey() uint64
 	SceneCacheVersion() uint64
+	SceneOverflow() geometry.Insets
 	Parent() widget.Widget
 }
 
@@ -219,9 +220,7 @@ func syncPictureLayer(pic *compositor.PictureLayerImpl, bi boundaryInfo, w widge
 	pic.SetRoot(bi.Parent() == nil)
 	pic.SetSceneVersion(bi.SceneCacheVersion())
 
-	bounds := bi.Bounds()
-	pic.SetSize(int(bounds.Width()), int(bounds.Height()))
-	pic.SetScreenOrigin(bi.ScreenOrigin())
+	placePictureLayer(pic, bi)
 
 	// Update compositor clip for viewport culling.
 	type compositorClipper interface {
@@ -232,6 +231,15 @@ func syncPictureLayer(pic *compositor.PictureLayerImpl, bi boundaryInfo, w widge
 	if cc, ok := w.(compositorClipper); ok && cc.HasCompositorClip() {
 		pic.SetPictureClipRect(cc.CompositorClip())
 	}
+}
+
+// placePictureLayer sets where the recorded scene of a boundary goes. It is
+// larger than the bounds if something in it paints beyond them.
+func placePictureLayer(pic *compositor.PictureLayerImpl, bi boundaryInfo) {
+	bounds, over := bi.Bounds(), bi.SceneOverflow()
+	pic.SetSize(int(bounds.Width())+int(over.Horizontal()), int(bounds.Height())+int(over.Vertical()))
+	pic.SetOffset(over.TopLeft().Negate())
+	pic.SetScreenOrigin(bi.ScreenOrigin().Sub(over.TopLeft()))
 }
 
 // buildLayerRecursive walks the widget tree, adding PictureLayer for each boundary.
@@ -292,11 +300,7 @@ func buildBoundaryLayer(bi boundaryInfo, w widget.Widget, offset geometry.Point)
 	pic.SetBoundaryCacheKey(bi.BoundaryCacheKey())
 	pic.SetRoot(bi.Parent() == nil)
 	pic.SetSceneVersion(bi.SceneCacheVersion())
-	bounds := bi.Bounds()
-	pic.SetSize(int(bounds.Width()), int(bounds.Height()))
-
-	// Store screen origin for compositor blit positioning.
-	pic.SetScreenOrigin(bi.ScreenOrigin())
+	placePictureLayer(pic, bi)
 
 	// Store compositor clip for viewport culling (ScrollView items).
 	type compositorClipper interface {
@@ -533,7 +537,8 @@ func recordBoundary(bi boundaryInfo, ctx widget.Context) {
 		return
 	}
 
-	recorder, cleanup := widget.GetSceneRecorderFactory()(cachedScene, width, height)
+	over := widget.UpdateSceneOverflow(bi)
+	recorder, cleanup := widget.GetSceneRecorderFactory()(cachedScene, width+int(over.Horizontal()), height+int(over.Vertical()))
 
 	// Propagate device scale for HiDPI-aware SVG icon rasterization (ADR-026).
 	if ctx != nil {
@@ -564,10 +569,10 @@ func recordBoundary(bi boundaryInfo, ctx widget.Context) {
 	// relative to (0,0) instead of the boundary's actual screen position.
 	//
 	// The base is the screen position of the recorder's (0,0), the
-	// boundary's top-left corner: bi.ScreenOrigin(). Draw works in the
-	// parent's coordinates, where the boundary sits at bounds.Min; the
-	// PushTransform(-bounds.Min) below moves that point to the recorder's
-	// (0,0). A child at childBounds.Min inside a container that pushes its
+	// boundary's top-left corner: bi.ScreenOrigin(), and further out by what
+	// the scene overflows. Draw works in the parent's coordinates, where the
+	// boundary sits at bounds.Min; the PushTransform(-bounds.Min) below, less
+	// the overflow, moves that point to the recorder's (0,0). A child at childBounds.Min inside a container that pushes its
 	// own bounds.Min (Box, SplitView) therefore lands at
 	// bi.ScreenOrigin() + childBounds.Min. Adding bounds.Min to the base
 	// would count the boundary's offset twice, misplacing every boundary
@@ -576,11 +581,11 @@ func recordBoundary(bi boundaryInfo, ctx widget.Context) {
 	// same base from the parent canvas.
 	type screenBaseSetter interface{ SetScreenOriginBase(geometry.Point) }
 	if sbs, ok := recorder.(screenBaseSetter); ok {
-		sbs.SetScreenOriginBase(bi.ScreenOrigin())
+		sbs.SetScreenOriginBase(bi.ScreenOrigin().Sub(over.TopLeft()))
 	}
 
 	// Record in local coordinates.
-	recorder.PushTransform(geometry.Pt(-bounds.Min.X, -bounds.Min.Y))
+	recorder.PushTransform(over.TopLeft().Sub(bounds.Min))
 	bi.Draw(ctx, recorder)
 	recorder.PopTransform()
 
@@ -625,11 +630,6 @@ func isBoundaryVisible(bi boundaryInfo) bool {
 		return true
 	}
 	clip := cc.CompositorClip()
-	origin := bi.ScreenOrigin()
-	bounds := bi.Bounds()
-	screenRect := geometry.Rect{
-		Min: origin,
-		Max: geometry.Pt(origin.X+bounds.Width(), origin.Y+bounds.Height()),
-	}
-	return screenRect.Intersects(clip)
+	screenRect := geometry.FromPointSize(bi.ScreenOrigin(), bi.Bounds().Size())
+	return screenRect.Intersects(clip) || screenRect.Inset(widget.PaintOverflow(bi).Negate()).Intersects(clip)
 }

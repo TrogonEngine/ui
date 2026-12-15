@@ -176,13 +176,21 @@ func (c *Collector) markClippedDirty(w widget.Widget, vpBounds geometry.Rect) {
 	if !ok {
 		return
 	}
-	bounds := sb.ScreenBounds()
+	bounds := paintedBounds(w, sb.ScreenBounds())
 	if !vpBounds.IsEmpty() {
 		bounds = intersectRect(bounds, vpBounds)
 	}
 	if !bounds.IsEmpty() {
 		c.tracker.MarkDirty(bounds)
 	}
+}
+
+// paintedBounds adds what w paints outside its bounds.
+func paintedBounds(w widget.Widget, bounds geometry.Rect) geometry.Rect {
+	if bounds.IsEmpty() {
+		return bounds
+	}
+	return bounds.Inset(widget.PaintOverflow(w).Negate())
 }
 
 // hasDirtyChild checks if any immediate child is dirty.
@@ -231,7 +239,7 @@ func (c *Collector) markWidgetDirty(w widget.Widget) {
 	if sb, ok := w.(screenBounder); ok {
 		bounds := sb.ScreenBounds()
 		bounds = c.clipToParentViewport(w, bounds)
-		c.tracker.MarkDirty(bounds)
+		c.tracker.MarkDirty(paintedBounds(w, bounds))
 		return
 	}
 	type bounder interface {

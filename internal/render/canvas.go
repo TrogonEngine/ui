@@ -763,7 +763,7 @@ func (c *Canvas) ReplayScene(s widget.SceneCache) {
 	// For now, use the direct GPU renderer with Push/Pop + Translate
 	// to position the scene output correctly.
 	c.dc.Push()
-	// On whole pixels of the display, or the scene would blur.
+	// On whole pixels of the display, or pictures in the scene would blur.
 	c.dc.Translate(snapTo(c.currentOffset.X, c.DeviceScale()), snapTo(c.currentOffset.Y, c.DeviceScale()))
 	if c.dc.GPURenderContext() == nil {
 		// As in imageBuf. The scene gets its own pixels back.

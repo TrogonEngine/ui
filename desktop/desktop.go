@@ -165,9 +165,21 @@ type boundaryTexEntry struct {
 	release      func()
 	width        int
 	height       int
-	sceneVersion uint64        // tracks which scene version was last rendered into texture
-	clipRect     geometry.Rect // screen-space clip for compositor scissoring
-	hasClip      bool          // whether clipRect is set
+	sceneVersion uint64          // tracks which scene version was last rendered into texture
+	clipRect     geometry.Rect   // screen-space clip for compositor scissoring
+	hasClip      bool            // whether clipRect is set
+	shown        image.Rectangle // where it was last rendered for, in logical pixels
+}
+
+// show notes where a boundary is blitted now, and returns what changes on the
+// screen: that place, and the last one if the new one leaves pixels of it.
+func (e *boundaryTexEntry) show(rect image.Rectangle) []image.Rectangle {
+	old := e.shown
+	e.shown = rect
+	if old.In(rect) {
+		return []image.Rectangle{rect}
+	}
+	return []image.Rectangle{rect, old}
 }
 
 type surfaceResizer interface {
@@ -799,11 +811,15 @@ func (rl *renderLoop) ensureBoundaryTexture(key uint64, bw, bh int, cc *gg.Conte
 	pw, ph := scaleToPhysical(bw, bh, cc.DeviceScale())
 	entry := rl.boundaryTextures[key]
 	if entry == nil || entry.width != pw || entry.height != ph {
-		if entry != nil && entry.release != nil {
-			entry.release()
+		var shown image.Rectangle
+		if entry != nil {
+			shown = entry.shown
+			if entry.release != nil {
+				entry.release()
+			}
 		}
 		tex, release := cc.CreateOffscreenTexture(pw, ph)
-		entry = &boundaryTexEntry{texture: tex, release: release, width: pw, height: ph}
+		entry = &boundaryTexEntry{texture: tex, release: release, width: pw, height: ph, shown: shown}
 		rl.boundaryTextures[key] = entry
 	}
 	return entry
@@ -868,14 +884,15 @@ func (rl *renderLoop) trackBoundaryDamage(pic *compositor.PictureLayerImpl, bw, 
 			int(origin.X), int(origin.Y), int(origin.X)+bw, int(origin.Y)+bh)
 	}
 	// Logical coords for debug overlay.
-	// Use math.Round for origin to match blitPictureLayer (line 806).
-	// Without this, int() truncation can make the damage rect 1px smaller
-	// than the blit quad, leaving stale arc fragments under LoadOpLoad (#147).
-	rx := int(math.Round(float64(origin.X)))
-	ry := int(math.Round(float64(origin.Y)))
-	rl.boundaryDamageLogical = append(rl.boundaryDamageLogical, image.Rect(
-		rx, ry, rx+bw, ry+bh,
-	))
+	// It must cover the quad of blitPictureLayer, or stale arc fragments stay
+	// under LoadOpLoad (#147).
+	x, y := blitPosition(origin, rl.canvas.DeviceScale())
+	rect := image.Rect(int(math.Floor(x)), int(math.Floor(y)), int(math.Ceil(x+float64(bw))), int(math.Ceil(y+float64(bh))))
+	rects := []image.Rectangle{rect}
+	if entry := rl.boundaryTextures[pic.BoundaryCacheKey()]; entry != nil {
+		rects = entry.show(rect)
+	}
+	rl.boundaryDamageLogical = append(rl.boundaryDamageLogical, rects...)
 	// Physical coords for GPU scissor. Match gg's own trackDamage rounding
 	// (Floor on the min corner, Ceil on the max corner) exactly -- truncating
 	// the min corner while round-half-up-ing the SIZE is a different function,
@@ -886,9 +903,9 @@ func (rl *renderLoop) trackBoundaryDamage(pic *compositor.PictureLayerImpl, bw, 
 	// Integer scales are unaffected -- both formulas agree when scale is whole.
 	// (Finding 2 in issue #195.)
 	scale := float64(rl.canvas.DeviceScale())
-	rl.frameDamageRects = append(rl.frameDamageRects,
-		physicalDamageRect(rx, ry, bw, bh, scale),
-	)
+	for _, r := range rects {
+		rl.frameDamageRects = append(rl.frameDamageRects, physicalDamageRect(r.Min.X, r.Min.Y, r.Dx(), r.Dy(), scale))
+	}
 }
 
 // compositeTexturesFromTree walks the Layer Tree and blits all boundary textures
@@ -956,6 +973,15 @@ func (rl *renderLoop) compositeFromTreeRecursive(layer compositor.Layer, cc *gg.
 	}
 }
 
+// blitPosition returns the place nearest to origin that is on a whole pixel of
+// the display.
+func blitPosition(origin geometry.Point, scale float64) (x, y float64) {
+	if scale <= 0 {
+		scale = 1
+	}
+	return math.Round(float64(origin.X)*scale) / scale, math.Round(float64(origin.Y)*scale) / scale
+}
+
 // blitPictureLayer composites a single PictureLayer's texture to the surface.
 func (rl *renderLoop) blitPictureLayer(pic *compositor.PictureLayerImpl, cc *gg.Context, opacity float32) {
 	key := pic.BoundaryCacheKey()
@@ -970,7 +996,7 @@ func (rl *renderLoop) blitPictureLayer(pic *compositor.PictureLayerImpl, cc *gg.
 	// pattern). Without rounding, the GPU's bilinear texture sampler interpolates
 	// between texel rows at fractional positions, producing inconsistent glyph
 	// weights across ListView items at different Y offsets.
-	x, y := math.Round(float64(origin.X)), math.Round(float64(origin.Y))
+	x, y := blitPosition(origin, cc.DeviceScale())
 
 	rl.blitCount++
 	if isDebugDamageEnabled() {

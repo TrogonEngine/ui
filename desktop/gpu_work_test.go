@@ -3,6 +3,7 @@ package desktop
 import (
 	"image"
 	"math"
+	"slices"
 	"testing"
 	"unsafe"
 
@@ -288,6 +289,35 @@ func TestDamageRects_RootDirty_SetsRootTextureChanged(t *testing.T) {
 	}
 	if len(rl.frameDamageRects) != 0 {
 		t.Errorf("frameDamageRects should be empty for root (got %d rects)", len(rl.frameDamageRects))
+	}
+}
+
+// A boundary whose content painted further out in the last frame also changes
+// the pixels there.
+func TestDamageRects_SmallerThanBefore(t *testing.T) {
+	var e boundaryTexEntry
+	large, small := image.Rect(0, 0, 100, 60), image.Rect(20, 20, 80, 40)
+	for i, tt := range []struct {
+		rect image.Rectangle
+		want []image.Rectangle
+	}{
+		{large, []image.Rectangle{large}},
+		{small, []image.Rectangle{small, large}},
+		{small, []image.Rectangle{small}},
+		{large, []image.Rectangle{large}},
+	} {
+		if got := e.show(tt.rect); !slices.Equal(got, tt.want) {
+			t.Errorf("frame %d changes %v, want %v", i, got, tt.want)
+		}
+	}
+}
+
+func TestBlitPosition(t *testing.T) {
+	for _, tt := range []struct{ at, scale, want float64 }{{11.4, 1, 11}, {11, 1.5, 34.0 / 3}, {11, 2, 11}, {11.3, 2, 11.5}, {7, 0, 7}} {
+		x, y := blitPosition(geometry.Pt(float32(tt.at), float32(tt.at)), tt.scale)
+		if math.Abs(x-tt.want) > 1e-5 || x != y {
+			t.Errorf("%v at scale %v goes to %v, want %v", tt.at, tt.scale, x, tt.want)
+		}
 	}
 }
 
