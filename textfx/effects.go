@@ -638,7 +638,7 @@ func (l *lamp) at(dist, slopeX, slopeY, depth float32) (bright, dark float32) {
 	// The height grows by steep for a pixel away from the edge.
 	left := 1 - min(max(dist/depth, 0), 1)
 	arc := left / float32(math.Sqrt(float64(1-left*left+0.04)))
-	steep := lerp(1, arc, l.round) * min(max(depth-dist+0.5, 0), 1) * l.side
+	steep := lerp(1, arc, l.round) * l.side
 	x, y := -steep*slopeX, -steep*slopeY
 	n := 1 / float32(math.Sqrt(float64(x*x+y*y+1)))
 	x, y = x*n, y*n
@@ -652,7 +652,10 @@ func (l *lamp) at(dist, slopeX, slopeY, depth float32) (bright, dark float32) {
 		spot := float32(math.Pow(float64(max(x*l.half[0]+y*l.half[1]+n*l.half[2], 0)), l.power))
 		bright += l.shine * max(spot-l.flat, 0) / max(1-l.flat, 0.05)
 	}
-	return min(bright, 1), min(dark, 1)
+	// The pixel where the bevel ends has a part of its light, and not that of
+	// a surface between the two, which may face the lamp.
+	part := min(max(depth-dist+0.5, 0), 1)
+	return min(bright, 1) * part, min(dark, 1) * part
 }
 
 func (p *plan) extrude(r *Renderer, e Extrude, light float32, filled bool) step {
