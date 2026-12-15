@@ -715,25 +715,25 @@ func (rl *renderLoop) renderSingleBoundaryFromLayer(pic *compositor.PictureLayer
 			pic.IsDirty(), pic.IsScreenOriginValid())
 	}
 
-	if rl.hostTarget {
-		// An empty scene is never flushed, so its texture would keep the last
-		// content (or none was ever written) and cover the host's frame.
-		if sc, ok := pic.Picture().(*scene.Scene); ok && sc != nil && sc.IsEmpty() {
-			rl.dropBoundaryTexture(pic.BoundaryCacheKey())
-			return
+	cachedScene, _ := pic.Picture().(*scene.Scene)
+	// An empty scene has no texture: it would keep the last content. Only the
+	// root of a window paints a background without one.
+	if cachedScene != nil && cachedScene.IsEmpty() && (!pic.IsRoot() || rl.hostTarget) {
+		if entry := rl.boundaryTextures[pic.BoundaryCacheKey()]; entry != nil && !entry.shown.Empty() {
+			rl.trackDamage(entry.shown)
 		}
+		rl.dropBoundaryTexture(pic.BoundaryCacheKey())
+		return
 	}
 
 	entry := rl.ensureBoundaryTexture(pic.BoundaryCacheKey(), bw, bh, cc)
 
 	// Detect fresh recordings via scene version. Skip re-rendering clean textures.
-	cachedSceneRaw := pic.Picture()
-	cachedScene, _ := cachedSceneRaw.(*scene.Scene)
 	if rl.isBoundaryClean(entry, pic, cachedScene) {
 		rl.updateClipRect(entry, pic)
 		return
 	}
-	if cachedScene == nil || cachedScene.IsEmpty() {
+	if cachedScene == nil {
 		return
 	}
 
@@ -891,6 +891,15 @@ func (rl *renderLoop) trackBoundaryDamage(pic *compositor.PictureLayerImpl, bw, 
 	rects := []image.Rectangle{rect}
 	if entry := rl.boundaryTextures[pic.BoundaryCacheKey()]; entry != nil {
 		rects = entry.show(rect)
+	}
+	rl.trackDamage(rects...)
+}
+
+// trackDamage notes places on the surface, in logical pixels, that a boundary
+// changes. A Renderer, which composites everything anew, does not need them.
+func (rl *renderLoop) trackDamage(rects ...image.Rectangle) {
+	if rl.hostTarget {
+		return
 	}
 	rl.boundaryDamageLogical = append(rl.boundaryDamageLogical, rects...)
 	// Physical coords for GPU scissor. Match gg's own trackDamage rounding

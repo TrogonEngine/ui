@@ -698,3 +698,25 @@ func TestZeroClipRect_Intersects(t *testing.T) {
 		})
 	}
 }
+
+// A boundary that becomes empty, such as a text that is hidden letter by
+// letter, leaves no texture behind, and the window is drawn again there.
+func TestEmptyBoundary_DropsTexture(t *testing.T) {
+	released := 0
+	rl, _ := newScaleSyncRenderLoop(t, 1.5, &released)
+	rl.boundaryTextures[2].shown = image.Rect(11, 20, 31, 40)
+	pic := compositor.NewPictureLayer()
+	pic.SetBoundaryCacheKey(2)
+	pic.SetSize(20, 20)
+	pic.SetScreenOrigin(geometry.Pt(11, 20))
+	pic.SetPicture(dummyScene())
+	for range 2 {
+		rl.renderSingleBoundaryFromLayer(pic, rl.canvas.Context())
+	}
+	if rl.boundaryTextures[2] != nil || released != 1 {
+		t.Errorf("the texture is still there, or was released %d times", released)
+	}
+	if want := []image.Rectangle{image.Rect(16, 30, 47, 60)}; !slices.Equal(rl.frameDamageRects, want) {
+		t.Errorf("the damage is %v, want %v", rl.frameDamageRects, want)
+	}
+}
