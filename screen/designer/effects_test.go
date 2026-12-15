@@ -108,7 +108,7 @@ func TestEditEffects(t *testing.T) {
 func openEffects(t *testing.T, text string) *Editor {
 	t.Helper()
 	e := NewEditor("a.screen", text, screen.Options{Files: fstest.MapFS{
-		"Torch.screen":  {Data: []byte(`Effects { property heat: 1; Glow { heat: heat } }`)},
+		"Torch.screen": {Data: []byte(`Effects { property heat: 1; Glow { heat: heat } }`)},
 		"Again.screen": {Data: []byte(`Torch { }`)},
 		"Loop.screen":  {Data: []byte(`Loop2 { }`)},
 		"Loop2.screen": {Data: []byte(`Loop { }`)},

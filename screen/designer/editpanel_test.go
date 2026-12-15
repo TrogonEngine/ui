@@ -472,7 +472,7 @@ func TestEditLook_InTheDesigner(t *testing.T) {
 
 // What went well does not look like a mistake.
 func TestStatus(t *testing.T) {
-	e := openMetal(t, inText("        Fire {}\n"))
+	e := openMetal(t, inText("        Torch {}\n"))
 	canSave(e)
 	w := offscreen.NewWindow(NewStatus(e, Style{}))
 	t.Cleanup(w.Close)
@@ -481,14 +481,14 @@ func TestStatus(t *testing.T) {
 		img, _ := w.Draw()
 		return string(img.Pix)
 	}
-	must(t, e.EditLook("Fire"))
+	must(t, e.EditLook("Torch"))
 	must(t, e.Add("Shine {}"))
 	must(t, e.DoneLook())
 	said := e.Message()
 	fine := shown()
 	e.told = ""
 	e.Say(said)
-	if said != "Fire is saved." || shown() == fine {
+	if said != "Torch is saved." || shown() == fine {
 		t.Errorf("%q has the color of a mistake", said)
 	}
 }
