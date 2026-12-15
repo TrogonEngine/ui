@@ -278,6 +278,20 @@ type DeviceScaler interface {
 	SetDeviceScale(scale float32)
 }
 
+// ScaledImageDrawer is an optional interface for canvases that can draw a
+// picture made for the pixels of the display, such as one with fine detail
+// that would blur when scaled. Make it with DeviceScale pixels for each point.
+type ScaledImageDrawer interface {
+	// DeviceScale returns how many pixels of the display a point has.
+	DeviceScale() float32
+
+	// DrawScaledImage draws an image with scale pixels for each point. Its top
+	// left corner stands on the pixel nearest to at, so that with the scale of
+	// the display every pixel of the image is one of the display. The canvas
+	// may keep the image, so do not change it afterwards.
+	DrawScaledImage(img image.Image, at geometry.Point, scale float32)
+}
+
 // TextMode controls text rendering strategy selection.
 //
 // Maps 1:1 to gg.TextMode. The default TextModeAuto selects the best strategy

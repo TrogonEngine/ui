@@ -4,6 +4,7 @@ import (
 	"image"
 	stdcolor "image/color"
 	"math"
+	"slices"
 	"sync"
 
 	"github.com/gogpu/gg"
@@ -583,9 +584,69 @@ func (c *Canvas) DrawImage(img image.Image, at geometry.Point) {
 		return
 	}
 
-	// Convert image.Image to gg.ImageBuf and draw via gg.Context.
-	buf := gg.ImageBufFromImage(img)
-	c.dc.DrawImage(buf, float64(at.X), float64(at.Y))
+	c.dc.DrawImage(c.imageBuf(img), float64(at.X), float64(at.Y))
+}
+
+// imageBuf copies an image into the form that gg draws. Without a GPU, gg
+// takes the pixels for straight alpha, whatever the format says, and paints
+// translucent ones of an *image.RGBA too dark.
+func (c *Canvas) imageBuf(img image.Image) *gg.ImageBuf {
+	if rgba, ok := img.(*image.RGBA); ok && c.dc.GPURenderContext() == nil {
+		img = &image.NRGBA{Pix: straightAlpha(rgba.Pix), Stride: rgba.Stride, Rect: rgba.Rect}
+	}
+	return gg.ImageBufFromImage(img)
+}
+
+// straightAlpha returns a copy of premultiplied pixels with straight alpha.
+func straightAlpha(pix []byte) []byte {
+	out := slices.Clone(pix)
+	for i := 3; i < len(out); i += 4 {
+		if a := uint32(out[i]); a != 0 && a != 255 {
+			p := out[i-3 : i : i]
+			for j, v := range p {
+				p[j] = uint8(min((uint32(v)*255+a/2)/a, 255)) //nolint:gosec // at most 255
+			}
+		}
+	}
+	return out
+}
+
+// DeviceScale returns how many pixels of the display a point has.
+func (c *Canvas) DeviceScale() float32 { return float32(c.dc.DeviceScale()) }
+
+// DrawScaledImage draws an image with scale pixels for each point, its corner
+// on the pixel of the display nearest to at.
+func (c *Canvas) DrawScaledImage(img image.Image, at geometry.Point, scale float32) {
+	if img == nil || scale <= 0 {
+		return
+	}
+	r := scaledImageRect(img, at.Add(c.currentOffset), scale, c.DeviceScale())
+	if !c.isVisible(r) {
+		return
+	}
+	size := img.Bounds().Size()
+	c.dc.DrawImageEx(c.imageBuf(img), gg.DrawImageOptions{
+		X: snapTo(r.Min.X, c.DeviceScale()), Y: snapTo(r.Min.Y, c.DeviceScale()),
+		DstWidth: float64(size.X) / float64(scale), DstHeight: float64(size.Y) / float64(scale),
+		Interpolation: gg.InterpNearest,
+	})
+	// On a GPU, gg does not report the damage.
+	c.dc.TrackDamageRect(image.Rect(
+		int(math.Floor(float64(r.Min.X))), int(math.Floor(float64(r.Min.Y))),
+		int(math.Ceil(float64(r.Max.X))), int(math.Ceil(float64(r.Max.Y))),
+	))
+}
+
+// scaledImageRect returns where an image of scale pixels for each point is
+// drawn if its corner is snapped to the pixels of the display.
+func scaledImageRect(img image.Image, at geometry.Point, scale, device float32) geometry.Rect {
+	size := img.Bounds().Size()
+	return geometry.NewRect(float32(snapTo(at.X, device)), float32(snapTo(at.Y, device)), float32(size.X)/scale, float32(size.Y)/scale)
+}
+
+// snapTo returns the nearest place that is on a whole pixel of the display.
+func snapTo(v, device float32) float64 {
+	return math.Round(float64(v)*float64(device)) / float64(device)
 }
 
 // DrawGPUTexture composites a pre-existing GPU texture view as a textured quad
@@ -702,9 +763,18 @@ func (c *Canvas) ReplayScene(s widget.SceneCache) {
 	// For now, use the direct GPU renderer with Push/Pop + Translate
 	// to position the scene output correctly.
 	c.dc.Push()
-	ox := float64(c.currentOffset.X)
-	oy := float64(c.currentOffset.Y)
-	c.dc.Translate(ox, oy)
+	// On whole pixels of the display, or the scene would blur.
+	c.dc.Translate(snapTo(c.currentOffset.X, c.DeviceScale()), snapTo(c.currentOffset.Y, c.DeviceScale()))
+	if c.dc.GPURenderContext() == nil {
+		// As in imageBuf. The scene gets its own pixels back.
+		images := sc.Images()
+		for i, img := range images {
+			if img != nil {
+				images[i] = &scene.Image{Width: img.Width, Height: img.Height, Data: straightAlpha(img.Data)}
+				defer func() { images[i] = img }()
+			}
+		}
+	}
 	renderer := scene.NewGPUSceneRenderer(c.dc)
 	_ = renderer.RenderScene(sc)
 	c.dc.Pop()

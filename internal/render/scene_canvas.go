@@ -417,12 +417,29 @@ func (c *SceneCanvas) DrawImage(img image.Image, at geometry.Point) {
 		return
 	}
 
-	w := imgBounds.Dx()
-	h := imgBounds.Dy()
-	rgba := imageToRGBA(img)
-	scImg := scene.NewImage(w, h)
-	scImg.Data = rgba.Pix
-	c.sc.DrawImage(scImg, scene.TranslateAffine(at.X, at.Y))
+	c.sc.DrawImage(sceneImage(img), scene.TranslateAffine(at.X, at.Y))
+}
+
+// DrawScaledImage draws an image with scale pixels for each point, its corner
+// on the pixel of the display nearest to at. The scene shares the pixels of an
+// *image.RGBA.
+func (c *SceneCanvas) DrawScaledImage(img image.Image, at geometry.Point, scale float32) {
+	if img == nil || scale <= 0 {
+		return
+	}
+	r := scaledImageRect(img, at.Add(c.currentOffset), scale, c.DeviceScale())
+	if !c.isVisible(r) {
+		return
+	}
+	c.sc.DrawImage(sceneImage(img), scene.NewAffine(1/scale, 0, r.Min.X, 0, 1/scale, r.Min.Y))
+}
+
+// sceneImage returns an image as a scene holds it, without a copy if it can.
+func sceneImage(img image.Image) *scene.Image {
+	b := img.Bounds()
+	s := scene.NewImage(b.Dx(), b.Dy())
+	s.Data = imageToRGBA(img).Pix
+	return s
 }
 
 // PushClip pushes a clipping rectangle onto the clip stack.
@@ -575,10 +592,10 @@ func (c *SceneCanvas) isVisible(r geometry.Rect) bool {
 // imageToRGBA converts an image.Image to *image.RGBA.
 // If the image is already *image.RGBA, it is returned directly.
 func imageToRGBA(img image.Image) *image.RGBA {
-	if rgba, ok := img.(*image.RGBA); ok {
+	bounds := img.Bounds()
+	if rgba, ok := img.(*image.RGBA); ok && rgba.Stride == 4*bounds.Dx() {
 		return rgba
 	}
-	bounds := img.Bounds()
 	rgba := image.NewRGBA(bounds)
 	draw.Draw(rgba, bounds, img, bounds.Min, draw.Src)
 	return rgba
