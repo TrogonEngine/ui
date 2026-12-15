@@ -7,8 +7,8 @@ require (
 	github.com/gogpu/gpucontext v0.32.1
 	github.com/gogpu/gputypes v0.9.2
 	github.com/trogonengine/canvas v0.52.10-0.20261215162609-ffebc86343c3
-	github.com/trogonengine/gpu v0.0.0-20261215162608-d78f9b6ef522
-	github.com/trogonengine/platform v0.56.1-0.20261215162609-93d440ff30be
+	github.com/trogonengine/gpu v0.0.0-20261215163406-431d74e736a7
+	github.com/trogonengine/platform v0.56.1-0.20261215163444-dbfb984020a6
 )
 
 require (
