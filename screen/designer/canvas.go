@@ -7,7 +7,6 @@ import (
 
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/offscreen"
 	"github.com/gogpu/ui/screen"
 	"github.com/gogpu/ui/widget"
 )
@@ -23,6 +22,9 @@ import (
 //     undo, redo, copy, cut, paste and duplicate.
 type Canvas struct {
 	widget.WidgetBase
+
+	// OnSave runs on Ctrl+S.
+	OnSave func()
 
 	ed   *Editor
 	zoom float32 // 0 fits the screen into the canvas
@@ -144,15 +146,9 @@ func (c *Canvas) Draw(_ widget.Context, canvas widget.Canvas) {
 		canvas.DrawText("This file has mistakes, see below", b, 14, warn, false, widget.TextAlignCenter)
 		return
 	}
-	background, ok := c.ed.options.Look.Colors["background"]
-	if !ok {
-		background = widget.Hex(0x24282F)
-	}
 	if want := image.Pt(int(math.Round(float64(frame.Width()))), int(math.Round(float64(frame.Height())))); c.pictureOf != c.ed.root || c.picture == nil ||
 		abs(c.picture.Rect.Dx()-want.X) > 1 || abs(c.picture.Rect.Dy()-want.Y) > 1 {
-		r := offscreen.NewRenderer(int(size.Width), int(size.Height), offscreen.WithScale(c.scale), offscreen.WithBackground(background))
-		r.Render(c.ed.root)
-		c.picture, c.pictureOf = r.Image(), c.ed.root
+		c.picture, c.pictureOf = c.ed.Picture(c.scale), c.ed.root
 	}
 	canvas.DrawImage(c.picture, frame.Min)
 	canvas.StrokeRect(frame, widget.Hex(0x3A414C), 1)
@@ -546,6 +542,8 @@ func (c *Canvas) key(e *event.KeyEvent) bool {
 			ed.Redo()
 		case e.Key == event.KeyZ:
 			ed.Undo()
+		case e.Key == event.KeyS && c.OnSave != nil:
+			c.OnSave()
 		case e.Key == event.KeyC:
 			ed.Copy()
 		case e.Key == event.KeyX:

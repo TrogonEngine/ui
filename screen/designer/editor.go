@@ -9,12 +9,14 @@ package designer
 
 import (
 	"errors"
+	"image"
 	"io/fs"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/offscreen"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/screen"
 	"github.com/gogpu/ui/widget"
@@ -198,6 +200,9 @@ func (e *Editor) Text() string { return e.text }
 // Dirty reports whether the text differs from what was opened or saved last.
 func (e *Editor) Dirty() bool { return e.text != e.saved }
 
+// SavedText returns what was opened or saved last.
+func (e *Editor) SavedText() string { return e.saved }
+
 // Saved tells the editor that a text is now in the file.
 func (e *Editor) Saved(text string) { e.saved = text; e.notify() }
 
@@ -227,10 +232,26 @@ func (e *Editor) Err() error { return e.err }
 // Message returns why the last change was refused, or "".
 func (e *Editor) Message() string { return e.message }
 
-func (e *Editor) say(message string) { e.message = message; e.notify() }
+// Say shows a message in the status line until the next change.
+func (e *Editor) Say(message string) { e.message = message; e.notify() }
 
 // Problems returns what does not fit at the current size.
 func (e *Editor) Problems() []Problem { return e.problems }
+
+// Picture draws the screen, with scale pixels for each pixel of the layout.
+// It returns nil for a file with mistakes.
+func (e *Editor) Picture(scale float32) *image.RGBA {
+	if e.root == nil {
+		return nil
+	}
+	background, ok := e.options.Look.Colors["background"]
+	if !ok {
+		background = widget.Hex(0x24282F)
+	}
+	r := offscreen.NewRenderer(int(e.size.Width), int(e.size.Height), offscreen.WithScale(scale), offscreen.WithBackground(background))
+	r.Render(e.root)
+	return r.Image()
+}
 
 // Size returns the size of the window that the screen is shown in.
 func (e *Editor) Size() geometry.Size { return e.size }

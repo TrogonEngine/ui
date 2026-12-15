@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -37,7 +38,7 @@ type Screen struct {
 	ctx     widget.Context // while it is in a window
 
 	every   time.Duration
-	stop    chan struct{}
+	stop    func()
 	changed atomic.Bool
 	seen    string // state of the files when they were last read
 }
@@ -150,31 +151,43 @@ func (s *Screen) watch() {
 	if s.every <= 0 || s.stop != nil || sched == nil || s.options.Files == nil {
 		return
 	}
-	stop := make(chan struct{})
-	s.stop = stop
-	folder, every, files, seen := s.options.Files, s.every, s.files(), s.seen
+	s.stop = watch(s.options.Files, s.name, s.files(), s.seen, s.every, func() {
+		// The frame that this causes reloads, in TickAnimation.
+		s.changed.Store(true)
+		sched.MarkDirty(s)
+	})
+}
+
+// WatchFiles calls changed once, from another goroutine, when the screen
+// file, another one in its folder or one of the others is different from
+// now. It looks at them as often as given until stop is called.
+func WatchFiles(files fs.FS, name string, others []string, every time.Duration, changed func()) (stop func()) {
+	return watch(files, name, others, stamp(files, name, others), every, changed)
+}
+
+func watch(files fs.FS, name string, others []string, seen string, every time.Duration, changed func()) (stop func()) {
+	done := make(chan struct{})
 	go func() {
 		tick := time.NewTicker(every)
 		defer tick.Stop()
 		for {
 			select {
-			case <-stop:
+			case <-done:
 				return
 			case <-tick.C:
 			}
-			if stamp(folder, s.name, files) != seen {
-				// The frame that this causes reloads, in TickAnimation.
-				s.changed.Store(true)
-				sched.MarkDirty(s)
+			if stamp(files, name, others) != seen {
+				changed()
 				return
 			}
 		}
 	}()
+	return sync.OnceFunc(func() { close(done) })
 }
 
 func (s *Screen) unwatch() {
 	if s.stop != nil {
-		close(s.stop)
+		s.stop()
 		s.stop = nil
 	}
 }

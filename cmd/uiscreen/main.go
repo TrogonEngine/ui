@@ -1,0 +1,288 @@
+// Command uiscreen edits, checks and shows the screen files of any program
+// that uses package screen.
+//
+//	uiscreen edit settings.screen          open the visual editor; creates the file if it is missing
+//	uiscreen check [-json] ui/...          report mistakes and what does not fit
+//	uiscreen draw -o out.png menu.screen   draw a screen as a picture
+//	uiscreen fmt ui/*.screen               format files in place
+//	uiscreen docs                          print the reference of the format
+//
+// It does not know the program's values, so it shows their names instead.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"image/png"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/gogpu/gogpu"
+
+	_ "github.com/gogpu/gg/gpu" // draws on the GPU
+
+	"github.com/gogpu/ui/app"
+	"github.com/gogpu/ui/desktop"
+	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/screen"
+	"github.com/gogpu/ui/screen/designer"
+	"github.com/gogpu/ui/theme/material3"
+	"github.com/gogpu/ui/widget"
+)
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "uiscreen:", err)
+		os.Exit(1)
+	}
+}
+
+const usage = "usage: uiscreen edit|check|draw|fmt|docs [flags] files"
+
+func run(args []string, out io.Writer) error {
+	if len(args) == 0 {
+		return errors.New(usage)
+	}
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	size := flags.String("size", "1280x720", "size of the window that the screen is for")
+	switch cmd := args[0]; cmd {
+	case "docs":
+		_, err := io.WriteString(out, screen.NewLibrary().Reference())
+		return err
+	case "fmt":
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		return each(flags.Args(), format)
+	case "check":
+		asJSON := flags.Bool("json", false, "print one JSON object per problem")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		return check(flags.Args(), *size, *asJSON, out)
+	case "draw":
+		to := flags.String("o", "screen.png", "picture to write")
+		scale := flags.Float64("scale", 1, "pixels for each pixel of the layout")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 1 {
+			return errors.New("draw needs one file")
+		}
+		return draw(flags.Arg(0), *size, *to, float32(*scale))
+	case "edit":
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 1 {
+			return errors.New("edit needs one file")
+		}
+		return edit(flags.Arg(0), *size)
+	}
+	return errors.New(usage)
+}
+
+func parseSize(s string) (geometry.Size, error) {
+	var w, h int
+	if _, err := fmt.Sscanf(s, "%dx%d", &w, &h); err != nil || w < 1 || h < 1 || w > 16384 || h > 16384 {
+		return geometry.Size{}, fmt.Errorf("%q is not a size such as 1280x720", s)
+	}
+	return geometry.Sz(float32(w), float32(h)), nil
+}
+
+// each calls fn for files, and for all screen files in folders.
+func each(names []string, fn func(name string) error) error {
+	if len(names) == 0 {
+		names = []string{"."}
+	}
+	var errs []error
+	for _, name := range names {
+		name = strings.TrimSuffix(name, "...")
+		if name == "" {
+			name = "."
+		}
+		errs = append(errs, filepath.WalkDir(name, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || path != name && filepath.Ext(path) != screen.Ext {
+				return err
+			}
+			errs = append(errs, fn(path))
+			return nil
+		}))
+	}
+	return errors.Join(errs...)
+}
+
+func format(name string) error {
+	src, err := os.ReadFile(name)
+	if err != nil {
+		return err
+	}
+	f, err := screen.Parse(name, string(src))
+	if err != nil {
+		return err
+	}
+	if text := screen.Format(f); text != string(src) {
+		return replace(name, text)
+	}
+	return nil
+}
+
+// replace writes a file so that a crash leaves the old one or the new one.
+func replace(name, text string) error {
+	mode := fs.FileMode(0o644)
+	if info, err := os.Stat(name); err == nil {
+		mode = info.Mode().Perm()
+	}
+	f, err := os.CreateTemp(filepath.Dir(name), ".uiscreen-*")
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	err = errors.Join(err, f.Chmod(mode), f.Sync(), f.Close())
+	if err == nil {
+		err = os.Rename(f.Name(), name)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
+}
+
+// problem is a line of "check -json".
+type problem struct {
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
+	Kind    string `json:"kind"` // "mistake" or "layout"
+	Message string `json:"message"`
+}
+
+func check(names []string, size string, asJSON bool, out io.Writer) error {
+	window, err := parseSize(size)
+	if err != nil {
+		return err
+	}
+	count := 0
+	seen := map[problem]bool{}
+	report := func(p problem) error {
+		if seen[p] {
+			return nil // a form that several screens use
+		}
+		seen[p] = true
+		count++
+		if asJSON {
+			return json.NewEncoder(out).Encode(p)
+		}
+		_, err := fmt.Fprintf(out, "%s:%d:%d: %s\n", p.File, p.Line, p.Column, p.Message)
+		return err
+	}
+	err = each(names, func(name string) error {
+		ed, err := open(name)
+		if err != nil {
+			return err
+		}
+		ed.SetSize(window)
+		if all := (screen.Errors)(nil); errors.As(ed.Err(), &all) {
+			for _, e := range all {
+				if err := report(problem{filepath.Join(filepath.Dir(name), e.File), e.Pos.Line, e.Pos.Column, "mistake", e.Msg}); err != nil {
+					return err
+				}
+			}
+		} else if one := (*screen.Error)(nil); errors.As(ed.Err(), &one) {
+			return report(problem{name, one.Pos.Line, one.Pos.Column, "mistake", one.Msg})
+		} else if ed.Err() != nil {
+			return ed.Err()
+		}
+		for _, p := range ed.Problems() {
+			if err := report(problem{name, p.Node.Pos.Line, p.Node.Pos.Column, "layout", p.Node.Type + " " + p.Text}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil && count > 0 {
+		err = fmt.Errorf("%d problems", count)
+	}
+	return err
+}
+
+func open(name string) (*designer.Editor, error) {
+	return designer.Open(filepath.Base(name), screen.Options{Files: os.DirFS(filepath.Dir(name))})
+}
+
+func draw(name, size, to string, scale float32) error {
+	window, err := parseSize(size)
+	if err != nil {
+		return err
+	}
+	if scale <= 0 || scale > 8 {
+		return errors.New("the scale must be from 0 to 8")
+	}
+	ed, err := open(name)
+	if err != nil {
+		return err
+	}
+	if ed.Err() != nil {
+		return ed.Err()
+	}
+	ed.SetSize(window)
+	f, err := os.Create(to)
+	if err != nil {
+		return err
+	}
+	return errors.Join(png.Encode(f, ed.Picture(scale)), f.Close())
+}
+
+func edit(name, size string) error {
+	window, err := parseSize(size)
+	if err != nil {
+		return err
+	}
+	ed, err := open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		ed, err = designer.NewEditor(filepath.Base(name), "", screen.Options{Files: os.DirFS(filepath.Dir(name))}), nil
+	}
+	if err != nil {
+		return err
+	}
+	ed.SetSize(window)
+	save := saver(ed, name)
+
+	win := gogpu.NewApp(gogpu.DefaultConfig().WithTitle(filepath.Base(name)+" - Screen editor").WithSize(1440, 900))
+	ui := app.New(app.WithWindowProvider(win), app.WithPlatformProvider(win), app.WithEventSource(win.EventSource()),
+		app.WithTheme(material3.NewDark(widget.Hex(0x6750A4)).AsTheme()))
+	ui.SetRoot(designer.New(ed, designer.Style{}, save).Watch(300 * time.Millisecond))
+	return desktop.Run(win, ui)
+}
+
+// saver returns what the save button does. If somebody else has changed the
+// file, the first time only says so.
+func saver(ed *designer.Editor, name string) func() {
+	last, warned := ed.SavedText(), ""
+	return func() {
+		src, err := os.ReadFile(name)
+		disk := string(src)
+		switch {
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			ed.Say(err.Error())
+			return
+		case err == nil && disk != last && disk != ed.SavedText() && disk != warned:
+			warned = disk
+			ed.Say("The file has changed on the disk. Save again to replace it.")
+			return
+		}
+		text := ed.Text()
+		if err := replace(name, text); err != nil {
+			ed.Say(err.Error())
+			return
+		}
+		last = text
+		ed.Saved(text)
+	}
+}

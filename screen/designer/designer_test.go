@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gogpu/gg"
 
@@ -294,5 +295,49 @@ func TestValuesReadBack(t *testing.T) {
 	}
 	if _, err := readValue(screen.KindSize, "fill; x: 1"); err == nil {
 		t.Error("a second property got in")
+	}
+}
+
+// A change of the file from outside shows, unless it would lose work.
+func TestFollowsTheFile(t *testing.T) {
+	dir := t.TempDir()
+	write := func(text string) {
+		if err := os.WriteFile(filepath.Join(dir, "a.screen"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(sample)
+	ed, err := Open("a.screen", screen.Options{Files: os.DirFS(dir)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := app.New()
+	saves := 0
+	d := New(ed, Style{}, func() { saves++ }).Watch(time.Millisecond)
+	a.SetRoot(d)
+	wait := func(done func() bool) bool {
+		for range 500 {
+			if a.Frame(); done() {
+				return true
+			}
+			time.Sleep(time.Millisecond)
+		}
+		return false
+	}
+	write("Text { text: \"new\" }\n")
+	if !wait(func() bool { return ed.File().Root.Type == "Text" }) || ed.Dirty() {
+		t.Fatal("the change does not show")
+	}
+	ed.Undo()
+	if ed.Text() != sample || !ed.Dirty() {
+		t.Error("the change cannot be undone")
+	}
+	write("Text { text: \"newer\" }\n")
+	if wait(func() bool { return ed.Text() != sample }) {
+		t.Error("the change overwrites work that is not saved")
+	}
+	a.Window().HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyS, 0, event.ModCtrl))
+	if saves != 1 {
+		t.Error("Ctrl+S does not save")
 	}
 }

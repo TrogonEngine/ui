@@ -287,7 +287,7 @@ func (s Style) field(ed *Editor, p screen.Prop) (widget.Widget, func(screen.Valu
 		textfield.OnChange(func(text string) {
 			v, err := readValue(p.Kind, text)
 			if err != nil {
-				ed.say(err.Error())
+				ed.Say(err.Error())
 				return
 			}
 			_ = ed.Set(p.Name, v) // Message has the error
@@ -412,11 +412,12 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	})
 }
 
-// New puts the whole editor together. Programs with panels of their own can
-// place the parts themselves.
-func New(ed *Editor, s Style, save func()) widget.Widget {
+// New puts the whole editor together. save may be nil, see [NewToolbar].
+// Programs with panels of their own can place the parts themselves.
+func New(ed *Editor, s Style, save func()) *Designer {
 	s = s.withDefaults()
 	canvas := NewCanvas(ed)
+	canvas.OnSave = save
 	surface := s.color("surface")
 	side := func(width float32, parts ...widget.Widget) widget.Widget {
 		return primitives.Sized(primitives.VBox(parts...).Background(surface).CrossAlign(primitives.CrossAxisStretch), primitives.Fixed(width), primitives.Fill())
@@ -424,7 +425,7 @@ func New(ed *Editor, s Style, save func()) widget.Widget {
 	bar := func(w widget.Widget) widget.Widget {
 		return primitives.Sized(primitives.Box(w).Background(surface).CrossAlign(primitives.CrossAxisStretch), primitives.Fill(), primitives.Hug())
 	}
-	return primitives.VBox(
+	d := &Designer{ed: ed, canvas: canvas, BoxWidget: primitives.VBox(
 		bar(NewToolbar(ed, canvas, s, save)),
 		primitives.Expanded(primitives.HBox(
 			side(230,
@@ -434,5 +435,7 @@ func New(ed *Editor, s Style, save func()) widget.Widget {
 			side(300, NewInspector(ed, s)),
 		).Gap(1)),
 		bar(NewStatus(ed, s)),
-	).Gap(1).Background(s.color("surfaceVariant"))
+	).Gap(1).Background(s.color("surfaceVariant"))}
+	d.SetSelf(d)
+	return d
 }
