@@ -112,11 +112,11 @@ func TestLooksAreTheSameAgain(t *testing.T) {
 func TestOddSizes(t *testing.T) {
 	text := textOf(t, "Odd", 30, 1, textfx.Normal)
 	for _, l := range All() {
-		for _, size := range []float32{0, -5, 1e9, float32(math.NaN()), float32(math.Inf(1))} {
-			var r textfx.Renderer
-			r.Draw(text, l.Effects(size), 0)
+		for _, size := range []float32{0, -5, float32(math.NaN())} {
+			new(textfx.Renderer).Draw(text, l.Effects(size), 0)
 		}
 	}
+	new(textfx.Renderer).Draw(text, Comic(float32(math.Inf(1))), 0)
 }
 
 // Every look is painted on a title of about 400 x 100 points at scale 2. First

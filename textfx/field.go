@@ -178,41 +178,9 @@ func (f *field) stray(cover []float32, i int) bool {
 // strokes are then in or out at once, so that an outline is as wide on both of
 // their sides.
 func (f *field) thicken(r *Renderer) {
-	from := r.floats(len(f.cover))
+	from := plane(r.floats(len(f.cover)))
 	defer r.free(from)
 	copy(from, f.cover)
-	// middle reports whether pixel i is the middle of a thin stroke. Across it
-	// goes side, and along it step.
-	middle := func(i, side, step int) bool {
-		at := func(j int) float32 {
-			if j < 0 || j >= len(from) {
-				return 0
-			}
-			return from[j]
-		}
-		sum := func(j int) float32 { return at(j-side) + at(j) + at(j+side) }
-		const none, thick, least = 0.02, 1.35, 0.4
-		c := from[i]
-		l, r := at(i-side), at(i+side)
-		return c < 0.5 && c > l && c >= r && r < 0.5 && at(i-2*side) <= none && at(i+2*side) <= none &&
-			sum(i) >= least && sum(i-step) <= thick && sum(i+step) <= thick
-	}
-	// thin reports whether pixel i is in a thin stroke that side goes across.
-	thin := func(i, side int) bool {
-		const none, most, far = 0.02, 1.9, 3
-		sum := from[i]
-		for _, by := range [2]int{-side, side} {
-			for n, j := 1, i+by; ; n, j = n+1, j+by {
-				if j < 0 || j >= len(from) || from[j] <= none {
-					break
-				}
-				if sum += from[j]; sum > most || n == far {
-					return false
-				}
-			}
-		}
-		return true
-	}
 	parallel(f.h, rowGrain(f.w), func(a, b int) {
 		for y := a; y < b; y++ {
 			for _, s := range f.spans[y] {
@@ -220,15 +188,53 @@ func (f *field) thicken(r *Renderer) {
 					i := y*f.w + x
 					switch {
 					case from[i] == 0 || f.soft(i):
-					case middle(i, 1, f.w) || middle(i, f.w, 1):
+					case from.middle(i, 1, f.w) || from.middle(i, f.w, 1):
 						f.cover[i] = 1
-					case thin(i, 1) || thin(i, f.w):
+					case from.thin(i, 1) || from.thin(i, f.w):
 						f.cover[i] = f.band(from[i]-0.5, 0)
 					}
 				}
 			}
 		}
 	})
+}
+
+// plane is the coverage of all pixels. In its methods side is the step from a
+// pixel to the next one across a stroke.
+type plane []float32
+
+// at returns the coverage of a pixel. Outside of the plane there is nothing.
+func (p plane) at(i int) float32 {
+	if i < 0 || i >= len(p) {
+		return 0
+	}
+	return p[i]
+}
+
+// middle reports whether pixel i is the middle of a stroke that covers no pixel
+// by half. step goes along it.
+func (p plane) middle(i, side, step int) bool {
+	const none, thick, least = 0.02, 1.35, 0.4
+	c, l, r := p[i], p.at(i-side), p.at(i+side)
+	if c >= 0.5 || c <= l || c < r || r >= 0.5 || p.at(i-2*side) > none || p.at(i+2*side) > none {
+		return false
+	}
+	sum := func(j int) float32 { return p.at(j-side) + p.at(j) + p.at(j+side) }
+	return l+c+r >= least && sum(i-step) <= thick && sum(i+step) <= thick
+}
+
+// thin reports whether pixel i is in a stroke of less than two pixels.
+func (p plane) thin(i, side int) bool {
+	const none, most, far = 0.02, 1.9, 3
+	sum := p[i]
+	for _, by := range [2]int{-side, side} {
+		for n, j := 1, i+by; p.at(j) > none; n, j = n+1, j+by {
+			if sum += p[j]; sum > most || n == far {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // findEdges finds the outline in every pixel that it goes through.

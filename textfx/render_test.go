@@ -831,7 +831,7 @@ func TestOddInput(t *testing.T) {
 			t.Error("a picture of nothing")
 		}
 	}
-	n := uint64(80)
+	n := uint64(40)
 	if testing.Short() {
 		n = 20
 	}

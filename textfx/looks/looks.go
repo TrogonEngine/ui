@@ -190,8 +190,8 @@ func Gold(size float32) []textfx.Effect {
 		textfx.Outline{Width: 2 * s, Paint: solid(0x4a2605, 1)},
 		textfx.Bevel{Depth: 6 * s, Round: 0.5, Soft: 1 * s, Light: -115, Elevation: 45, Shine: 0.7,
 			Highlight: rgb(0xfffbe0), Shade: rgba(0x5a2a00, 0.5),
-			Mirror: stops(stop{0, 0xfffdf0}, stop{22, 0xffe68c}, stop{44, 0xf3b52b}, stop{50, 0xfff3bd}, stop{53, 0x8a4c06},
-				stop{70, 0xd8921a}, stop{85, 0xffdf7a}, stop{100, 0x6e3a04})},
+			Mirror: stops(stop{0, 0xfffdf0}, stop{22, 0xffe68c}, stop{44, 0xf3b52b}, stop{50, 0xfff3bd}, stop{53, 0xa05c0a},
+				stop{70, 0xe8a526}, stop{85, 0xffe890}, stop{100, 0x6e3a04})},
 	}
 }
 
