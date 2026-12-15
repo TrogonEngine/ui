@@ -4,7 +4,6 @@ import (
 	"image"
 	_ "image/jpeg" // pictures of an Image
 	_ "image/png"
-	"io/fs"
 	"math"
 	"path"
 	"strconv"
@@ -309,7 +308,7 @@ func newImage(a *Args) widget.Widget {
 	var src primitives.ImageSource
 	if a.Files() == nil || source == "" {
 		a.Fail("source", "an Image needs a source")
-	} else if img, err := readImage(a.Files(), path.Join(path.Dir(a.b.name), source)); err != nil {
+	} else if img, err := readImage(a, path.Join(path.Dir(a.b.name), source)); err != nil {
 		a.Fail("source", "cannot show %s: %v", source, err)
 	} else {
 		src = primitives.Picture(img)
@@ -318,8 +317,9 @@ func newImage(a *Args) widget.Widget {
 	return w.Fit([]primitives.ImageFit{primitives.ImageFitContain, primitives.ImageFitCover, primitives.ImageFitFill, primitives.ImageFitNone}[a.Choice("fit", 0)])
 }
 
-func readImage(files fs.FS, name string) (image.Image, error) {
-	f, err := files.Open(name)
+func readImage(a *Args, name string) (image.Image, error) {
+	a.b.view.files = append(a.b.view.files, name)
+	f, err := a.Files().Open(name)
 	if err != nil {
 		return nil, err
 	}

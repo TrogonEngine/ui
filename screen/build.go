@@ -47,7 +47,7 @@ type View struct {
 	nodes   map[widget.Widget]*Node
 	ids     map[string]widget.Widget
 	names   map[widget.Widget]string
-	forms   []string // files it used, besides its own
+	files   []string // forms and pictures it uses
 }
 
 // Widget returns the widget with an id, or nil. One inside a form has the id
@@ -56,6 +56,10 @@ func (v *View) Widget(id string) widget.Widget { return v.ids[id] }
 
 // ID returns the id of a widget, or "".
 func (v *View) ID(w widget.Widget) string { return v.names[w] }
+
+// Files returns the names of the other files that the screen uses: forms and
+// pictures.
+func (v *View) Files() []string { return slices.Sorted(slices.Values(v.files)) }
 
 // WidgetOf returns the widget made from a node of the file. Its bounds are
 // those of the node, with the width, height and anchor the file gives it.
@@ -115,7 +119,9 @@ func Build(name string, f *File, o Options) (*View, error) {
 		return nil, b.errs
 	}
 	b.view.Root = w
-	b.view.forms = slices.Sorted(maps.Keys(b.forms))
+	for _, f := range b.forms {
+		b.view.files = append(b.view.files, f.file)
+	}
 	return b.view, nil
 }
 
