@@ -1720,6 +1720,8 @@ func New(opts ...Option) *Widget
 
 func OnRender(fn func(view github.com/gogpu/gpucontext.TextureView)) Option
 
+func OnResize(fn func(width int, height int)) Option
+
 type Option func(*config)
 
 func Size(w int, h int) Option
@@ -1738,6 +1740,7 @@ method (*Widget) Mount(_ github.com/gogpu/ui/widget.Context)
 method (*Widget) Release()
 method (*Widget) SetContinuous(v bool)
 method (*Widget) Texture() github.com/gogpu/gpucontext.TextureView
+method (*Widget) TextureSize() (width int, height int)
 method (*Widget) Unmount()
 method (*Widget) ViewportSize() (width int, height int)
 

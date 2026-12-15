@@ -4,9 +4,11 @@ import (
 	"testing"
 
 	"github.com/gogpu/gg/scene"
+	"github.com/gogpu/ui/compositor"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	internalRender "github.com/gogpu/ui/internal/render"
+	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -103,6 +105,74 @@ func TestRecordBoundary_RootScreenOriginBase(t *testing.T) {
 	}
 }
 
+// TestRecordBoundary_NestedBoundaryOrigin reproduces a GPUView inside a
+// boundary panel that is not at its parent's origin. The panel sits at
+// (20, 20) and pads its child by 10, so the view's texture belongs at
+// (30, 30). Counting the panel's offset twice put it at (50, 50).
+func TestRecordBoundary_NestedBoundaryOrigin(t *testing.T) {
+	prev := widget.GetSceneRecorderFactory()
+	widget.RegisterSceneRecorder(testSceneRecorder)
+	defer widget.RegisterSceneRecorder(prev)
+
+	view := newTestViewport(0, 0, 200, 100)
+	panel := primitives.VBox(view).Padding(10)
+	panel.SetRepaintBoundary(true)
+	root := primitives.VBox(panel).Padding(20)
+	root.SetRepaintBoundary(true)
+
+	ctx := widget.NewContext()
+	ctx.SetOnInvalidateRect(func(_ geometry.Rect) {})
+	widget.LayoutChild(root, ctx, geometry.Tight(geometry.Sz(800, 600)))
+	root.SetScreenOrigin(geometry.Point{})
+
+	PaintBoundaryLayersWithContext(root, nil, ctx)
+
+	if got, want := panel.ScreenOrigin(), geometry.Pt(20, 20); got != want {
+		t.Fatalf("panel ScreenOrigin = %v, want %v", got, want)
+	}
+	if got, want := view.ScreenOrigin(), geometry.Pt(30, 30); got != want {
+		t.Errorf("view ScreenOrigin = %v, want %v", got, want)
+	}
+
+	var exts []*compositor.ExternalTextureLayer
+	collectExternalTextureLayers(UpdateLayerTree(root, nil), &exts)
+	if len(exts) != 1 {
+		t.Fatalf("got %d ExternalTextureLayers, want 1", len(exts))
+	}
+	if exts[0].X() != 30 || exts[0].Y() != 30 {
+		t.Errorf("texture at (%.0f, %.0f), want (30, 30)", exts[0].X(), exts[0].Y())
+	}
+}
+
+// TestRecordBoundary_OverlayChildOrigin covers a boundary without a parent
+// (overlay content) whose bounds are already in window coordinates.
+func TestRecordBoundary_OverlayChildOrigin(t *testing.T) {
+	prev := widget.GetSceneRecorderFactory()
+	widget.RegisterSceneRecorder(testSceneRecorder)
+	defer widget.RegisterSceneRecorder(prev)
+
+	overlay := &screenOriginContainer{}
+	overlay.SetVisible(true)
+	overlay.SetRepaintBoundary(true)
+	overlay.SetBounds(geometry.NewRect(100, 50, 300, 200))
+	overlay.SetScreenOrigin(geometry.Pt(100, 50))
+
+	item := &screenOriginLeaf{}
+	item.SetVisible(true)
+	item.SetRepaintBoundary(true)
+	item.SetBounds(geometry.NewRect(8, 8, 200, 32))
+	item.SetParent(overlay)
+	overlay.kids = []widget.Widget{item}
+
+	ctx := widget.NewContext()
+	ctx.SetOnInvalidateRect(func(_ geometry.Rect) {})
+	PaintOverlayBoundaries([]widget.Widget{overlay}, ctx)
+
+	if got, want := item.ScreenOrigin(), geometry.Pt(108, 58); got != want {
+		t.Errorf("item ScreenOrigin = %v, want %v", got, want)
+	}
+}
+
 // --- test helpers ---
 
 type screenOriginContainer struct {
@@ -114,11 +184,14 @@ func (w *screenOriginContainer) Layout(_ widget.Context, c geometry.Constraints)
 	return c.Constrain(geometry.Sz(800, 600))
 }
 
+// Draw places children relative to its own top-left corner, like Box.
 func (w *screenOriginContainer) Draw(ctx widget.Context, canvas widget.Canvas) {
+	canvas.PushTransform(w.Bounds().Min)
 	for _, child := range w.kids {
 		widget.StampScreenOrigin(child, canvas)
 		widget.DrawChild(child, ctx, canvas)
 	}
+	canvas.PopTransform()
 }
 
 func (w *screenOriginContainer) Event(_ widget.Context, _ event.Event) bool { return false }
