@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/gogpu/ui/widget"
-	"golang.org/x/image/font/opentype"
 )
 
 // colors returns a paint of hex colors.
@@ -227,12 +226,12 @@ func singles() []look {
 // show paints a look on its background, with room around it.
 func (l look) show(t testing.TB, scale float32) *image.RGBA {
 	t.Helper()
-	return l.showWith(t, boldFont(), scale)
+	return l.showAs(t, scale, Normal)
 }
 
-func (l look) showWith(t testing.TB, f *opentype.Font, scale float32) *image.RGBA {
+func (l look) showAs(t testing.TB, scale float32, smooth Antialias) *image.RGBA {
 	t.Helper()
-	text := textWith(t, f, l.text, l.size, scale)
+	text := textAs(t, l.text, l.size, scale, smooth)
 	var r Renderer
 	img, at := r.Draw(text, l.effects, l.at)
 	room := int(l.size / 2 * scale)
@@ -250,29 +249,18 @@ func (l look) showWith(t testing.TB, f *opentype.Font, scale float32) *image.RGB
 }
 
 // TestGallery writes pictures of all effects to the folder in TEXTFX_GALLERY.
-// TEXTFX_FONT may name another font.
 func TestGallery(t *testing.T) {
 	dir := os.Getenv("TEXTFX_GALLERY")
 	if dir == "" {
 		t.Skip("TEXTFX_GALLERY names no folder")
 	}
-	f := boldFont()
-	if path := os.Getenv("TEXTFX_FONT"); path != "" {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if f, err = opentype.Parse(data); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for _, scale := range []float32{1, 2} {
 		var one, all []*image.RGBA
 		for _, l := range singles() {
-			one = append(one, l.showWith(t, f, scale))
+			one = append(one, l.show(t, scale))
 		}
 		for _, l := range looks() {
-			img := l.showWith(t, f, scale)
+			img := l.show(t, scale)
 			all = append(all, img)
 			save(t, filepath.Join(dir, fmt.Sprintf("look-%s@%gx.png", l.name, scale)), img)
 		}

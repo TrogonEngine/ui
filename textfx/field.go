@@ -10,6 +10,7 @@ import (
 type field struct {
 	rect image.Rectangle // in pixels of the text
 	w, h int
+	hard bool // pixels are in or out, unless something is blurred
 	// cover is how much of a pixel is in a letter.
 	cover []float32
 	// dist is how far the middle of a pixel is from the edge of the letters,
@@ -46,8 +47,8 @@ func (e *edge) middle() (x, y float32) { return (e.x0 + e.x1) / 2, (e.y0 + e.y1)
 // nothing is the distance where there are no letters.
 const nothing = -1e5
 
-func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle) *field {
-	f := &field{rect: rect, w: rect.Dx(), h: rect.Dy()}
+func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle, hard bool) *field {
+	f := &field{rect: rect, w: rect.Dx(), h: rect.Dy(), hard: hard}
 	n := f.w * f.h
 	f.cover, f.dist, f.near = r.floats(n), r.floats(n), r.ints(n)
 	f.spans = make([][]span, f.h)
@@ -64,6 +65,9 @@ func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle) *fie
 		}
 	}
 	f.compose(l.stamps(poses))
+	if hard {
+		f.thicken(r)
+	}
 	edges := f.edges()
 	f.joinCorners(r, edges)
 	if len(edges) == 0 {
@@ -72,6 +76,9 @@ func (r *Renderer) newField(l *letters, poses []pose, rect image.Rectangle) *fie
 		}
 	} else {
 		f.measure(r, edges)
+	}
+	if hard {
+		f.harden()
 	}
 	f.findCores(len(l.glyphs))
 	return f
@@ -107,6 +114,66 @@ func spansOf(row []float32) []span {
 		}
 	}
 	return out
+}
+
+// band is like [band], but hard if the field is and nothing is blurred.
+func (f *field) band(d, soft float32) float32 {
+	if f.hard && soft <= 0 {
+		if d >= 0 {
+			return 1
+		}
+		return 0
+	}
+	return band(d, soft)
+}
+
+// soft reports whether the letter of pixel i is blurred while it appears.
+func (f *field) soft(i int) bool { return f.blur != nil && f.blur[f.near[i]] > 0.1 }
+
+// harden leaves only pixels that are in the letters or not.
+func (f *field) harden() {
+	parallel(f.h, rowGrain(f.w), func(from, to int) {
+		for i := from * f.w; i < to*f.w; i++ {
+			if c := f.cover[i]; c > 0 && !f.soft(i) {
+				f.cover[i] = f.band(c-0.5, 0)
+			}
+		}
+	})
+}
+
+// thicken gives a whole pixel to strokes that are so thin that they cover no
+// pixel by half, or else they would go away in places.
+func (f *field) thicken(r *Renderer) {
+	from := r.floats(len(f.cover))
+	defer r.free(from)
+	copy(from, f.cover)
+	// middle reports whether pixel i is the middle of a thin stroke. Across it
+	// goes side, and along it step.
+	middle := func(i, side, step int) bool {
+		at := func(j int) float32 {
+			if j < 0 || j >= len(from) {
+				return 0
+			}
+			return from[j]
+		}
+		sum := func(j int) float32 { return at(j-side) + at(j) + at(j+side) }
+		const none, thick, least = 0.02, 1.35, 0.4
+		c := from[i]
+		l, r := at(i-side), at(i+side)
+		return c < 0.5 && c > l && c >= r && r < 0.5 && at(i-2*side) <= none && at(i+2*side) <= none &&
+			sum(i) >= least && sum(i-step) <= thick && sum(i+step) <= thick
+	}
+	parallel(f.h, rowGrain(f.w), func(a, b int) {
+		for y := a; y < b; y++ {
+			for _, s := range f.spans[y] {
+				for x := s.from; x < s.to; x++ {
+					if i := y*f.w + x; from[i] > 0 && !f.soft(i) && (middle(i, 1, f.w) || middle(i, f.w, 1)) {
+						f.cover[i] = 1
+					}
+				}
+			}
+		}
+	})
 }
 
 // edges finds the outline in every pixel that it goes through.

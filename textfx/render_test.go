@@ -708,7 +708,7 @@ func TestChangedMask(t *testing.T) {
 // oddText and oddEffects make input that no caller should give.
 func oddText(r *rand.Rand) *Text {
 	f := odd(r)
-	text := &Text{Size: geometry.Sz(f(60), f(40)), Scale: f(1), Color: widget.RGBA(f(1), f(1), f(1), f(1))}
+	text := &Text{Size: geometry.Sz(f(60), f(40)), Scale: f(1), Color: widget.RGBA(f(1), f(1), f(1), f(1)), Antialias: Antialias(r.IntN(4))}
 	if r.IntN(12) > 0 {
 		text.Scale, text.Size = 0.5+2*r.Float32(), geometry.Sz(60, 40)
 	}
@@ -844,7 +844,7 @@ func TestLimit(t *testing.T) {
 		{image.Rect(0, 0, 100000, 200), image.Rect(0, 0, maxSide, 200)},
 		{image.Rect(-9000, -9000, 200, 150), image.Rect(200-maxSide, 150-maxArea/maxSide, 200, 150)},
 	} {
-		if got := limit(tt.r, ink); got != tt.want {
+		if got := limit(tt.r, ink, 1); got != tt.want {
 			t.Errorf("limit(%v) = %v, want %v", tt.r, got, tt.want)
 		}
 	}

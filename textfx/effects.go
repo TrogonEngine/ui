@@ -291,14 +291,16 @@ func (f *field) bandRow(out []float32, y int, start, end, soft float32, atEdge b
 		}
 		a := float32(0)
 		if -d < end+spread+1 && -d > start-spread-1 {
-			a = band(end+d, spread)
+			a = f.band(end+d, spread)
 			if !atEdge {
-				a = max(a-band(start+d, spread), 0)
+				a = max(a-f.band(start+d, spread), 0)
 			}
 		}
 		out[x] = a
 	}
 }
+
+func whole(v float32) float32 { return float32(floor(v + 0.5)) }
 
 func opaque(p Paint, text widget.Color) bool {
 	if len(p.Colors) == 0 {
@@ -329,7 +331,7 @@ func (r *Renderer) shape(b *blurred, spread, sigma float32, inner bool) {
 					copy(row, f.cover[j*f.w:])
 				} else {
 					for i, d := range f.dist[j*f.w : (j+1)*f.w] {
-						row[i] = band(d+spread, 0)
+						row[i] = f.band(d+spread, 0)
 					}
 				}
 				if fades {
@@ -345,6 +347,9 @@ func (p *plan) shadow(r *Renderer, e Shadow, filled bool) step {
 	f, s := p.field, p.shader(e.Paint, false)
 	x, y := e.X*p.scale, e.Y*p.scale
 	spread, sigma := e.Spread*p.scale, e.Blur*p.scale/2
+	if f.hard {
+		x, y = whole(x), whole(y)
+	}
 	kind := shadowLayer
 	if e.Inner {
 		spread, kind = -spread, innerShadowLayer
@@ -698,7 +703,7 @@ func (p *plan) extrude(r *Renderer, e Extrude, light float32, after []Effect, fi
 		// How much of each pixel is in the front, which faces the eye.
 		front := c.cover
 		for x, d := range dist {
-			front[x] = band(d+spread, 0)
+			front[x] = f.band(d+spread, 0)
 		}
 		over := letters // what comes on top of the board
 		if outlined {
@@ -826,7 +831,7 @@ func (m *march) touch(best, t float32) {
 	px, py := m.x-t*m.dx, m.y-t*m.dy
 	sx, sy := f.sample(f.slopeX, px, py), f.sample(f.slopeY, px, py)
 	n := float32(math.Sqrt(float64(sx*sx+sy*sy))) + 1e-3
-	a := band(best, 0)
+	a := f.band(best, 0)
 	if f.alpha != nil {
 		x, y := min(max(floor(px+0.5), 0), f.w-1), min(max(floor(py+0.5), 0), f.h-1)
 		a *= f.alpha[f.near[y*f.w+x]]
@@ -839,7 +844,10 @@ func (m *march) touch(best, t float32) {
 
 func (p *plan) pattern(r *Renderer, e Pattern) step {
 	f, s := p.field, p.faceShader(r, e.Paint)
-	size := e.Size * p.scale
+	size, soft := e.Size*p.scale, e.Soft*p.scale
+	if f.hard {
+		size = max(whole(size), 2)
+	}
 	dx, dy := direction(e.Angle)
 	// In repetitions, from the top left of the text.
 	m := affine{dx / size, dy / size, 0, -dy / size, dx / size, 0}
@@ -853,7 +861,11 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 			}
 		}
 	}
-	draw := figure(e, p.now*float64(e.Speed), size, e.Soft*p.scale)
+	draw := figure(e, p.now*float64(e.Speed), size, soft)
+	if f.hard && soft == 0 {
+		smooth := draw
+		draw = func(u, v float32) float32 { return f.band(smooth(u, v)-0.5, 0) }
+	}
 	row := func(out []float32, y int) {
 		near := f.near[y*f.w : (y+1)*f.w]
 		py := float32(f.rect.Min.Y+y) + 0.5
@@ -1127,7 +1139,7 @@ func (p *plan) dissolve(r *Renderer, e Dissolve) step {
 					px[i] = lerp(px[i], burn[i], k)
 				}
 			}
-			px.scale(band(d, 0))
+			px.scale(f.band(d, 0))
 		}
 	}
 }
@@ -1150,6 +1162,9 @@ func (p *plan) glitch(e Glitch) step {
 		var by float32
 		if hashUnit(seed, i+1) < 0.45 {
 			by = hashSigned(seed, i+2) * 0.7 * size * force
+			if f.hard {
+				by = whole(by)
+			}
 		}
 		for end := y + high; y < end; y++ {
 			if y >= 0 && y < f.h {
@@ -1160,6 +1175,9 @@ func (p *plan) glitch(e Glitch) step {
 	split := (0.12 + 0.18*hashUnit(seed, 2)) * size * force
 	if hashUnit(seed, 3) < 0.5 {
 		split = -split
+	}
+	if f.hard {
+		split = whole(split)
 	}
 	return func(c *canvas, y int) {
 		copy(c.copy, c.row)
@@ -1224,7 +1242,7 @@ func (p *plan) custom(e Func) step {
 		v := (float32(f.rect.Min.Y+y) + 0.5) / p.scale
 		for x := range c.row {
 			i := y*f.w + x
-			cover := band(f.dist[i]+reach+0.5, 0)
+			cover := f.band(f.dist[i]+reach+0.5, 0)
 			if cover <= 0 {
 				continue
 			}

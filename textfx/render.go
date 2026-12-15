@@ -27,8 +27,9 @@ type Renderer struct {
 
 // fieldKey says what a field was made for.
 type fieldKey struct {
-	text uint64
-	rect image.Rectangle
+	text   uint64
+	rect   image.Rectangle
+	smooth Antialias
 }
 
 // Draw returns a picture with premultiplied alpha, and where its top left
@@ -43,7 +44,13 @@ func (r *Renderer) Draw(t *Text, effects []Effect, now time.Duration) (*image.RG
 	}
 	scale := min(or(num(t.Scale, 0, math.MaxFloat32, 1), 1), maxScale)
 	size := cleanSize(t.Size)
-	return r.draw(t, clean(effects), size, scale, now, areaOf(effects, size, scale))
+	fine := 1
+	if t.Antialias == High {
+		fine = 2
+	}
+	area := areaOf(effects, size, scale)
+	area = image.Rectangle{Min: area.Min.Mul(fine), Max: area.Max.Mul(fine)}
+	return r.draw(t, clean(effects), size, scale*float32(fine), fine, now, area)
 }
 
 // areaOf returns the pixels that a text and its effects may paint on.
@@ -55,8 +62,9 @@ func areaOf(effects []Effect, size geometry.Size, scale float32) image.Rectangle
 	)
 }
 
-// draw paints clean effects within an area, in pixels of the text.
-func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale float32, now time.Duration, area image.Rectangle) (*image.RGBA, image.Point) {
+// draw paints clean effects within an area, in pixels of the masks. fine is how
+// many of them there are for one of the display, each way.
+func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale float32, fine int, now time.Duration, area image.Rectangle) (*image.RGBA, image.Point) {
 	if h := hashText(t); r.letters == nil || r.letters.hash != h {
 		r.letters = newLetters(t, h)
 	}
@@ -66,9 +74,12 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 		return nil, image.Point{}
 	}
 	poses := l.poses(effects, seconds(now), size.Height/float32(l.lines), scale)
+	if t.Antialias == Off {
+		wholePixels(poses)
+	}
 
 	reach := reachOf(effects, size)
-	picture := limit(outset(l.ink, reach, scale).Intersect(area), l.ink)
+	picture := coarse(limit(outset(l.ink, reach, scale).Intersect(area), l.ink, fine), fine)
 	if picture.Empty() {
 		return nil, image.Point{}
 	}
@@ -77,21 +88,21 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 	const border = 4
 	far := int(sourceReach(effects)*scale) + border
 	rect := outset(l.ink, moveReach(effects, size), scale).Inset(-far)
-	if rect = rect.Union(picture.Inset(-border)); rect.Dx()*rect.Dy() > 2*maxArea || rect.Dx() > 2*maxSide {
+	if rect = rect.Union(picture.Inset(-border)); rect.Dx()*rect.Dy() > 2*maxArea*fine*fine || rect.Dx() > 2*maxSide*fine {
 		rect = picture.Inset(-border)
 	} else {
 		rect = roomy(l.ink, rect)
 	}
 
-	key := fieldKey{l.hash, rect}
+	key := fieldKey{l.hash, rect, t.Antialias}
 	if r.field == nil || r.key != key || !slices.Equal(r.poses, poses) {
 		r.reset()
-		r.field, r.key, r.poses = r.newField(l, poses, rect), key, poses
+		r.field, r.key, r.poses = r.newField(l, poses, rect, t.Antialias == Off), key, poses
 	}
 	p := r.plan(&layout{
 		letters: l, poses: poses, field: r.field, now: seconds(now), color: cleanColor(t.Color), size: size, mixes: &r.mixes,
 	}, effects, scale)
-	p.picture = picture.Sub(rect.Min)
+	p.picture, p.fine, p.at = picture.Sub(rect.Min), fine, picture.Min.Div(fine)
 	img := p.paint(r)
 	r.mixes.sweep()
 	for k, l := range r.layers {
@@ -105,7 +116,15 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 	if img == nil {
 		return nil, image.Point{}
 	}
-	return img, picture.Min
+	return img, picture.Min.Div(fine)
+}
+
+// coarse returns r with corners that are also corners of pixels of the display.
+func coarse(r image.Rectangle, fine int) image.Rectangle {
+	if fine == 1 {
+		return r
+	}
+	return image.Rect(r.Min.X&^1, r.Min.Y&^1, (r.Max.X+1)&^1, (r.Max.Y+1)&^1)
 }
 
 // outset returns r grown by insets in points.
@@ -131,15 +150,17 @@ func roomy(ink, r image.Rectangle) image.Rectangle {
 }
 
 // limit cuts a picture that is too large, around the middle of the letters.
-func limit(r, ink image.Rectangle) image.Rectangle {
+func limit(r, ink image.Rectangle, fine int) image.Rectangle {
 	cut := func(from, to *int, middle, most int) {
 		if *to-*from > most {
 			*from = min(max(middle-most/2, *from), *to-most)
 			*to = *from + most
 		}
 	}
-	cut(&r.Min.X, &r.Max.X, (ink.Min.X+ink.Max.X)/2, maxSide)
-	cut(&r.Min.Y, &r.Max.Y, (ink.Min.Y+ink.Max.Y)/2, min(maxSide, maxArea/max(r.Dx(), 1)))
+	// There is always room for the pixels that [coarse] adds.
+	side, area := maxSide*fine-2*(fine-1), maxArea*fine*fine
+	cut(&r.Min.X, &r.Max.X, (ink.Min.X+ink.Max.X)/2, side)
+	cut(&r.Min.Y, &r.Max.Y, (ink.Min.Y+ink.Max.Y)/2, min(side, area/max(r.Dx(), 1)))
 	return r
 }
 
@@ -255,6 +276,8 @@ type plan struct {
 	scale   float32
 	steps   []step
 	picture image.Rectangle // in pixels of the field
+	fine    int             // how many of them make one of the display, each way
+	at      image.Point     // where the picture is in the text, in pixels of the display
 }
 
 // step paints on row y of the field.
@@ -268,6 +291,7 @@ type canvas struct {
 	cover []float32
 	way   []float32
 	below *canvas // for a row that is mirrored
+	sum   []pixel // of the rows that make one of the display
 }
 
 func newCanvas(w int) *canvas {
@@ -287,9 +311,9 @@ func (p *plan) run(c *canvas, y, steps int) {
 
 // paint returns the picture, or nil if it is empty.
 func (p *plan) paint(r *Renderer) *image.RGBA {
-	w, h := p.picture.Dx(), p.picture.Dy()
+	w, h := p.picture.Dx()/p.fine, p.picture.Dy()/p.fine
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	grain := rowGrain(w)
+	grain := rowGrain(w * p.fine * p.fine)
 	canvases := make(chan *canvas, len(r.rows))
 	for _, c := range r.rows {
 		if len(c.row) == p.field.w {
@@ -306,9 +330,7 @@ func (p *plan) paint(r *Renderer) *image.RGBA {
 			c = newCanvas(p.field.w)
 		}
 		for y := from; y < to; y++ {
-			p.run(c, y+p.picture.Min.Y, len(p.steps))
-			row := c.row[p.picture.Min.X:p.picture.Max.X]
-			filled[y] = quantize(img.Pix[y*img.Stride:(y+1)*img.Stride], row, y+p.picture.Min.Y)
+			filled[y] = quantize(img.Pix[y*img.Stride:(y+1)*img.Stride], p.row(c, y), p.at.X, p.at.Y+y)
 		}
 		select {
 		case canvases <- c:
@@ -331,6 +353,31 @@ func (p *plan) paint(r *Renderer) *image.RGBA {
 	return img
 }
 
+// row returns row y of the picture.
+func (p *plan) row(c *canvas, y int) []pixel {
+	if p.fine == 1 {
+		p.run(c, y+p.picture.Min.Y, len(p.steps))
+		return c.row[p.picture.Min.X:p.picture.Max.X]
+	}
+	w := p.picture.Dx() / 2
+	if len(c.sum) < w {
+		c.sum = make([]pixel, w)
+	}
+	sum := c.sum[:w]
+	clear(sum)
+	for i := range 2 {
+		p.run(c, 2*y+i+p.picture.Min.Y, len(p.steps))
+		row := c.row[p.picture.Min.X:p.picture.Max.X]
+		for x := range sum {
+			a, b, s := &row[2*x], &row[2*x+1], &sum[x]
+			for j := range s {
+				s[j] += (a[j] + b[j]) * 0.25
+			}
+		}
+	}
+	return sum
+}
+
 // grain is noise to add before rounding, so that slow gradients have no
 // steps. It is the same for all channels, so that no color exceeds its alpha.
 var grain = func() (g [64][64]float32) {
@@ -345,8 +392,8 @@ var grain = func() (g [64][64]float32) {
 	return g
 }()
 
-// quantize writes a row of the picture. It reports whether it has anything.
-func quantize(out []uint8, row []pixel, y int) bool {
+// quantize writes a row that starts at x, y. It reports whether it has anything.
+func quantize(out []uint8, row []pixel, x0, y int) bool {
 	noise := &grain[y&63]
 	var any uint8
 	out = out[:4*len(row)]
@@ -355,7 +402,7 @@ func quantize(out []uint8, row []pixel, y int) bool {
 		if p[3] <= 0 {
 			continue
 		}
-		n := noise[x&63]
+		n := noise[(x0+x)&63]
 		a := min(p[3], 1)
 		o := out[4*x : 4*x+4 : 4*x+4]
 		o[0] = uint8(min(p[0], a)*255 + n)
