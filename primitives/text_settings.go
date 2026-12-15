@@ -7,8 +7,8 @@ import (
 
 // TextSettings are how the texts of a window look, for what a user chooses in
 // the options of a program. They hold for every [TextWidget] and the label of
-// every button, whatever theme they have. Set them with app.App.SetTextSettings,
-// also while the window is open.
+// every button, whatever theme they have. Other controls draw their texts as
+// ever. Set them with app.App.SetTextSettings, also while the window is open.
 type TextSettings struct {
 	// Antialias is how smooth texts are that do not say it themselves, as
 	// [TextWidget.Antialias] does.
