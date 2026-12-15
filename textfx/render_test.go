@@ -290,10 +290,14 @@ func TestPatternAmount(t *testing.T) {
 		text.Letters[0].Mask.Pix[i] = 255
 	}
 	for f := Stripes; f <= Noise; f++ {
-		for _, amount := range []float32{0.2, 0.5, 0.7} {
-			for _, soft := range []float32{0, 1} {
+		for _, amount := range []float32{1e-6, 0.03, 0.2, 0.5, 0.7, 0.9, 1} {
+			for _, soft := range []float32{0, 1, 4} {
 				img, _ := paint(t, text, 0, Fill{Paint: solid(0)}, Pattern{Figure: f, Amount: amount, Size: 10, Angle: 20, Soft: soft, Paint: solid(0xff0000)})
-				if got := share(img, 0); math.Abs(got-float64(amount)) > 0.07 {
+				most := 0.005
+				if f == Noise {
+					most = 0.07
+				}
+				if got := share(img, 0); math.Abs(got-float64(amount)) > most || amount == 1 && got != 1 {
 					t.Errorf("figure %d with amount %g and soft %g paints %.2f", f, amount, soft, got)
 				}
 			}

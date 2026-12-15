@@ -3,7 +3,6 @@ package textfx
 import (
 	"image"
 	"testing"
-
 )
 
 // twoBoxes is a text of two letters, 30 x 40 pixels each, that stand at 10 and
@@ -103,6 +102,28 @@ func TestBevelHasNoLine(t *testing.T) {
 			}
 			if last < back || last > back+1 {
 				t.Errorf("the flat surface is %d, want %d", last, back)
+			}
+		}
+	}
+}
+
+// A figure that grows must not jump, and is everywhere in the end.
+func TestPatternGrows(t *testing.T) {
+	for f := Stripes; f <= Noise; f++ {
+		for _, size := range []float32{3, 12, 40} {
+			for _, soft := range []float32{0, 2} {
+				var last [400]float32
+				for step := 1; step <= 1000; step++ {
+					amount := smooth(float32(step) / 1000)
+					at := figure(Pattern{Figure: f, Amount: amount}, 0, size, soft)
+					for i := range last {
+						v := at(float32(i%20)/10, float32(i/20)/10)
+						if d := v - last[i]; d > 0.25 || d < -0.25 || step == 1000 && v < 0.9999 {
+							t.Fatalf("figure %d of %g with soft %g goes from %g to %g at amount %g", f, size, soft, last[i], v, amount)
+						}
+						last[i] = v
+					}
+				}
 			}
 		}
 	}

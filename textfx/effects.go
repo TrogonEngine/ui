@@ -841,45 +841,134 @@ func (p *plan) pattern(r *Renderer, e Pattern) step {
 // one of them in pixels.
 func figure(e Pattern, shift, size, soft float32) func(u, v float32) float32 {
 	amount := e.Amount
-	// tooth is the distance to the middle of the nearest repetition.
-	tooth := func(v float32) float32 {
-		v -= float32(floor(v)) + 0.5
-		return abs(v)
-	}
 	switch e.Figure {
 	case Dots:
-		// Rows of dots that stand between those of the next row, as in print.
-		radius := float32(math.Sqrt(float64(amount) / math.Pi / 2))
-		if amount > 0.75 {
-			radius *= 1 + (amount-0.75)*0.8 // they overlap
-		}
-		return func(u, v float32) float32 {
-			u -= shift
-			a, b := tooth(u), tooth(v)
-			c, d := tooth(u+0.5), tooth(v+0.5)
-			near := float32(math.Sqrt(float64(min(a*a+b*b, c*c+d*d))))
-			return band((radius-near)*size, soft)
-		}
+		return dots(amount, shift, size, soft)
 	case Checks:
+		// Two squares in every two by two fields, that stand corner to corner
+		// at a half. Above that, two holes get smaller.
+		holes := amount > 0.5
+		if holes {
+			amount = 1 - amount
+		}
+		square := stripes(float32(math.Sqrt(float64(amount)/2)), 2*size, soft)
 		return func(u, v float32) float32 {
-			// Below zero in every other field.
-			a, b := 0.25-tooth((u-shift)/2), 0.25-tooth(v/2)
-			d := min(abs(a), abs(b)) * 2
-			if (a < 0) != (b < 0) {
-				d = -d
+			u, v = (u-shift)/2-0.25, v/2-0.25
+			if holes {
+				return 1 - square(u)*square(v+0.5) - square(u+0.5)*square(v)
 			}
-			return band((d+(amount-0.5)*0.5)*size, soft)
+			return square(u)*square(v) + square(u+0.5)*square(v+0.5)
 		}
 	case Noise:
 		steep := size / 1.8 // pixels for the whole range of the clouds
+		// Only near the ends it must make room for the edges.
+		k := 2*amount - 1
+		room := k * k * k * k * k * (soft + 0.5)
 		return func(u, v float32) float32 {
 			n := clouds(u, v, shift, 0, 7)
-			return band((n-(1-amount))*steep+(amount-0.5), soft)
+			return band((n-(1-amount))*steep+room, soft)
 		}
 	}
-	return func(u, _ float32) float32 {
-		return band((amount/2-tooth(u-shift))*size, soft)
+	line := stripes(amount, size, soft)
+	return func(u, _ float32) float32 { return line(u - shift - 0.5) }
+}
+
+// tooth is the distance to the nearest whole number.
+func tooth(v float32) float32 { return abs(v - float32(floor(v+0.5))) }
+
+// stripes returns how much of a pixel is in stripes around the whole numbers,
+// each as wide as the share of the repetition that it paints.
+func stripes(share, size, soft float32) func(v float32) float32 {
+	half := share * size / 2
+	soft = min(soft, size/2)
+	line := func(d float32) float32 { return band(half+d, soft) - band(d-half, soft) }
+	far := half+soft+0.5 > size // more than the two next to it matter
+	return func(v float32) float32 {
+		d := tooth(v) * size
+		a := line(d) + line(size-d)
+		if far {
+			a += line(size+d) + line(2*size-d)
+		}
+		return min(a, 1)
 	}
+}
+
+// dots returns how much of a pixel is in round dots. Each row of them stands
+// between the dots of the next one, as in print.
+func dots(amount, shift, size, soft float32) func(u, v float32) float32 {
+	apart := size / math.Sqrt2 // from a dot to the next, in a grid that is turned by 45 degrees
+	soft = min(soft, size/2)
+	r, ink := dotRadius(amount, apart, soft)
+	alone := r+soft+0.5 <= apart/2
+	return func(u, v float32) float32 {
+		u -= shift
+		a, b := tooth(u+v)*apart, tooth(u-v)*apart
+		if alone {
+			return band(r-float32(math.Sqrt(float64(a*a+b*b))), soft) * ink
+		}
+		return dotsAround(a, b, r, apart, soft)
+	}
+}
+
+// dotsAround adds up a dot that is a, b away and the three behind.
+func dotsAround(a, b, r, apart, soft float32) float32 {
+	var sum float32
+	for _, x := range [2]float32{a, apart - a} {
+		for _, y := range [2]float32{b, apart - b} {
+			sum += band(r-float32(math.Sqrt(float64(x*x+y*y))), soft)
+		}
+	}
+	return min(sum, 1)
+}
+
+// dotRadius returns how large dots are that cover a share of the area, with
+// the edges that they have, and how strong.
+func dotRadius(share, apart, soft float32) (r, ink float32) {
+	reach := soft + 0.5
+	edge := reach * reach / 5 // what an edge of this width adds, over pi
+	if soft == 0 {
+		edge = 1.0 / 12
+	}
+	square := share * apart * apart / math.Pi
+	r, ink = reach, 1
+	if least := reach*reach + edge; square < least {
+		ink = square / least
+	} else {
+		r = float32(math.Sqrt(float64(square - edge)))
+	}
+	if r+reach <= apart/2 {
+		return r, ink
+	}
+	// They touch. Look for the radius, by the part of the grid that all others
+	// mirror.
+	const steps = 24
+	area := func(r float32) float32 {
+		var sum, all float32
+		for i := range steps {
+			for j := range i + 1 {
+				weight := float32(2)
+				if i == j {
+					weight = 1
+				}
+				a, b := (float32(i)+0.5)*apart/(2*steps), (float32(j)+0.5)*apart/(2*steps)
+				sum += weight * dotsAround(a, b, r, apart, soft)
+				all += weight
+			}
+		}
+		return sum / all
+	}
+	lo, hi := -reach, apart/math.Sqrt2+reach
+	for range 16 {
+		if middle := (lo + hi) / 2; area(middle) < share {
+			lo = middle
+		} else {
+			hi = middle
+		}
+	}
+	if share >= 1 {
+		hi = apart/math.Sqrt2 + reach
+	}
+	return hi, 1
 }
 
 // passTime is how long a shine takes to cross the text, in seconds.
