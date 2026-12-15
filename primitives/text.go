@@ -82,6 +82,7 @@ type textLayout struct {
 	lines      []string
 	lineHeight float32
 	width      float32
+	cut        bool
 }
 
 // Text creates a new text widget with static content.
@@ -261,6 +262,15 @@ func (t *TextWidget) Layout(ctx widget.Context, constraints geometry.Constraints
 	return resultSize
 }
 
+// LayoutProblems reports a text that is cut off. [widget.LayoutProblems]
+// collects it.
+func (t *TextWidget) LayoutProblems() []widget.LayoutProblem {
+	if t.Content() == "" || !t.laidOut.cut {
+		return nil
+	}
+	return []widget.LayoutProblem{{Widget: t, Child: t, Kind: widget.ProblemTextCut}}
+}
+
 // LayoutFlex lets the text get narrower, where it wraps, but not lower, unless it may
 // end in "...".
 func (t *TextWidget) LayoutFlex(horizontal bool) widget.Flex {
@@ -432,7 +442,7 @@ func (t *TextWidget) breakLines(ctx widget.Context, text string, available geome
 		last := len(block.Lines) - 1
 		block.Lines[last] = m.Ellipsize(block.Lines[last], available.Width)
 	}
-	t.laidOut = textLayout{text: text, style: t.style, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width}
+	t.laidOut = textLayout{text: text, style: t.style, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width, cut: block.Truncated && t.style.Overflow != TextOverflowEllipsis}
 }
 
 // Mount creates signal bindings for push-based invalidation.

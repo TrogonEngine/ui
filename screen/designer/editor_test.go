@@ -195,3 +195,28 @@ func TestFileWithMistakes(t *testing.T) {
 		t.Error("an empty file does not start a screen")
 	}
 }
+
+// A text that is cut off is a problem, unless it may end in "...".
+func TestTextThatIsCutOff(t *testing.T) {
+	const long = "Use the thing that you hold"
+	for src, want := range map[string]string{
+		`Column { Button { text: "` + long + `"; width: 90 } }`:                            "Button has no room for all of its text",
+		`Column { Button { text: "` + long + `" } }`:                                       "",
+		`Column { Text { text: "` + long + `"; width: 90 } }`:                              "",
+		`Column { Text { text: "` + long + `"; width: 90; maxLines: 1 } }`:                 "Text has no room for all of its text",
+		`Column { Text { text: "` + long + `"; width: 90; maxLines: 1; ellipsis: true } }`: "",
+		`Column { Text { text: "` + long + `"; width: 90; height: 20 } }`:                  "Text has no room for all of its text",
+	} {
+		ed := NewEditor("a.screen", src, screen.Options{})
+		if ed.Err() != nil {
+			t.Fatal(ed.Err())
+		}
+		var got []string
+		for _, p := range ed.Problems() {
+			got = append(got, p.Node.Type+" "+p.Text)
+		}
+		if s := strings.Join(got, "; "); s != want {
+			t.Errorf("%s\n got %s\nwant %s", src, s, want)
+		}
+	}
+}

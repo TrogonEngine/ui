@@ -65,8 +65,11 @@ func (p LayoutProblem) String() string {
 	if p.Horizontal {
 		side = "wide"
 	}
-	if p.Kind == ProblemEndless {
+	switch p.Kind {
+	case ProblemEndless:
 		return "fills a space without end, so it only gets its own size"
+	case ProblemTextCut:
+		return "has no room for all of its text"
 	}
 	return fmt.Sprintf("needs to be %.0f %s and has %.0f", p.Need, side, p.Have)
 }
@@ -83,6 +86,8 @@ const (
 	// ProblemEndless is a filling widget where nothing limits the space,
 	// such as a list in the direction a scroll view scrolls.
 	ProblemEndless
+	// ProblemTextCut is a text that is cut off, without "..." at its end.
+	ProblemTextCut
 )
 
 func (k LayoutProblemKind) String() string {
@@ -93,6 +98,8 @@ func (k LayoutProblemKind) String() string {
 		return "squeezed"
 	case ProblemEndless:
 		return "endless"
+	case ProblemTextCut:
+		return "text cut"
 	}
 	return unknownStr
 }

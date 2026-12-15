@@ -41,8 +41,10 @@ type Widget struct {
 	clickRec *gesture.ClickRecognizer
 
 	// Styling overrides set via fluent methods.
-	paddingX float32
-	paddingY float32
+	paddingX           float32
+	paddingY           float32
+	textNeeds, textHas float32 // widths of the label and the button, of the last layout
+
 	minWidth float32
 	maxWidth float32
 }
@@ -139,8 +141,18 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 		totalHeight = padY * 2
 	}
 
-	preferred := geometry.Sz(totalWidth, totalHeight)
-	return constraints.Constrain(preferred)
+	size := constraints.Constrain(geometry.Sz(totalWidth, totalHeight))
+	w.textNeeds, w.textHas = textWidth, size.Width
+	return size
+}
+
+// LayoutProblems reports a label that is wider than the button.
+// [widget.LayoutProblems] collects it.
+func (w *Widget) LayoutProblems() []widget.LayoutProblem {
+	if w.textNeeds <= w.textHas+.5 {
+		return nil
+	}
+	return []widget.LayoutProblem{{Widget: w, Child: w, Kind: widget.ProblemTextCut, Horizontal: true, Need: w.textNeeds, Have: w.textHas}}
 }
 
 // LayoutFlex keeps the widget at its own size when space runs short.
