@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A dropdown follows its signal** — an index that the application sets in the signal of `dropdown.SelectedSignal` shows, also after the dropdown was made.
 - **`offscreen.Window` rests after an animation** — it never cleared the wish for another frame, so it drew forever after the first one.
 - **Repaint boundaries in a window in memory** — a clean boundary was missing from its first frame, and at fractional scales boundaries and the pictures in them stood between pixels.
 - **`primitives.RepaintBoundary` at other scales** — its scene now knows the display's scale, and an animation inside it goes on.

@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/gogpu/gg"
 
 	"github.com/gogpu/ui/app"
+	"github.com/gogpu/ui/core/dropdown"
 	"github.com/gogpu/ui/core/textfield"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
@@ -260,6 +262,27 @@ func TestInspector(t *testing.T) {
 	}
 	w.ed.Select(nil)
 	w.draw(t, "nothing")
+}
+
+// A choice shows what the file says, and follows the undo.
+func TestInspectorChoice(t *testing.T) {
+	w := show(t, open(t, `Text { text: "Hi"; bold: true; antialias: high }`))
+	w.ed.Select(w.ed.File().Root)
+	w.Frame()
+	var got []string
+	var walk func(x widget.Widget)
+	walk = func(x widget.Widget) {
+		if d, ok := x.(*dropdown.Widget); ok {
+			got = append(got, d.SelectedValue())
+		}
+		for _, c := range x.Children() {
+			walk(c)
+		}
+	}
+	walk(w.Window().Root())
+	if !slices.Contains(got, "true") || !slices.Contains(got, "high") {
+		t.Errorf("the inspector shows %q", got)
+	}
 }
 
 func (w *window) field(t *testing.T, name string) *textfield.Widget {

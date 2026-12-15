@@ -34,6 +34,7 @@ type Widget struct {
 	state         interactionState
 	open          bool
 	selectedIndex int
+	signalIndex   int         // what the signal last had
 	menuWidget    *menuWidget // active menu widget (nil when closed)
 
 	// Gesture recognizer for trigger click handling (ADR-049).
@@ -67,6 +68,7 @@ func New(opts ...Option) *Widget {
 	// If a signal is provided, initialize from it.
 	if w.cfg.signal != nil {
 		w.selectedIndex = w.cfg.signal.Get()
+		w.signalIndex = w.selectedIndex
 	}
 
 	// Create ClickRecognizer for gesture arena participation (ADR-049).
@@ -149,10 +151,11 @@ func (w *Widget) Children() []widget.Widget {
 	return nil
 }
 
-// resolvedItems returns the current items and clamps the selected index so it
-// stays valid for them.
+// resolvedItems returns the current items. It takes over an index that the
+// application has set in the signal, and clamps it so that it stays valid for
+// the items.
 //
-// Clamping is lazy, on read, rather than in the items signal callback: the
+// Both are lazy, on read, rather than in the items signal callback: the
 // callback may run on another goroutine, while the widget's own state belongs
 // to the frame that reads it. The first read after a change (a draw, a query,
 // or the next Open) fixes the index and paints the matching label.
@@ -166,6 +169,11 @@ func (w *Widget) resolvedItems() []ItemDef {
 // has nothing to select, so the selection resets to -1, the package's "no
 // selection" value, and the trigger falls back to the placeholder.
 func (w *Widget) clampSelectedIndex(count int) {
+	if w.cfg.signal != nil {
+		if i := w.cfg.signal.Get(); i != w.signalIndex {
+			w.selectedIndex, w.signalIndex = max(i, -1), i
+		}
+	}
 	if count == 0 {
 		w.selectedIndex = -1
 		return
@@ -200,6 +208,7 @@ func (w *Widget) SetSelectedIndex(index int) {
 	}
 	w.selectedIndex = index
 	if w.cfg.signal != nil {
+		w.signalIndex = index
 		w.cfg.signal.Set(index)
 	}
 }
@@ -335,6 +344,7 @@ func (w *Widget) selectItem(ctx widget.Context, index int) {
 
 	// Update signal if bound.
 	if w.cfg.signal != nil {
+		w.signalIndex = index
 		w.cfg.signal.Set(index)
 	}
 
