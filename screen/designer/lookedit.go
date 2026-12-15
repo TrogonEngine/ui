@@ -301,7 +301,7 @@ func (e *Editor) DoneLook() error {
 	}
 	e.closeLook()
 	if changed {
-		e.Say(l.name + " is saved.")
+		e.tell(l.name + " is saved.")
 	}
 	return nil
 }
@@ -464,7 +464,7 @@ func (e *Editor) deleteLook(name string) error {
 		return err
 	}
 	e.formsChanged()
-	e.Say(name + " is deleted.")
+	e.tell(name + " is deleted.")
 	return nil
 }
 
@@ -527,7 +527,7 @@ func (e *Editor) makeLook(name string, edit bool, from func() (*newLook, error))
 	}
 	e.formsChanged()
 	if !edit {
-		e.Say(name + " is one of the looks now.")
+		e.tell(name + " is one of the looks now.")
 		return nil
 	}
 	if err := e.editLook(name); err != nil {

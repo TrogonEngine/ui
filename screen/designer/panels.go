@@ -474,7 +474,7 @@ func NewStatus(ed *Editor, s Style) widget.Widget {
 		said, fine := "", false
 		switch problems := ed.Problems(); {
 		case ed.Message() != "":
-			said = ed.Message()
+			said, fine = ed.Message(), ed.Message() == ed.told
 		case ed.Err() != nil:
 			said = ed.Err().Error()
 		case len(problems) > 0:

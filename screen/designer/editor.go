@@ -53,6 +53,7 @@ type Editor struct {
 	selected screen.Path // nil is nothing
 	problems []Problem
 	message  string
+	told     string // the last message that is no mistake
 
 	undo, redo []step
 	merge      string // what the last step may be merged with
@@ -411,6 +412,9 @@ func (e *Editor) Message() string { return e.message }
 
 // Say shows a message in the status line until the next change.
 func (e *Editor) Say(message string) { e.message = message; e.notify() }
+
+// tell says what was done, which is no mistake.
+func (e *Editor) tell(message string) { e.told = message; e.Say(message) }
 
 // Problems returns what does not fit at the current size.
 func (e *Editor) Problems() []Problem { return e.problems }
