@@ -144,6 +144,14 @@ type renderLoop struct {
 	// reuses PictureLayerImpl/OffsetLayerImpl objects for unchanged boundaries.
 	// Nil on first frame or after releaseBoundaryTextures (close).
 	layerTree *compositor.OffsetLayerImpl
+	// mainLayerCount is the number of layerTree children that belong to the
+	// main tree; the overlay layers follow them.
+	mainLayerCount int
+
+	// hostTarget is set when the loop draws into a frame the host owns
+	// (Renderer). The root boundary then paints no theme background and is
+	// blended like any other layer, so the host's content shows through.
+	hostTarget bool
 
 	// Diagnostic counters (reset each frame, logged with GOGPU_DEBUG_DAMAGE=1).
 	frameCounter int // monotonic frame counter for diagnostic logging
@@ -286,6 +294,14 @@ func (rl *renderLoop) draw(dc *gogpu.Context) { //nolint:gocyclo,cyclop,gocognit
 	cc.BeginGPUFrame()
 	cc.ResetFrameDamage()
 
+	rl.present(dc, win, cc, cw, ch, rl.renderBoundaries(win, cc))
+}
+
+// renderBoundaries paints the dirty boundaries of the main tree and the
+// overlays, brings the persistent Layer Tree up to date and renders every
+// dirty boundary into its offscreen texture. It returns the dirty regions
+// captured before painting cleared them; the caller composites the textures.
+func (rl *renderLoop) renderBoundaries(win *app.Window, cc *gg.Context) []geometry.Rect {
 	// ADR-007 Phase 7: Per-boundary GPU textures.
 	//
 	// Each RepaintBoundary rendered into its own offscreen GPU texture.
@@ -398,6 +414,7 @@ func (rl *renderLoop) draw(dc *gogpu.Context) { //nolint:gocyclo,cyclop,gocognit
 	// builds from scratch; subsequent frames update in place.
 	rl.layerTree = app.UpdateLayerTree(root, rl.layerTree)
 	layerTree := rl.layerTree
+	rl.mainLayerCount = len(layerTree.Children())
 
 	// ADR-029 Phase E: Append overlay boundaries to Layer Tree.
 	// Overlays are appended AFTER main tree children → composite on top
@@ -426,10 +443,15 @@ func (rl *renderLoop) draw(dc *gogpu.Context) { //nolint:gocyclo,cyclop,gocognit
 	cc.SetDamageTracking(false)
 	rl.renderBoundaryTexturesFromTree(layerTree, cc)
 	cc.SetDamageTracking(true)
+	return prePaintDirtyRegions
+}
 
+// present composites the boundary textures onto the window surface, tracks
+// the frame's damage and presents it.
+func (rl *renderLoop) present(dc *gogpu.Context, win *app.Window, cc *gg.Context, cw, ch int, prePaintDirtyRegions []geometry.Rect) { //nolint:gocyclo,cyclop // damage and present paths of the render loop
 	// Compositor: blit all boundary textures onto surface (walk Layer Tree).
 	// Overlays are last in the tree → blit on top of main content.
-	rl.compositeTexturesFromTree(layerTree, cc, cw, ch)
+	rl.compositeTexturesFromTree(rl.layerTree, cc, cw, ch)
 
 	// Re-add SURFACE damage so gg debug overlay (GOGPU_DEBUG_DAMAGE=1)
 	// shows correct green rects. Two sources:
@@ -681,6 +703,15 @@ func (rl *renderLoop) renderSingleBoundaryFromLayer(pic *compositor.PictureLayer
 			pic.IsDirty(), pic.IsScreenOriginValid())
 	}
 
+	if rl.hostTarget {
+		// An empty scene is never flushed, so its texture would keep the last
+		// content (or none was ever written) and cover the host's frame.
+		if sc, ok := pic.Picture().(*scene.Scene); ok && sc != nil && sc.IsEmpty() {
+			rl.dropBoundaryTexture(pic.BoundaryCacheKey())
+			return
+		}
+	}
+
 	entry := rl.ensureBoundaryTexture(pic.BoundaryCacheKey(), bw, bh, cc)
 
 	// Detect fresh recordings via scene version. Skip re-rendering clean textures.
@@ -788,7 +819,7 @@ func (rl *renderLoop) isBoundaryClean(entry *boundaryTexEntry, pic *compositor.P
 // flushBoundaryToTexture renders a boundary's scene into its offscreen GPU texture.
 func (rl *renderLoop) flushBoundaryToTexture(pic *compositor.PictureLayerImpl, entry *boundaryTexEntry, cachedScene *scene.Scene, cc *gg.Context, bw, bh int) {
 	// Root boundary: draw theme background before scene content.
-	if pic.IsRoot() {
+	if pic.IsRoot() && !rl.hostTarget {
 		win := rl.uiApp.Window()
 		bg := win.ThemeBackground()
 		cc.SetRGBA(float64(bg.R), float64(bg.G), float64(bg.B), float64(bg.A))
@@ -826,6 +857,9 @@ func (rl *renderLoop) trackBoundaryDamage(pic *compositor.PictureLayerImpl, bw, 
 				rl.frameCounter, pic.BoundaryCacheKey())
 		}
 		return
+	}
+	if rl.hostTarget {
+		return // a Renderer recomposes the whole UI into every frame
 	}
 	origin := pic.ScreenOrigin()
 	if isDebugDamageEnabled() {
@@ -945,7 +979,7 @@ func (rl *renderLoop) blitPictureLayer(pic *compositor.PictureLayerImpl, cc *gg.
 	}
 
 	switch {
-	case pic.IsRoot():
+	case pic.IsRoot() && !rl.hostTarget:
 		cc.DrawGPUTextureBase(entry.texture, x, y, bw, bh)
 
 	case opacity < 1.0:
@@ -1015,15 +1049,39 @@ func collectLiveKeys(layer compositor.Layer, keys map[uint64]bool) {
 // syncDeviceScale resets every cache whose contents or allocation depends on
 // device pixels. It returns true when a new scale was applied.
 func (rl *renderLoop) syncDeviceScale(scale float64) bool {
-	if scale <= 0 || rl.canvas.DeviceScale() == scale {
+	return rl.syncScale(rl.canvas, scale)
+}
+
+// deviceScaler is the scale state shared by ggcanvas.Canvas and gg.Context.
+type deviceScaler interface {
+	DeviceScale() float64
+	SetDeviceScale(scale float64)
+}
+
+// syncScale applies scale to target and resets every cache that depends on
+// device pixels. It returns true when a new scale was applied.
+func (rl *renderLoop) syncScale(target deviceScaler, scale float64) bool {
+	if scale <= 0 || target.DeviceScale() == scale {
 		return false
 	}
 
-	rl.canvas.SetDeviceScale(scale)
+	target.SetDeviceScale(scale)
 	rl.releaseBoundaryTextures()
 	rl.uiApp.Window().HandleScaleChange(scale)
 	rl.fullRedrawNeeded = true
 	return true
+}
+
+// dropBoundaryTexture frees the texture of one boundary, if it has one.
+func (rl *renderLoop) dropBoundaryTexture(key uint64) {
+	entry := rl.boundaryTextures[key]
+	if entry == nil {
+		return
+	}
+	if entry.release != nil {
+		entry.release()
+	}
+	delete(rl.boundaryTextures, key)
 }
 
 // releaseBoundaryTextures frees all offscreen GPU textures.
