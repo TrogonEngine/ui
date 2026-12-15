@@ -20,6 +20,7 @@ type field struct {
 	// slopeX and slopeY point to where dist grows, a little smoothed. They
 	// are shorter than 1 where edges from several sides meet.
 	slopeX, slopeY []float32
+	steep          bool // every picture needs them
 	// alpha and blur of each letter, or nil if all letters fully show.
 	alpha, blur []float32
 	// core is the largest distance in the letters, and cores in each of them.

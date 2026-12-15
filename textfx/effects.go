@@ -49,6 +49,7 @@ func (r *Renderer) plan(l *layout, effects []Effect, scale float32) *plan {
 			s = p.reflection(e, len(p.steps))
 		case Func:
 			r.field.addSlopes(r)
+			r.field.steep = true
 			s = p.custom(e)
 		default:
 			continue

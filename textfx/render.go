@@ -20,6 +20,7 @@ type Renderer struct {
 	layers  map[layerKey]*layer
 	spare   [][]float32
 	spareI  [][]int32
+	taken   bool // some of the spare memory was of use
 	rows    []*canvas
 	mixes   mixes
 }
@@ -111,6 +112,7 @@ func (r *Renderer) draw(t *Text, effects []Effect, size geometry.Size, scale flo
 		}
 		l.used = false
 	}
+	r.trim()
 	if img == nil {
 		return nil, image.Point{}
 	}
@@ -165,8 +167,15 @@ func (r *Renderer) reset() {
 }
 
 // floats returns n numbers of any value.
-func (r *Renderer) floats(n int) []float32 { return take(&r.spare, n) }
-func (r *Renderer) ints(n int) []int32     { return take(&r.spareI, n) }
+func (r *Renderer) floats(n int) []float32 {
+	r.taken = true
+	return take(&r.spare, n)
+}
+
+func (r *Renderer) ints(n int) []int32 {
+	r.taken = true
+	return take(&r.spareI, n)
+}
 
 func (r *Renderer) free(b []float32)   { give(&r.spare, b) }
 func (r *Renderer) freeInts(b []int32) { give(&r.spareI, b) }
@@ -179,6 +188,23 @@ func take[T any](spare *[][]T, n int) []T {
 		}
 	}
 	return make([]T, n)
+}
+
+// trim lets go of memory after a picture: of everything for a very large one,
+// and else bit by bit while nothing needs it.
+func (r *Renderer) trim() {
+	const large = 1 << 22
+	if f := r.field; f.w*f.h > large {
+		if !f.steep {
+			f.slopeX, f.slopeY = nil, nil
+		}
+		r.spare, r.spareI = nil, nil
+	}
+	if !r.taken {
+		r.spare = slices.Delete(r.spare, 0, (len(r.spare)+1)/2)
+		r.spareI = slices.Delete(r.spareI, 0, (len(r.spareI)+1)/2)
+	}
+	r.taken = false
 }
 
 func give[T any](spare *[][]T, b []T) {
