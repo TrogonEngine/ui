@@ -232,10 +232,11 @@ func cleanWhole(e Effect) Effect {
 	return nil
 }
 
-// cleanAlive cleans the effects that fill the letters, or the air around them.
+// rate returns a speed that is 1 without a number, and 0 below it.
+func rate(v float32) float32 { return num(or(v, 1), 0, maxSpeed, 1) }
+
+// cleanAlive cleans the effects that show a part of the text, or copies of it.
 func cleanAlive(e Effect) Effect {
-	// rate returns a speed that is 1 without a number, and 0 below it.
-	rate := func(v float32) float32 { return num(or(v, 1), 0, maxSpeed, 1) }
 	switch e := e.(type) {
 	case Trace:
 		e.Amount, e.Width, e.Paint = part(e.Amount), length(or(e.Width, 2)), cleanPaint(e.Paint)
@@ -251,6 +252,29 @@ func cleanAlive(e Effect) Effect {
 		if e.Level > 0 {
 			return e
 		}
+	case Echo:
+		if e.Count == 0 {
+			e.Count = 4
+		}
+		e.Count = min(e.Count, 16)
+		e.X, e.Y, e.Grow = offset(e.X), offset(e.Y), num(e.Grow, -90, 100, 0)
+		e.Fade, e.Speed, e.Paint = part(or(e.Fade, 0.4)), speed(e.Speed), cleanPaint(e.Paint)
+		if e.Count > 0 && e.Fade < 1 && (e.X != 0 || e.Y != 0 || e.Grow != 0) {
+			return e
+		}
+	case Pixelate:
+		if e.Size = length(or(e.Size, 6)); e.Size > 0 {
+			return e
+		}
+	default:
+		return cleanAir(e)
+	}
+	return nil
+}
+
+// cleanAir cleans the effects that fill the air around the letters.
+func cleanAir(e Effect) Effect {
+	switch e := e.(type) {
 	case Particles:
 		e.Amount, e.Size = part(or(e.Amount, 0.5)), length(or(e.Size, 3))
 		e.Reach, e.Speed = length(or(e.Reach, 24)), rate(e.Speed)
@@ -278,20 +302,6 @@ func cleanAlive(e Effect) Effect {
 		e.Amount, e.Speed = part(or(e.Amount, 0.5)), rate(e.Speed)
 		e.Paint = cleanPaint(e.Paint)
 		if e.Reach > 0 && e.Width > 0 && e.Amount > 0 {
-			return e
-		}
-	case Echo:
-		if e.Count == 0 {
-			e.Count = 4
-		}
-		e.Count = min(e.Count, 16)
-		e.X, e.Y, e.Grow = offset(e.X), offset(e.Y), num(e.Grow, -90, 100, 0)
-		e.Fade, e.Speed, e.Paint = part(or(e.Fade, 0.4)), speed(e.Speed), cleanPaint(e.Paint)
-		if e.Count > 0 && e.Fade < 1 && (e.X != 0 || e.Y != 0 || e.Grow != 0) {
-			return e
-		}
-	case Pixelate:
-		if e.Size = length(or(e.Size, 6)); e.Size > 0 {
 			return e
 		}
 	}

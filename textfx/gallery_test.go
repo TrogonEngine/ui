@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -230,6 +231,33 @@ func TestGallery(t *testing.T) {
 		}
 		save(t, filepath.Join(dir, fmt.Sprintf("singles@%gx.png", scale)), sheet(one, 6))
 	}
+	var frames []*image.RGBA
+	for _, l := range singles() {
+		for i := range 8 {
+			if f, ok := l.moment(i, 8); ok {
+				frames = append(frames, f.show(t, 1.5))
+			}
+		}
+	}
+	save(t, filepath.Join(dir, "motion-effects.png"), sheet(frames, 8))
+}
+
+// moment returns one of many frames of a look that moves the letters or lets
+// them appear.
+func (l look) moment(i, many int) (look, bool) {
+	l.effects = slices.Clone(l.effects)
+	for j, e := range l.effects {
+		switch e := e.(type) {
+		case Move:
+			l.at = time.Second * time.Duration(i) / time.Duration(many)
+			return l, true
+		case Reveal:
+			e.Amount = float32(i+1) / float32(many)
+			l.effects[j] = e
+			return l, true
+		}
+	}
+	return l, false
 }
 
 // sheet puts pictures next to each other.

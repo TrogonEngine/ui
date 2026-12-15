@@ -106,7 +106,9 @@ func (p *plan) swell(e Liquid, seed uint32, lift float32) []float32 {
 	// Almost empty and almost full it gets calm.
 	calm := smooth(min(e.Level, 1-e.Level) * 12)
 	wave := e.Wave * p.scale * calm
-	level := lerp(float32(ink.Max.Y)+1, float32(ink.Min.Y)-1-e.Foam*p.scale-p.scale, e.Level) - float32(f.rect.Min.Y) - lift*calm
+	// Empty and full leave room for soft edges.
+	room := 0.5 + 0.01*high
+	level := lerp(float32(ink.Max.Y)+room, float32(ink.Min.Y)-room-2*e.Foam*p.scale, e.Level) - float32(f.rect.Min.Y) - lift*calm
 	now := p.now * float64(e.Speed)
 	out := make([]float32, f.w)
 	type one struct{ long, high, rate float64 }
@@ -135,7 +137,7 @@ func (p *plan) liquid(r *Renderer, e Liquid) step {
 	front := p.swell(e, 3, 0)
 	back := p.swell(e, 8, 0.7*e.Wave*p.scale)
 	foam := e.Foam * p.scale
-	climb := 1.2 * p.scale // how high it climbs at a wall
+	climb := 0.02 * p.lineHeight() // how high it climbs at a wall
 	if e.Level >= 1 || f.hard {
 		climb = 0
 	}

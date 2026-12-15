@@ -52,26 +52,10 @@ func (r *Renderer) plan(l *layout, effects []Effect, scale float32) *plan {
 			r.field.addSlopes(r, true)
 			r.field.steep = true
 			s = p.custom(e)
-		case Trace:
-			s = p.trace(r, e)
-		case Wipe:
-			s = p.wipe(r, e)
-		case Liquid:
-			s = p.liquid(r, e)
-		case Particles:
-			s = p.particles(r, e)
-		case Veil:
-			s = p.veil(r, e)
-		case Flame:
-			s = p.flame(r, e, filled)
-		case Lightning:
-			s = p.lightning(r, e)
-		case Echo:
-			s = p.echo(r, e)
-		case Pixelate:
-			s = p.pixelate(r, e)
 		default:
-			continue
+			if s = p.alive(r, e, filled); s == nil {
+				continue
+			}
 		}
 		p.steps = append(p.steps, s)
 	}
@@ -79,6 +63,31 @@ func (r *Renderer) plan(l *layout, effects []Effect, scale float32) *plan {
 		p.steps = append(p.steps, p.joinFace)
 	}
 	return p
+}
+
+// alive plans the effects that fill the letters, the air around them, or all.
+func (p *plan) alive(r *Renderer, e Effect, filled bool) step {
+	switch e := e.(type) {
+	case Trace:
+		return p.trace(r, e)
+	case Wipe:
+		return p.wipe(r, e)
+	case Liquid:
+		return p.liquid(r, e)
+	case Particles:
+		return p.particles(r, e)
+	case Veil:
+		return p.veil(r, e)
+	case Flame:
+		return p.flame(r, e, filled)
+	case Lightning:
+		return p.lightning(r, e)
+	case Echo:
+		return p.echo(r, e)
+	case Pixelate:
+		return p.pixelate(r, e)
+	}
+	return nil
 }
 
 // onFace reports whether an effect paints on the letters and nowhere else.

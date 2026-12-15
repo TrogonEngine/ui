@@ -63,7 +63,7 @@ func (p *plan) bolts(e Lightning) []bolt {
 	reach, width := e.Reach*p.scale, max(e.Width*p.scale, 0.6)
 	ink := l.ink
 	long := float32(ink.Dx()) / max(p.lineHeight(), 1) * float32(l.lines)
-	many := min(int(e.Amount*(4*long+4)+0.999), mostBolts)
+	many := min(int(e.Amount*(6*long+6)+0.999), mostBolts)
 	halo := min(width*haloWidth, width/2+mostHalo*p.scale)
 	// Bolts with a wide light are few, or else they would all lie on each other.
 	x0, y0, x1, y1 := p.region(reach)
