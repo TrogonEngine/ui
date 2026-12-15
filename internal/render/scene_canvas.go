@@ -31,6 +31,9 @@ type SceneCanvas struct {
 	clipStack []geometry.Rect
 	// Current clip bounds (intersection of all pushed clips).
 	currentClip geometry.Rect
+	// Those of the pushed clips alone, without the edge of the scene.
+	pushedStack []geometry.Rect
+	pushedClip  geometry.Rect
 
 	// Transform stack: stores cumulative offsets for each PushTransform.
 	transformStack []geometry.Point
@@ -447,6 +450,12 @@ func (c *SceneCanvas) PushClip(r geometry.Rect) {
 	r = c.applyTransform(r)
 	c.clipStack = append(c.clipStack, c.currentClip)
 	c.currentClip = c.currentClip.Intersection(r)
+	c.pushedStack = append(c.pushedStack, c.pushedClip)
+	if len(c.pushedStack) == 1 {
+		c.pushedClip = r
+	} else {
+		c.pushedClip = c.pushedClip.Intersection(r)
+	}
 
 	clipShape := scene.NewRectShape(r.Min.X, r.Min.Y, r.Width(), r.Height())
 	c.sc.PushClip(clipShape)
@@ -471,6 +480,8 @@ func (c *SceneCanvas) PopClip() {
 	lastIdx := len(c.clipStack) - 1
 	c.currentClip = c.clipStack[lastIdx]
 	c.clipStack = c.clipStack[:lastIdx]
+	c.pushedClip = c.pushedStack[lastIdx]
+	c.pushedStack = c.pushedStack[:lastIdx]
 
 	c.sc.PopClip()
 }
@@ -523,6 +534,13 @@ func (c *SceneCanvas) SetDeviceScale(scale float32) { c.deviceScale = scale }
 // ClipBounds returns the current clip rectangle.
 func (c *SceneCanvas) ClipBounds() geometry.Rect {
 	return c.currentClip
+}
+
+// PushedClip returns the intersection of the pushed clips, which unlike
+// [SceneCanvas.ClipBounds] can be larger than the scene. It returns false if
+// there are none.
+func (c *SceneCanvas) PushedClip() (geometry.Rect, bool) {
+	return c.pushedClip, len(c.pushedStack) > 0
 }
 
 // ReplayScene merges a child scene into this canvas's parent scene

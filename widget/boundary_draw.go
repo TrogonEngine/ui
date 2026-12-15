@@ -126,6 +126,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 		}
 		canvas.PopTransform()
 
+		PlaceSkippedBoundaries(w)
 		drawChildBoundaries(w, ctx, canvas, stats, true)
 		return
 	}
@@ -160,7 +161,6 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	UseTextFonts(ctx, recorder)
 	StampScreenOrigin(w, canvas)
 	recorder.PushTransform(over.TopLeft().Sub(bounds.Min))
-	hideChildBoundaries(w)
 
 	// Clear dirty BEFORE Draw so we can detect re-dirtying during Draw.
 	// Animated widgets (spinner) call SetNeedsRedraw(true) inside Draw
@@ -176,7 +176,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	if ds, ok := w.(dirtySuppressor); ok {
 		ds.SetSuppressDirtyCallback(true)
 	}
-	w.Draw(ctx, recorder)
+	RecordSkippedBoundaries(w, func() { w.Draw(ctx, recorder) })
 	if ds, ok := w.(dirtySuppressor); ok {
 		ds.SetSuppressDirtyCallback(false)
 	}
@@ -190,6 +190,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	canvas.PushTransform(bounds.Min.Sub(over.TopLeft()))
 	canvas.ReplayScene(cachedScene)
 	canvas.PopTransform()
+	PlaceSkippedBoundaries(w)
 	drawChildBoundaries(w, ctx, canvas, stats, false)
 }
 
@@ -200,70 +201,4 @@ func sceneCorner(w Widget) geometry.Point {
 		return b.SceneOverflow().TopLeft()
 	}
 	return geometry.Point{}
-}
-
-// eachChildBoundary calls fn for the closest boundaries below w, with the
-// context that they are drawn with.
-func eachChildBoundary(w Widget, ctx Context, fn func(Widget, boundaryWidget, Context)) {
-	ctx = scopeContext(w, ctx)
-	for _, child := range w.Children() {
-		if v, ok := child.(interface{ IsVisible() bool }); child == nil || ok && !v.IsVisible() {
-			continue
-		}
-		if bw, ok := child.(boundaryWidget); ok && bw.IsRepaintBoundary() {
-			fn(child, bw, ctx)
-			continue
-		}
-		eachChildBoundary(child, ctx, fn)
-	}
-}
-
-// skippedBoundary is what a recording notes of a boundary that it skips.
-type skippedBoundary interface {
-	HasCompositorClip() bool
-	CompositorClip() geometry.Rect
-	SetCompositorClip(geometry.Rect)
-	IsScreenOriginValid() bool
-	ScreenOrigin() geometry.Point
-}
-
-// hideChildBoundaries forgets where the boundaries below w were visible. The
-// recording of w, which skips them, notes it again for those it comes by.
-func hideChildBoundaries(w Widget) {
-	eachChildBoundary(w, nil, func(child Widget, _ boundaryWidget, _ Context) {
-		if c, ok := child.(skippedBoundary); ok && c.HasCompositorClip() {
-			c.SetCompositorClip(geometry.Rect{})
-		}
-	})
-}
-
-// drawChildBoundaries draws the boundaries below w on top of its scene, which
-// leaves them out, where its recording came by them. A canvas that records
-// leaves them to the compositor. replayed tells that the scene is an old one.
-func drawChildBoundaries(w Widget, ctx Context, canvas Canvas, stats *DrawStats, replayed bool) {
-	if br, ok := canvas.(BoundaryRecorder); ok && br.IsBoundaryRecording() {
-		return
-	}
-	eachChildBoundary(w, ctx, func(child Widget, bw boundaryWidget, ctx Context) {
-		c, ok := child.(skippedBoundary)
-		if !ok || !c.IsScreenOriginValid() {
-			return // never shown, such as on a tab that was not opened yet
-		}
-		bounds := bw.Bounds()
-		here := canvas.TransformOffset().Add(canvas.ScreenOriginBase())
-		place := geometry.FromPointSize(c.ScreenOrigin(), bounds.Size())
-		if c.HasCompositorClip() {
-			clip := c.CompositorClip()
-			if clip.IsEmpty() || !clip.Intersects(place) && !clip.Intersects(place.Inset(PaintOverflow(child).Negate())) {
-				return // also keeps what is animated there from running
-			}
-			canvas.PushClip(clip.Translate(here.Negate()))
-			defer canvas.PopClip()
-		} else if !replayed || !bw.IsSceneDirty() {
-			return // its container drew it into the scene of w
-		}
-		canvas.PushTransform(place.Min.Sub(bounds.Min).Sub(here))
-		drawBoundaryWidget(child, ctx, canvas, stats)
-		canvas.PopTransform()
-	})
 }

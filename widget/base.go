@@ -92,6 +92,7 @@ type WidgetBase struct {
 	// (e.g., ListView items scrolled outside ScrollView bounds).
 	compositorClip    geometry.Rect
 	hasCompositorClip bool
+	skipped           skippedBoundaries // below this widget, if it has a recorded scene
 
 	// --- Layout cache (ADR-032 Phase 1) ---
 	// Caches the most recent Layout() result keyed by the input constraints so

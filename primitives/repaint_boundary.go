@@ -432,6 +432,7 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 			dc.SetDamageTracking(true)
 		}
 		canvas.PopTransform()
+		widget.DrawSkippedBoundaries(rb, ctx, canvas, true)
 		return
 	}
 
@@ -453,7 +454,7 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	recorder := internalRender.NewSceneCanvas(rb.cachedScene.(*scene.Scene), w+int(rb.over.Horizontal()), h+int(rb.over.Vertical()))
 	recorder.SetDeviceScale(scale)
 	corner := bounds.Min.Sub(rb.over.TopLeft())
-	recorder.SetScreenOriginBase(canvas.TransformOffset().Add(canvas.ScreenOriginBase()).Add(corner))
+	recorder.SetScreenOriginBase(rb.ScreenOrigin().Sub(rb.over.TopLeft()))
 	widget.UseTextFonts(ctx, recorder)
 
 	// Before the drawing, so that a child that is animated can ask for the
@@ -462,7 +463,7 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	rb.boundaryDirty = false
 	rb.recording = true
 	recorder.PushTransform(rb.over.TopLeft())
-	rb.child.Draw(ctx, recorder)
+	widget.RecordSkippedBoundaries(rb, func() { rb.child.Draw(ctx, recorder) })
 	recorder.PopTransform()
 	rb.recording = false
 	recorder.Close()
@@ -478,6 +479,7 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	canvas.PushTransform(corner)
 	canvas.ReplayScene(rb.cachedScene)
 	canvas.PopTransform()
+	widget.DrawSkippedBoundaries(rb, ctx, canvas, false)
 }
 
 // recordCacheHit increments the cache hit counter and records the hit

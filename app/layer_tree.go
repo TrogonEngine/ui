@@ -464,6 +464,7 @@ func paintBoundaryWithDepth(w widget.Widget, ctx widget.Context, _ int) {
 		if (bi.IsSceneDirty() || bi.CachedScene() == nil) && isBoundaryVisible(bi) {
 			recordBoundary(bi, ctx)
 		}
+		widget.PlaceSkippedBoundaries(w)
 
 		paintChildBoundaries(w, ctx)
 		return
@@ -588,7 +589,7 @@ func recordBoundary(bi boundaryInfo, ctx widget.Context) {
 
 	// Record in local coordinates.
 	recorder.PushTransform(over.TopLeft().Sub(bounds.Min))
-	bi.Draw(ctx, recorder)
+	widget.RecordSkippedBoundaries(bi, func() { bi.Draw(ctx, recorder) })
 	recorder.PopTransform()
 
 	if ds, ok := bi.(dirtySuppressor); ok {

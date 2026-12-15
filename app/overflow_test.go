@@ -6,10 +6,12 @@ import (
 
 	"github.com/gogpu/gg"
 	"github.com/gogpu/ui/compositor"
+	"github.com/gogpu/ui/core/scrollview"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/internal/render"
 	"github.com/gogpu/ui/primitives"
+	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/widget"
 )
 
@@ -139,5 +141,38 @@ func TestOverflow_VisibleByItsGlow(t *testing.T) {
 	PaintBoundaryLayersWithContext(g, nil, widget.NewContext())
 	if g.draws != 1 {
 		t.Error("it was painted out of view")
+	}
+}
+
+// A boundary that moves takes everything in it along without drawing it again,
+// and the clip around it holds for the boundaries in it too.
+func TestNestedBoundaries_Move(t *testing.T) {
+	g := newGlowing(0)
+	plain := newGlowing(0) // in the scene of the row
+	g.SetRepaintBoundary(true)
+	row := primitives.VBox(g, plain)
+	row.SetRepaintBoundary(true)
+	y := state.NewSignal[float32](0)
+	root := primitives.VBox(primitives.Sized(scrollview.New(
+		primitives.VBox(primitives.Sized(primitives.Box(), primitives.Fixed(20), primitives.Fixed(50)), row, primitives.Sized(primitives.Box(), primitives.Fixed(20), primitives.Fixed(400))),
+		scrollview.ScrollYSignal(y)), primitives.Fixed(100), primitives.Fixed(80)))
+	root.SetRepaintBoundary(true)
+	ctx := widget.NewContext()
+	widget.LayoutChild(root, ctx, geometry.Tight(geometry.Sz(100, 100)))
+	view := geometry.NewRect(0, 0, 100, 80)
+	for _, s := range []float32{0, 30, 60, 10} {
+		y.Set(s)
+		root.InvalidateScene()
+		PaintBoundaryLayersWithContext(root, nil, ctx)
+		at := geometry.Pt(0, 50-s)
+		if g.ScreenOrigin() != at || plain.ScreenOrigin() != at.Add(geometry.Pt(0, 20)) {
+			t.Errorf("scrolled by %v: the widgets are at %v and %v", s, g.ScreenOrigin(), plain.ScreenOrigin())
+		}
+		if clip := g.CompositorClip(); !view.ContainsRect(clip) || clip.IsEmpty() {
+			t.Errorf("scrolled by %v: the clip is %v", s, clip)
+		}
+	}
+	if plain.draws != 1 {
+		t.Errorf("the row was drawn %d times", plain.draws)
 	}
 }

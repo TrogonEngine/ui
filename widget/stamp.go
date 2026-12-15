@@ -58,7 +58,9 @@ func StampScreenOrigin(child Widget, canvas Canvas) {
 //
 // The clip rect from the canvas is in the recording coordinate system
 // (local to the parent boundary). We convert to screen space by adding
-// the canvas's screenOriginBase.
+// the canvas's screenOriginBase. The edge of the recording itself does not
+// count, if the canvas can tell it from the clips of containers: the child has
+// a scene of its own, and what it paints may reach further.
 func stampCompositorClip(child Widget, canvas Canvas) {
 	type clipSetter interface {
 		SetCompositorClip(geometry.Rect)
@@ -69,6 +71,12 @@ func stampCompositorClip(child Widget, canvas Canvas) {
 	}
 
 	localClip := canvas.ClipBounds()
+	if c, ok := canvas.(interface{ PushedClip() (geometry.Rect, bool) }); ok {
+		if localClip, ok = c.PushedClip(); !ok {
+			setter.SetCompositorClip(everywhere)
+			return
+		}
+	}
 	base := canvas.ScreenOriginBase()
 	screenClip := geometry.Rect{
 		Min: localClip.Min.Add(base),
