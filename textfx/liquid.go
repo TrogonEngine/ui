@@ -127,7 +127,7 @@ func (p *plan) swell(e Liquid, seed uint32, lift float32) []float32 {
 	return out
 }
 
-func (p *plan) liquid(r *Renderer, e Liquid) step {
+func (p *plan) liquid(r *Renderer, e Liquid) step { //nolint:gocognit // loops over pixels or grains, where calls cost too much
 	if len(e.Paint.Colors) == 0 {
 		speed := e.Paint.Speed
 		e.Paint = water

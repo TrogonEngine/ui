@@ -117,9 +117,9 @@ func TestIcons(t *testing.T) {
 func TestTypeIcon(t *testing.T) {
 	const own = `<svg viewBox="0 0 16 16"><g transform="translate(0 8)"><rect width="8" height="8" fill="red"></rect><rect class='accent' x="8" width="8" height="8" fill="red"/></g></svg>`
 	lib := screen.NewLibrary()
-	make := func(*screen.Args) widget.Widget { return primitives.Box() }
+	build := func(*screen.Args) widget.Widget { return primitives.Box() }
 	for _, typ := range []screen.Type{
-		{Name: "Own", Icon: own, New: make}, {Name: "Plain", New: make}, {Name: "Holder", Children: screen.OneChild, New: make},
+		{Name: "Own", Icon: own, New: build}, {Name: "Plain", New: build}, {Name: "Holder", Children: screen.OneChild, New: build},
 	} {
 		lib.Register(typ)
 	}

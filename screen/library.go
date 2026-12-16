@@ -161,8 +161,8 @@ var anchors = []string{"topLeft", "top", "topRight", "left", wordCenter, "right"
 // commonProps are the properties that every widget has.
 var commonProps = []Prop{
 	{Name: "id", Kind: KindID, Doc: "Name of the widget in the program and in messages."},
-	{Name: "width", Kind: KindSize, Doc: "A fixed width, 50% for a part of the container, fill for a share of the space that is left, or hug for the width of the content."},
-	{Name: "height", Kind: KindSize, Doc: "Like width."},
+	{Name: "width", Kind: KindSize, Doc: "A fixed width, 50% for a part of the container, fill for a share of the space that is left, or hug for the width of the content."}, //nolint:goconst // a table
+	{Name: "height", Kind: KindSize, Doc: "Like width."},                                                                                                                     //nolint:goconst // a table
 	{Name: "minWidth", Kind: KindNumber, Doc: "The least width."},
 	{Name: "maxWidth", Kind: KindNumber, Doc: "The greatest width."},
 	{Name: "minHeight", Kind: KindNumber, Doc: "The least height."},

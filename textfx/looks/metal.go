@@ -17,7 +17,7 @@ func passing(s, speed float32) textfx.Effect {
 const passes = "How often a band of light passes."
 
 var chrome = Look{
-	Name: "Chrome", Group: "Metal", Tags: []string{"steel", "car", "mirror", "polished", "eighties"},
+	Name: "Chrome", Group: "Metal", Tags: []string{"steel", "car", "mirror", "polished", "eighties"}, //nolint:goconst // a table
 	Doc: "Polished metal that mirrors a blue sky and a dark desert.",
 	Options: []Option{
 		hue("color", "The color of the sky in it.", 0x5fb0f0),

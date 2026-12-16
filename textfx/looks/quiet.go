@@ -6,7 +6,7 @@ import (
 )
 
 var chalk = Look{
-	Name: "Chalk", Group: "Quiet", Tags: []string{"school", "board", "handwritten", "drawing", "crayon", "menu"},
+	Name: "Chalk", Group: "Quiet", Tags: []string{"school", "board", "handwritten", "drawing", "crayon", "menu"}, //nolint:goconst // a table
 	Doc: "Written with chalk on a board.",
 	Options: []Option{
 		hue("color", "The color of the chalk.", 0xf4f2ea),
@@ -40,7 +40,7 @@ var chalk = Look{
 func Chalk(size float32) []textfx.Effect { return chalk.Effects(size, "", nil) }
 
 var engraved = Look{
-	Name: "Engraved", Group: "Quiet", Tags: []string{"pressed", "letterpress", "carved", "plate", "subtle", "wood"},
+	Name: "Engraved", Group: "Quiet", Tags: []string{"pressed", "letterpress", "carved", "plate", "subtle", "wood"}, //nolint:goconst // a table
 	Doc: "Pressed into the surface behind it.",
 	Options: []Option{
 		hue("color", "The color at its bottom.", 0x000000), part("dark", "How dark its bottom is.", 0.5),

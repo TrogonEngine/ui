@@ -235,7 +235,8 @@ func TestLook_Steps(t *testing.T) {
 	if want := w.panel.items[i+1].Name; e.Look().Type != want || w.panel.card.AccessibilityValue() != want {
 		t.Errorf("the look is %v, want %s", e.Look(), want)
 	}
-	if e.Undo(); e.Text() != text || e.CanUndo() {
+	e.Undo()
+	if e.Text() != text || e.CanUndo() {
 		t.Errorf("undo gives\n%s", e.Text())
 	}
 	// None is one of them, from the last to the first.
@@ -391,7 +392,8 @@ func TestChoiceIcons(t *testing.T) {
 				continue
 			}
 			for _, choice := range p.Choices {
-				if n++; named(c[1]+"-"+choice) == nil {
+				n++
+				if named(c[1]+"-"+choice) == nil {
 					t.Errorf("%s %s has no icon", c[1], choice)
 				}
 			}

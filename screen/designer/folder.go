@@ -48,7 +48,7 @@ func Folder(dir string) func(name, old, text string) error {
 		case text == "":
 			return root.Remove(name)
 		}
-		beside := filepath.Join(filepath.Dir(name), fmt.Sprintf(".%s.%x.tmp", filepath.Base(name), rand.Uint64()))
+		beside := filepath.Join(filepath.Dir(name), fmt.Sprintf(".%s.%x.tmp", filepath.Base(name), rand.Uint64())) //nolint:gosec // it only has to be another name
 		if err := create(root, beside, text); err != nil {
 			return err
 		}

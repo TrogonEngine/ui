@@ -83,8 +83,8 @@ func TestWindow_ScaleInput(t *testing.T) {
 	w.SetScale(1.5)
 	img, _ := w.Draw()
 	at := inkBounds(img)
-	if min := at.Min; min.X < 59 || min.X > 61 || min.Y < 59 || min.Y > 61 {
-		t.Fatalf("the button begins at %v, want (60, 60)", min)
+	if p := at.Min; p.X < 59 || p.X > 61 || p.Y < 59 || p.Y > 61 {
+		t.Fatalf("the button begins at %v, want (60, 60)", p)
 	}
 	p := geometry.Pt(float32(at.Max.X-5), float32(at.Max.Y-5)).Scale(1 / w.Zoom())
 	w.HandleEvent(event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft, p, p, 0))

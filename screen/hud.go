@@ -200,7 +200,7 @@ func (a *Args) PartShape(prop string) state.ReadonlySignal[int] {
 
 // shape is [Args.PartShape] as a type that counts the same way.
 func shape[T ~uint8](a *Args, prop string) state.ReadonlySignal[T] {
-	return mapSignal(a.PartShape(prop), func(i int) T { return T(i) }) //nolint:gosec // there are few choices
+	return mapSignal(a.PartShape(prop), func(i int) T { return T(i) })
 }
 
 // twoSignals is a signal made of two others.

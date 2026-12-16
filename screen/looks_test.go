@@ -17,9 +17,9 @@ import (
 
 // withLook returns a library with a look that is an outline of a tenth of the
 // font size, and a fill.
-func withLook(name string) *Library {
+func withLook() *Library {
 	l := NewLibrary()
-	l.RegisterLook(looks.Look{Name: name, Doc: "A test look.", Make: func(size float32, _ looks.Settings) []textfx.Effect {
+	l.RegisterLook(looks.Look{Name: "Brass", Doc: "A test look.", Make: func(size float32, _ looks.Settings) []textfx.Effect {
 		return []textfx.Effect{textfx.Outline{Width: size / 10}, textfx.Fill{}}
 	}})
 	return l
@@ -40,7 +40,7 @@ func widths(all []textfx.Effect) []float32 {
 
 func TestLooks(t *testing.T) {
 	scale := state.NewSignal(1.0)
-	o := Options{Library: withLook("Brass"), Data: Data{Values: map[string]any{"scale": scale}}}
+	o := Options{Library: withLook(), Data: Data{Values: map[string]any{"scale": scale}}}
 	v := load(t, o, "a.screen", `Column {
 		Text { id: plain; text: "a"; size: 50; Brass { } }
 		Text { id: mixed; text: "a"; size: 50; Glow { }; Brass { scale: scale }; Outline { width: 1 } }
@@ -84,7 +84,7 @@ func TestLooks(t *testing.T) {
 
 // A form or a type of the program wins over a look with its name.
 func TestLooks_Names(t *testing.T) {
-	lib := withLook("Brass")
+	lib := withLook()
 	form := `Effects { Brass { scale: 2 }; Outline { width: 1 } }`
 	for name, tt := range map[string]struct {
 		files []string
@@ -124,12 +124,12 @@ func TestLooks_Mistakes(t *testing.T) {
 		`Text { Bevel { mirror: "#fff" } }`:                             "mirror takes a list of colors",
 		`Text { Bevel { mirror: ["#fff", "#000"]; mirrorStops: [0] } }`: "mirrorStops needs a number for each of the colors",
 	} {
-		_, err := Load("a.screen", Options{Library: withLook("Brass"), Files: folder("a.screen", src)})
+		_, err := Load("a.screen", Options{Library: withLook(), Files: folder("a.screen", src)})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want %s", src, err, want)
 		}
 	}
-	doc := withLook("Brass").Reference()
+	doc := withLook().Reference()
 	if !strings.Contains(doc, "## Looks") || !strings.Contains(doc, "### Brass\n\nA test look.") {
 		t.Error("the reference does not list the look")
 	}

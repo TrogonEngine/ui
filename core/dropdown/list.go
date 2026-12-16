@@ -338,7 +338,7 @@ func (m *listMenu) Event(ctx widget.Context, e event.Event) bool {
 	return false
 }
 
-func (m *listMenu) key(ctx widget.Context, e *event.KeyEvent) bool {
+func (m *listMenu) key(ctx widget.Context, e *event.KeyEvent) bool { //nolint:cyclop // one case after the other
 	if e.KeyType == event.KeyRelease {
 		return false
 	}

@@ -117,7 +117,7 @@ func TestGallery(t *testing.T) {
 		save(t, filepath.Join(dir, fmt.Sprintf("looks@%gx.png", scale)), sheet(all, 4))
 		save(t, filepath.Join(dir, fmt.Sprintf("small@%gx.png", scale)), sheet(small, 5))
 	}
-	var presets, strips []*image.RGBA
+	var presets, strips []*image.RGBA //nolint:prealloc // the pictures cost far more
 	for _, l := range All() {
 		var all, strip []*image.RGBA
 		s := newStage(t, l, 56, 2, textfx.Normal)

@@ -6,7 +6,7 @@ import (
 )
 
 var arcade = Look{
-	Name: "Arcade", Group: "Game", Tags: []string{"title", "retro", "player", "coin", "thick", "pinball"},
+	Name: "Arcade", Group: "Game", Tags: []string{"title", "retro", "player", "coin", "thick", "pinball"}, //nolint:goconst // a table
 	Doc: "The title of an old arcade game, with a thick blue side and letters that move in a wave. It is animated.",
 	Options: []Option{
 		hue("color", "The color of the letters.", 0xffc21f), hue("color2", "The color that they run into.", 0xf01f78),

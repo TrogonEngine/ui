@@ -234,7 +234,7 @@ func (l *letters) stamps(poses []pose, rough []ragged) []stamp {
 				s.to = s.to.Inset(-int(a.size) - 2)
 			}
 		}
-		if poses != nil && poses[i] != still {
+		if len(poses) > 0 && poses[i] != still {
 			p := &poses[i]
 			var ok bool
 			if s.back, ok = p.back(g); !ok || p.alpha <= 0 {
@@ -338,7 +338,7 @@ func (s *stamp) row(y, x0 int, cov []float32, owner []int32) {
 			for i := range s.rough {
 				a := &s.rough[i]
 				u, v := (mx-s.g.pivot[0])/a.scale, (my-s.g.pivot[1])/a.scale
-				seed := a.seed + uint32(s.letter)*7
+				seed := a.seed + low(int(s.letter))*7
 				dx += a.size * ragged2(u, v, seed)
 				dy += a.size * ragged2(u+31.7, v+11.3, seed+3)
 			}
@@ -378,7 +378,7 @@ func roughOf(effects []Effect, now float64, scale float32) []ragged {
 	var out []ragged
 	for _, e := range effects {
 		if e, ok := e.(Rough); ok {
-			moment := uint32(int64(math.Floor(now * float64(e.Speed))))
+			moment := low64(math.Floor(now * float64(e.Speed)))
 			out = append(out, ragged{e.Size * scale, e.Scale * scale, hash(e.Seed, moment, 91)})
 		}
 	}

@@ -132,7 +132,7 @@ var (
 )
 
 // Draw draws the screen and the selection.
-func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) {
+func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) { //nolint:gocyclo,cyclop // one part after the other
 	b := c.Bounds()
 	if !c.IsVisible() || b.IsEmpty() {
 		return

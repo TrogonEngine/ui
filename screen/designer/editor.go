@@ -206,7 +206,7 @@ func (e *Editor) shownRoot() widget.Widget {
 	if t == nil || e.root == nil {
 		return e.root
 	}
-	if !t.built {
+	if !t.built { //nolint:nestif // the steps belong together
 		t.built = true
 		if e.look != nil {
 			if v := e.tryLook(t.change); v != nil {
@@ -845,7 +845,7 @@ func (e *Editor) Unfold() error {
 		if parent == nil { // the file is only this look
 			// Its settings are in the effects now.
 			n.Items = slices.DeleteFunc(n.Items, func(it *screen.Item) bool { return !it.Property })
-			f.Root = &screen.Node{Type: "Effects", Items: n.Items, End: n.End}
+			f.Root = &screen.Node{Type: "Effects", Items: n.Items, End: n.End} //nolint:goconst // the name of a type
 			parent, i = f.Root, 0
 			parent.Insert(0, n)
 		}
@@ -867,7 +867,7 @@ func (e *Editor) unfold(look *screen.Node) ([]*screen.Node, error) {
 		return e.view.Unfold(look)
 	}
 	// The file of a look has no text. This one is like that of the screen.
-	text := &screen.Node{Type: "Text"}
+	text := &screen.Node{Type: "Text"} //nolint:goconst // the name of a type
 	for _, it := range e.file.Root.Items {
 		if it.Property {
 			text.Items = append(text.Items, it)

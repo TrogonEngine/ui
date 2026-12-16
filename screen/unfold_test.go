@@ -141,16 +141,18 @@ func TestDefaultOf(t *testing.T) {
 			continue
 		}
 		for _, p := range typ.Props {
-			if v := typ.DefaultOf(p.Name); v.Kind != NoValue {
-				known++
-				src := "Text { text: \"a\"; " + typ.Name + " { " + p.Name + ": " + v.String() + " } }"
-				f, err := Parse("a.screen", src)
-				if err == nil {
-					_, err = Build("a.screen", f, Options{Library: lib})
-				}
-				if err != nil {
-					t.Errorf("%s: %v", src, err)
-				}
+			v := typ.DefaultOf(p.Name)
+			if v.Kind == NoValue {
+				continue
+			}
+			known++
+			src := "Text { text: \"a\"; " + typ.Name + " { " + p.Name + ": " + v.String() + " } }"
+			f, err := Parse("a.screen", src)
+			if err == nil {
+				_, err = Build("a.screen", f, Options{Library: lib})
+			}
+			if err != nil {
+				t.Errorf("%s: %v", src, err)
 			}
 		}
 	}

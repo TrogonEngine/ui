@@ -111,7 +111,7 @@ func TestSearchable_Finds(t *testing.T) {
 }
 
 func TestSearchable_Keys(t *testing.T) {
-	var many []dropdown.ItemDef
+	many := make([]dropdown.ItemDef, 0, 30)
 	for i := range 30 {
 		many = append(many, dropdown.ItemDef{Value: fmt.Sprintf("%02d", i), Disabled: i == 0 || i == 29 || i == 4})
 	}
@@ -124,7 +124,8 @@ func TestSearchable_Keys(t *testing.T) {
 		{event.KeyDown, "03"}, {event.KeyDown, "05"}, {event.KeyUp, "03"}, {event.KeyEnd, "28"}, {event.KeyDown, "28"}, {event.KeyPageUp, "24"},
 		{event.KeyHome, "01"}, {event.KeyUp, "01"}, {event.KeyPageUp, "01"}, {event.KeyPageDown, "05"}, {event.KeyEnd, "28"}, {event.KeyPageDown, "28"},
 	} {
-		if p.keys(c.key); p.marked != c.want { // it is drawn only if it is in view
+		p.keys(c.key)
+		if p.marked != c.want { // it is drawn only if it is in view
 			t.Errorf("%d, %v: %q is highlighted, want %s", i, c.key, p.marked, c.want)
 		}
 	}
@@ -181,7 +182,8 @@ func TestSearchable_Pointer(t *testing.T) {
 	p.keys(event.KeyEnter)
 	// The trigger is 48 high, then comes the field, None and the heading Metal.
 	top := float32(48 + 2 + 4 + 33 + 4 + 4)
-	if mouse(event.MouseMove, top+15); p.marked != "None" {
+	mouse(event.MouseMove, top+15)
+	if p.marked != "None" {
 		t.Errorf("%q is highlighted", p.marked)
 	}
 	mouse(event.MouseMove, top+40)
@@ -198,7 +200,8 @@ func TestSearchable_Pointer(t *testing.T) {
 		t.Errorf("picked %q", p.dd.SelectedValue())
 	}
 	p.keys(event.KeyEnter)
-	if mouse(event.MousePress, 590); p.dd.IsOpen() || p.dd.SelectedValue() != "Rose gold" {
+	mouse(event.MousePress, 590)
+	if p.dd.IsOpen() || p.dd.SelectedValue() != "Rose gold" {
 		t.Error("a click elsewhere does not close it")
 	}
 }
@@ -214,7 +217,8 @@ func TestSearchable_Wheel(t *testing.T) {
 		want string
 	}{{-100, "Marigold"}, {100, "None"}} {
 		p.App.Window().HandleEvent(uitest.WheelScroll(50, 100, c.by))
-		if p.look(); !slices.Contains(p.drawn, c.want) || len(p.drawn) > 3 {
+		p.look()
+		if !slices.Contains(p.drawn, c.want) || len(p.drawn) > 3 {
 			t.Errorf("shows %v, want %s", p.drawn, c.want)
 		}
 	}
@@ -222,7 +226,7 @@ func TestSearchable_Wheel(t *testing.T) {
 
 // The menu fits into the window, and goes away with its dropdown.
 func TestSearchable_Window(t *testing.T) {
-	var many []dropdown.ItemDef
+	many := make([]dropdown.ItemDef, 0, 30)
 	for i := range 30 {
 		many = append(many, dropdown.ItemDef{Value: fmt.Sprint(i)})
 	}
@@ -234,8 +238,9 @@ func TestSearchable_Window(t *testing.T) {
 	if b.Min.Y < 48 || b.Max.Y > 300 || b.Height() < 200 {
 		t.Errorf("the menu is at %v", b)
 	}
-	p.App.SetRoot(primitives.Box())
-	if p.look(); p.App.Window().HasOverlays() {
+	p.SetRoot(primitives.Box())
+	p.look()
+	if p.App.Window().HasOverlays() {
 		t.Error("the menu stays")
 	}
 }
@@ -245,7 +250,7 @@ func TestSearchable_Fits(t *testing.T) {
 	for _, above := range []bool{false, true} {
 		p := pick(t, metals)
 		if above {
-			p.App.SetRoot(primitives.VBox(primitives.Box().Height(400), p.dd))
+			p.SetRoot(primitives.VBox(primitives.Box().Height(400), p.dd))
 			p.look()
 			p.App.Window().Context().RequestFocus(p.dd)
 		}
@@ -290,7 +295,8 @@ func TestSearchable_SignalAndA11y(t *testing.T) {
 	if s := p.dd.AccessibilityState(); !s.IsExpanded() || s.Disabled || p.dd.AccessibilityLabel() != "Metal" {
 		t.Errorf("the state is %+v", s)
 	}
-	if p.keys(event.KeyEnter); chosen.Get() != 2 || p.dd.AccessibilityState().IsExpanded() {
+	p.keys(event.KeyEnter)
+	if chosen.Get() != 2 || p.dd.AccessibilityState().IsExpanded() {
 		t.Errorf("the signal has %d", chosen.Get())
 	}
 }
@@ -300,7 +306,8 @@ func TestGroups(t *testing.T) {
 	p := pick(t, metals, dropdown.Searchable(false), dropdown.PainterOpt(dropdown.DefaultPainter{}))
 	p.keys(event.KeySpace)
 	p.typed("r")
-	if p.keys(event.KeyDown, event.KeyDown, event.KeySpace); p.dd.SelectedValue() != "Gold" {
+	p.keys(event.KeyDown, event.KeyDown, event.KeySpace)
+	if p.dd.SelectedValue() != "Gold" {
 		t.Errorf("picked %q", p.dd.SelectedValue())
 	}
 }

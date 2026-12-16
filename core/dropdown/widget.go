@@ -471,7 +471,8 @@ func (w *Widget) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 		return false
 	default:
 		if w.cfg.searchable && !w.open && e.Rune > ' ' && (!e.IsCtrl() || e.IsAlt()) && !e.IsSuper() {
-			if w.Open(ctx); w.list != nil {
+			w.Open(ctx)
+			if w.list != nil {
 				w.list.field.Event(ctx, e)
 			}
 			return true

@@ -58,9 +58,9 @@ func (p *plan) particles(r *Renderer, e Particles) step {
 	}
 	s := &swarm{all: r.sprites(int(min(many, mostGrains)) + 1), light: h.light, hard: f.hard}
 	p.after = append(p.after, func() { s.release(r) })
-	colors := make([]pixel, len(e.Paint.Colors))
-	for i, c := range e.Paint.Colors {
-		colors[i] = premultiply(cleanColor(c))
+	colors := make([]pixel, 0, len(e.Paint.Colors)+len(h.colors))
+	for _, c := range e.Paint.Colors {
+		colors = append(colors, premultiply(cleanColor(c)))
 	}
 	if len(colors) == 0 {
 		for _, c := range h.colors {
@@ -71,13 +71,13 @@ func (p *plan) particles(r *Renderer, e Particles) step {
 	air := air{plan: p, x0: x0, y0: y0, x1: x1, y1: y1, size: size, reach: max(reach, 1), inner: e.Inner}
 	parallel(len(s.all), 64, func(from, to int) {
 		for i := from; i < to; i++ {
-			seed := hash(e.Seed, uint32(i), 7)
+			seed := hash(e.Seed, low(i), 7)
 			life := h.life + h.more*hashUnit(seed, 1)
 			turns := now/float64(life) + float64(hashUnit(seed, 2))
 			cycle := math.Floor(turns)
-			born := hash(seed, uint32(int64(cycle)), 5)
+			born := hash(seed, low64(cycle), 5)
 			q := &s.all[i]
-			*q = sprite{cos: 1, cover: 1, color: colors[hash(born, 3, 0)%uint32(len(colors))]}
+			*q = sprite{cos: 1, cover: 1, color: colors[hash(born, 3, 0)%low(len(colors))]}
 			air.grain(q, e.Grain, born, float32(turns-cycle), float32(turns-cycle)*life)
 			if f.hard {
 				q.x, q.y = whole(q.x), whole(q.y)
@@ -85,10 +85,10 @@ func (p *plan) particles(r *Renderer, e Particles) step {
 		}
 	})
 	s.sort(r, f.h)
-	cap := p.snowcap(r, e, size, &colors[0])
+	snow := p.snowcap(r, e, size, &colors[0])
 	return func(c *canvas, y int) {
-		if cap != nil {
-			cap(c, y)
+		if snow != nil {
+			snow(c, y)
 		}
 		s.row(c, y, e.Inner)
 	}
@@ -110,7 +110,7 @@ func (a *air) inside(x, y float32) float32 {
 }
 
 // grain sets a sprite to what it is at a part of its life, after some seconds.
-func (a *air) grain(s *sprite, kind Grain, seed uint32, at, sec float32) {
+func (a *air) grain(s *sprite, kind Grain, seed uint32, at, sec float32) { //nolint:funlen // loops over pixels or grains, where calls cost too much
 	u := func(n uint32) float32 { return hashUnit(seed, 100+n) }
 	swing := func(n uint32, rate float32) float32 {
 		return float32(math.Sin(2 * math.Pi * float64(u(n)+sec*rate)))
@@ -281,7 +281,7 @@ func seedKey(seed uint32) [2]float32 {
 }
 
 // veil hides what is painted so far behind grains.
-func (p *plan) veil(r *Renderer, e Veil) step {
+func (p *plan) veil(r *Renderer, e Veil) step { //nolint:gocognit // loops over pixels or grains, where calls cost too much
 	f := p.field
 	size := e.Size * p.scale
 	reach := veilReach * size
@@ -318,12 +318,12 @@ func (p *plan) veil(r *Renderer, e Veil) step {
 		for i := from * columns; i < to*columns; i++ {
 			q := &s.all[i]
 			*q = sprite{cos: 1}
-			seed := hash(e.Seed, uint32(i), 17)
+			seed := hash(e.Seed, low(i), 17)
 			life := 0.7 + 0.9*hashUnit(seed, 1)
 			turns := now/float64(life) + float64(hashUnit(seed, 2))
 			cycle := math.Floor(turns)
 			at := float32(turns - cycle)
-			born := hash(seed, uint32(int64(cycle)), 5)
+			born := hash(seed, low64(cycle), 5)
 			// It flies a little way in its life.
 			angle := 2 * math.Pi * float64(hashUnit(born, 3))
 			sin, cos := math.Sincos(angle)

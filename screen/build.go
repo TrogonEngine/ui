@@ -100,11 +100,11 @@ func (v *View) Sizes() []geometry.Size {
 	for _, t := range v.tests {
 		n := float32(math.Round(t.Num.Num()))
 		switch t.Name {
-		case "width":
+		case "width": //nolint:goconst // names of properties
 			for _, w := range []float32{n - 1, n, n + 1} {
 				add(geometry.Sz(w, v.size.Height))
 			}
-		case "height":
+		case "height": //nolint:goconst // names of properties
 			for _, h := range []float32{n - 1, n, n + 1} {
 				add(geometry.Sz(v.size.Width, h))
 			}
@@ -677,7 +677,7 @@ func (b *builder) check(p *Prop, v bound) {
 }
 
 // fits reports whether a value has the form that its property takes.
-func (b *builder) fits(p *Prop, v bound) bool {
+func (b *builder) fits(p *Prop, v bound) bool { //nolint:gocyclo,cyclop // one case after the other
 	switch p.Kind {
 	case KindNumber:
 		return v.Kind == Number

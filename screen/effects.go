@@ -361,7 +361,7 @@ var (
 )
 
 // effectTypes are the effects of package textfx.
-func effectTypes() []*Type { //nolint:funlen // a table
+func effectTypes() []*Type { //nolint:funlen,maintidx // a table
 	number := func(name, doc string) Prop { return Prop{Name: name, Kind: KindNumber, Doc: doc} }
 	live := func(name, doc string) Prop { return Prop{Name: name, Kind: KindNumber, Live: true, Doc: doc} }
 	inner := func(doc string) Prop { return Prop{Name: "inner", Kind: KindBool, Doc: doc} }
@@ -477,7 +477,7 @@ func effectTypes() []*Type { //nolint:funlen // a table
 				number("every", "Seconds from the start of one play to the next, with a rest between them. Without it the motion goes on and on."),
 			},
 			Effect: func(a *Args) textfx.Effect {
-				e := textfx.Move{Motion: textfx.Motion(a.Choice("motion", 0)), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a),
+				e := textfx.Move{Motion: textfx.Motion(a.Choice("motion", 0)), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a), //nolint:gosec // there are few choices
 					Every: time.Duration(math.Round(float64(a.Number("every", 0))*1000)) * time.Millisecond}
 				if e.Speed == 0 {
 					return nil // stands still, which 0 does not mean in textfx
@@ -560,7 +560,7 @@ func effectTypes() []*Type { //nolint:funlen // a table
 				speed, inner("Whether they are in the letters instead."), seedProp,
 			}, colorDoc(paintProps("", "")[:2], "Their color. The default is that of the text.")),
 			Effect: func(a *Args) textfx.Effect {
-				return textfx.Particles{Grain: textfx.Grain(a.Choice("grain", 0)), Amount: strength(a, "amount"), Size: strength(a, "size"), Reach: strength(a, "reach"),
+				return textfx.Particles{Grain: textfx.Grain(a.Choice("grain", 0)), Amount: strength(a, "amount"), Size: strength(a, "size"), Reach: strength(a, "reach"), //nolint:gosec // there are few choices
 					Speed: strength(a, "speed"), Inner: a.Bool("inner", false), Seed: seed(a), Paint: paint(a, "", "")}
 			}},
 		{Name: "Veil", Example: `Veil { amount: 1 }`, Doc: "Hides the text and the effects before it behind shimmering dust, as invisible ink.",

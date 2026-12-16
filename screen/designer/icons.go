@@ -38,7 +38,7 @@ func glyphOf(svg string) *glyph {
 	glyphLock.Lock()
 	defer glyphLock.Unlock()
 	g := glyphs[svg]
-	if g == nil {
+	if g == nil { //nolint:nestif // the steps belong together
 		only := func(accent bool) icon.IconData {
 			some := false
 			text := shapeTag.ReplaceAllStringFunc(svg, func(tag string) string {

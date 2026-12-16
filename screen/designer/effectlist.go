@@ -187,7 +187,7 @@ func (l *effectList) HoverChanged(ctx widget.Context, inside bool) {
 	}
 }
 
-func (l *effectList) mouse(ctx widget.Context, e *event.MouseEvent) bool {
+func (l *effectList) mouse(ctx widget.Context, e *event.MouseEvent) bool { //nolint:gocyclo,cyclop // one case after the other
 	at := e.Position
 	if l.pressed {
 		at = e.GlobalPosition.Add(l.toLocal) // a captured pointer is in window coordinates

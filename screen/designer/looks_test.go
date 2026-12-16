@@ -72,7 +72,7 @@ func TestLookPanels(t *testing.T) {
 	palette := func() []string { return texts(NewPalette(w.ed, Style{})) }
 	w.ed.Select(at(w.ed, 0, 0))
 	all := palette()
-	var order []int
+	order := make([]int, 0, 8)
 	for _, name := range []string{"Search", "Effects", "Glow", "Tin", "Layout", "Text and media", "Controls", "Slider"} {
 		order = append(order, slices.Index(all, name))
 	}

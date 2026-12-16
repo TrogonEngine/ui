@@ -291,7 +291,7 @@ func TestDropdown_Searchable(t *testing.T) {
 	defer w.Close()
 	w.Resize(300, 400, 1)
 	w.Draw()
-	window := w.App.Window()
+	window := w.Window()
 	window.Context().RequestFocus(v.Widget("cities"))
 	for _, r := range "sao" {
 		window.HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyUnknown, r, 0))

@@ -6,7 +6,7 @@ import (
 )
 
 var ink = Look{
-	Name: "Ink", Group: "Magic", Tags: []string{"secret", "hidden", "invisible", "spoiler", "reveal", "dust"},
+	Name: "Ink", Group: "Magic", Tags: []string{"secret", "hidden", "invisible", "spoiler", "reveal", "dust"}, //nolint:goconst // a table
 	Doc: "Invisible ink: shimmering dust hides the text until it goes away. It is animated.",
 	Options: []Option{
 		part("hidden", "How much of the text is hidden, from 0 to 1.", 0.55),
@@ -22,7 +22,7 @@ var ink = Look{
 	},
 	Make: func(size float32, o Settings) []textfx.Effect {
 		s := size / 100
-		return []textfx.Effect{textfx.Veil{Amount: o.num("hidden"), Size: 2.6 * s * o.num("size"), Speed: still(o.num("speed")), Paint: o.own("color")}}
+		return []textfx.Effect{textfx.Veil{Amount: o.num("hidden"), Size: 2.6 * s * o.num("size"), Speed: still(o.num("speed")), Paint: o.own()}}
 	},
 }
 
@@ -62,7 +62,7 @@ var magic = Look{
 func Magic(size float32) []textfx.Effect { return magic.Effects(size, "", nil) }
 
 var written = Look{
-	Name: "Written", Group: "Magic", Tags: []string{"pen", "hello", "draw", "signature", "handwriting", "progress", "intro"},
+	Name: "Written", Group: "Magic", Tags: []string{"pen", "hello", "draw", "signature", "handwriting", "progress", "intro"}, //nolint:goconst // a table
 	Doc: "A pen draws the edge of the letters, and then they fill.",
 	Options: []Option{
 		part("progress", "How much is written, from 0 to 1.", 1), ownHue("color", "The color of the line."),
@@ -77,13 +77,13 @@ var written = Look{
 	},
 	Make: func(size float32, o Settings) []textfx.Effect {
 		s, glow := size/100, o.num("glow")
-		line := o.own("color")
+		line := o.own()
 		if glow > 0 && o.num("progress") < 1 && len(line.Colors) > 0 {
 			// The pen is white hot, and the line cools down behind it.
 			line = textfx.Paint{Kind: textfx.Contour, Colors: []widget.Color{widget.ColorWhite, mix(line.Colors[0], widget.ColorWhite, 0.4), line.Colors[0]}, Stops: []float32{0, 0.25, 1}}
 		}
 		return some(
-			when(glow, textfx.Glow{Size: 16 * s, Strength: 0.35 * glow, Paint: o.own("color")}),
+			when(glow, textfx.Glow{Size: 16 * s, Strength: 0.35 * glow, Paint: o.own()}),
 			textfx.Trace{Amount: o.num("progress"), Width: 2.6 * s * o.num("width"), Paint: line},
 		)
 	},

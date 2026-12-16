@@ -75,11 +75,11 @@ func newEditPanel(ed *Editor, s Style) *editPanel {
 // adder makes the menu of what the look can have more.
 func (p *editPanel) adder() widget.Widget {
 	s := p.s
-	all := slices.DeleteFunc(p.sub.Items(), func(it Item) bool { return !it.Effect || it.Name == "Effects" })
+	all := slices.DeleteFunc(p.sub.Items(), func(it Item) bool { return !it.Effect || it.Name == "Effects" }) //nolint:goconst // the name of a type
 	group := func(it Item) string {
 		switch {
 		case it.Look:
-			return "Looks"
+			return "Looks" //nolint:goconst // a label
 		case it.Form:
 			return formGroup
 		}

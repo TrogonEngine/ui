@@ -27,7 +27,7 @@ import (
 )
 
 var (
-	directions = []string{"vertical", "horizontal"}
+	directions = []string{"vertical", "horizontal"} //nolint:goconst // a table
 	aligns     = []string{wordStart, wordCenter, "end", "stretch"}
 	justifies  = []string{wordStart, wordCenter, "end", "between", "around", "evenly"}
 	enabled    = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
@@ -52,7 +52,7 @@ var (
 		{Name: "shadow", Kind: KindNumber, Doc: "Height above the background, from 0 to 5."},
 	}
 	lineProps = []Prop{
-		{Name: "direction", Kind: KindChoice, Choices: directions, Doc: "Where the next child stands: vertical is below, as in a Column, and horizontal beside, as in a Row."},
+		{Name: "direction", Kind: KindChoice, Choices: directions, Doc: "Where the next child stands: vertical is below, as in a Column, and horizontal beside, as in a Row."}, //nolint:goconst // a table
 		{Name: "align", Kind: KindChoice, Choices: aligns, Doc: "Where children stand across the direction. stretch makes them as large as the largest."},
 		{Name: "justify", Kind: KindChoice, Choices: justifies, Doc: "Where children stand along the direction, or how the space that is left is shared out."},
 	}
@@ -235,7 +235,7 @@ func NewLibrary() *Library {
 	for _, t := range effectTypes() {
 		l.Register(*t)
 	}
-	for _, k := range looks.All() {
+	for _, k := range looks.All() { //nolint:gocritic // a copy is what it keeps
 		l.RegisterLook(k)
 	}
 	return l

@@ -52,7 +52,7 @@ func headingOf(it Item) string {
 // button or one of their effects is selected, and go there. Looks are in the
 // inspector. The field above finds in the list, and Enter there adds the best.
 // While a look is being changed, it has only effects, and they go there.
-func NewPalette(ed *Editor, s Style) widget.Widget {
+func NewPalette(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a panel with its callbacks
 	s = s.withDefaults()
 	var all, shown []Item
 	searched := false // whether shown is what was searched for

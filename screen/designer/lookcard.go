@@ -64,7 +64,7 @@ func (c *lookCard) Draw(ctx widget.Context, canvas widget.Canvas) {
 	canvas.DrawRoundRect(b, on.WithAlpha(.06), previewRadius+1)
 	look := p.ed.Look()
 	pic := picture{bounds: geometry.NewRect(b.Min.X+1, b.Min.Y+1, b.Width()-2, cardPicture), key: "look "}
-	name, preset := "None", ""
+	name, preset := "None", "" //nolint:goconst // a label
 	if look != nil {
 		name, pic.key = look.Type, "now "+look.String()
 		pic.look = func() *screen.Node { return look }

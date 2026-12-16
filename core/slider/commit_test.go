@@ -130,7 +130,8 @@ func TestDrag_InsideOthers(t *testing.T) {
 		t.Fatalf("a press in the middle gives %v", value.Get())
 	}
 	for x, want := range map[float32]float32{310: 0, 410: 50, 520: 100} {
-		if send(event.MouseMove, geometry.Pt(x, 310), geometry.Pt(x, 310)); value.Get() != want {
+		send(event.MouseMove, geometry.Pt(x, 310), geometry.Pt(x, 310))
+		if value.Get() != want {
 			t.Errorf("at %v it is %v, want %v", x, value.Get(), want)
 		}
 	}

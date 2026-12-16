@@ -67,13 +67,13 @@ func (e *Editor) setLook(merge, name string) error {
 }
 
 // withLook returns the change that [Editor.SetLook] makes.
-func (e *Editor) withLook(name string) (func(f *screen.File) *screen.Node, error) {
+func (e *Editor) withLook(name string) (func(f *screen.File) *screen.Node, error) { //nolint:gocognit // the steps belong together
 	text, look := e.lookPlace()
 	if text == nil && look == nil {
 		return nil, errors.New("a look goes into a text or a button, select one first")
 	}
 	var fresh *screen.Node
-	if name != "" {
+	if name != "" { //nolint:nestif // the steps belong together
 		all := e.looks()
 		i := slices.IndexFunc(all, func(it Item) bool { return it.Name == name })
 		if i < 0 {

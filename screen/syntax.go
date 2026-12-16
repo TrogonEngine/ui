@@ -92,7 +92,7 @@ func (t Test) Holds(size geometry.Size) bool {
 		return size.Width < size.Height
 	case "landscape":
 		return size.Width >= size.Height
-	case "height":
+	case "height": //nolint:goconst // names of properties
 		v = size.Height
 	}
 	n := float32(t.Num.Num())
@@ -406,7 +406,7 @@ func (p *parser) when(pos Pos) *When {
 			return w
 		}
 		switch t.Name {
-		case "width", "height":
+		case "width", "height": //nolint:goconst // names of properties
 			if t.Op = p.text; p.tok != '<' && p.tok != '>' {
 				p.failf(p.pos, "expected < or > after %s, found %s", t.Name, p.found())
 				return w
@@ -449,7 +449,8 @@ func (p *parser) value() Value {
 	case scanner.Int, scanner.Float:
 		v.Kind = Number
 		p.number(v)
-		if p.next(); p.tok == '%' {
+		p.next()
+		if p.tok == '%' {
 			v.Kind, v.Text = Percent, v.Text+"%"
 			p.next()
 		}
@@ -556,11 +557,12 @@ func writeNode(b *strings.Builder, n *Node, depth int) {
 		}
 		lines(b, above, in+"    ")
 		b.WriteString(in + "    ")
-		if it.Child != nil {
+		switch {
+		case it.Child != nil:
 			writeNode(b, it.Child, depth+1)
-		} else if it.When != nil {
+		case it.When != nil:
 			writeNode(b, it.When.node(), depth+1)
-		} else {
+		default:
 			b.WriteString(it.text())
 		}
 		comment(b, it.After)

@@ -65,7 +65,7 @@ func (e *Editor) Scopes() []string {
 // again, but a value that a when block gives at the size of the canvas is
 // changed there, so that a change always shows.
 func (e *Editor) SetScope(when string) error {
-	if when != "" {
+	if when != "" { //nolint:nestif // the steps belong together
 		it, err := whenOf(when)
 		if err != nil {
 			e.Say(err.Error())
@@ -189,7 +189,7 @@ func (s Style) scopeMenu(ed *Editor) (w widget.Widget, update func()) {
 	index := state.NewSignal(0)
 	var items []string
 	update = func() {
-		now := []string{allSizes}
+		now := []string{allSizes} //nolint:prealloc // a few names
 		for _, c := range ed.Scopes() {
 			now = append(now, "When "+c)
 		}

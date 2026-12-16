@@ -129,7 +129,8 @@ func TestSetLook(t *testing.T) {
 		if n := e.Selected(); n == nil || n != e.File().At(c.path) {
 			t.Errorf("%s: selected %v", c.name, n)
 		}
-		if e.Undo(); e.Text() != c.text || e.CanUndo() {
+		e.Undo()
+		if e.Text() != c.text || e.CanUndo() {
 			t.Errorf("%s: undo gives\n%s", c.name, e.Text())
 		}
 	}
@@ -300,7 +301,8 @@ func TestLookPicker(t *testing.T) {
 	if e.trial != nil || w.App.Window().HasOverlays() {
 		t.Error("the preview goes on")
 	}
-	if e.Undo(); e.Text() != text || e.CanUndo() {
+	e.Undo()
+	if e.Text() != text || e.CanUndo() {
 		t.Errorf("undo gives\n%s", e.Text())
 	}
 	// The picker still has the focus.
@@ -609,7 +611,8 @@ func TestSaveLook(t *testing.T) {
 	if w.panel.naming != nil || !strings.Contains(e.Text(), "        RoseGold { tint: tint; deep: deep }\n") {
 		t.Errorf("the text does not have it, or the question stays: %s", e.Text())
 	}
-	if e.Undo(); e.Text() != before || e.CanUndo() {
+	e.Undo()
+	if e.Text() != before || e.CanUndo() {
 		t.Errorf("undo gives %s", e.Text())
 	}
 	e.Redo()

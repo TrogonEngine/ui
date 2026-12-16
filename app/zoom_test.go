@@ -67,7 +67,8 @@ func TestZoomCoversWindow(t *testing.T) {
 			}
 		}
 		wp.resize(1200, 900)
-		if a.Frame(); a.Window().WindowSize() != first {
+		a.Frame()
+		if a.Window().WindowSize() != first {
 			t.Errorf("back at the first size, the window has %v units, not %v", a.Window().WindowSize(), first)
 		}
 	})
@@ -267,8 +268,8 @@ func TestSystemTextSize(t *testing.T) {
 func TestSetScale(t *testing.T) {
 	wp := &mockWindowProvider{width: 900, height: 600, scale: 1}
 	a := New(WithWindowProvider(wp))
-	root, child := primitives.Box(), primitives.NewRepaintBoundary(primitives.Box())
-	root = primitives.VBox(child)
+	child := primitives.NewRepaintBoundary(primitives.Box())
+	root := primitives.VBox(child)
 	a.SetRoot(root)
 	a.Frame()
 	a.Window().ClearAfterPaint()
@@ -287,11 +288,13 @@ func TestSetScale(t *testing.T) {
 	}
 	nan, inf := float32(math.NaN()), float32(math.Inf(1))
 	for in, want := range map[float32]float32{.1: .5, 9: 4, 2: 2, 0: 1, -2: 1, inf: 1} {
-		if a.SetScale(in); a.Scale() != want || a.Zoom() != want {
+		a.SetScale(in)
+		if a.Scale() != want || a.Zoom() != want {
 			t.Errorf("SetScale(%v) sets %v", in, a.Scale())
 		}
 	}
-	if a.SetScale(nan); a.Scale() != 1 || New(WithScale(nan)).Scale() != 1 || New().Scale() != 1 || New(WithScale(100)).Scale() != 4 {
+	a.SetScale(nan)
+	if a.Scale() != 1 || New(WithScale(nan)).Scale() != 1 || New().Scale() != 1 || New(WithScale(100)).Scale() != 4 {
 		t.Error("no number is not 1, or a large one is not kept in range")
 	}
 }

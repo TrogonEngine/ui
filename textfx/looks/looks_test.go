@@ -310,7 +310,7 @@ func abs(v float32) float32 { return max(v, -v) }
 // Every look is painted on a title of about 400 x 100 points at scale 2. First
 // is the first picture, and Frame the next one of an animation.
 func BenchmarkLooks(b *testing.B) {
-	for _, l := range All() {
+	for _, l := range All() { //nolint:gocritic // there are few
 		text := textOf(b, "ROYAL 7", 100, 2, textfx.Normal)
 		effects := l.Effects(100, "", nil)
 		b.Run(l.Name+"/First", func(b *testing.B) {

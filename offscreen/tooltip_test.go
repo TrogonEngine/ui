@@ -40,7 +40,7 @@ func TestTooltip(t *testing.T) {
 		if kind == event.MousePress {
 			s = event.ButtonStateLeft
 		}
-		w.App.HandleEvent(event.NewMouseEvent(kind, b, s, p, p, 0))
+		w.HandleEvent(event.NewMouseEvent(kind, b, s, p, p, 0))
 	}
 	at, below := save.ScreenBounds().Center(), other.ScreenBounds().Center()
 	open := func(want bool, when string) {
@@ -85,8 +85,8 @@ func TestTooltip(t *testing.T) {
 	pass(0)
 	pass(time.Second)
 	open(true, "with the focus")
-	w.App.HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeySpace, ' ', 0))
-	w.App.HandleEvent(event.NewKeyEvent(event.KeyRelease, event.KeySpace, ' ', 0))
+	w.HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeySpace, ' ', 0))
+	w.HandleEvent(event.NewKeyEvent(event.KeyRelease, event.KeySpace, ' ', 0))
 	open(false, "after a key")
 	if clicked != 2 {
 		t.Errorf("the key has not reached the button: %d", clicked)

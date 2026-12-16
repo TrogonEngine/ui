@@ -166,7 +166,7 @@ type problem struct {
 	Message string `json:"message"`
 }
 
-func check(names []string, size string, forms, asJSON bool, out io.Writer) error {
+func check(names []string, size string, forms, asJSON bool, out io.Writer) error { //nolint:gocognit // the steps belong together
 	window, err := parseSize(size)
 	if err != nil {
 		return err
@@ -192,7 +192,7 @@ func check(names []string, size string, forms, asJSON bool, out io.Writer) error
 		}
 		ed.SetSize(window)
 		known := map[screen.Pos]string{}
-		if all := (screen.Errors)(nil); errors.As(ed.Err(), &all) {
+		if all := screen.Errors(nil); errors.As(ed.Err(), &all) {
 			for _, e := range all {
 				if err := report(problem{filepath.Join(filepath.Dir(name), e.File), e.Pos.Line, e.Pos.Column, "mistake", e.Msg}); err != nil {
 					return err

@@ -86,7 +86,7 @@ func (e Echo) copies(now float64) []echoed {
 	return out
 }
 
-func (p *plan) echo(r *Renderer, e Echo) step {
+func (p *plan) echo(r *Renderer, e Echo) step { //nolint:gocognit // loops over pixels or grains, where calls cost too much
 	s := p.snapshot(r)
 	f := p.field
 	copies := e.copies(p.now)

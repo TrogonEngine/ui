@@ -137,7 +137,7 @@ func (p *lookPanel) Event(ctx widget.Context, e event.Event) bool {
 }
 
 // update shows the look of what is selected. It returns whether there can be one.
-func (p *lookPanel) update() bool {
+func (p *lookPanel) update() bool { //nolint:gocyclo,cyclop // one part after the other
 	text, look := p.ed.lookPlace()
 	if p.naming != nil && p.naming.of != pathID(p.ed.selected) {
 		p.ask(nil)
@@ -292,7 +292,7 @@ func (p *lookPanel) showOptions(k *looks.Look, look *screen.Node) {
 		p.options.ClearChildren()
 		if k != nil {
 			for _, o := range append(slices.Clone(k.Options), scaleOption) {
-				p.rows = append(p.rows, p.s.optional(p.ed, p.option(k, look, o), p.focus))
+				p.rows = append(p.rows, p.s.optional(p.ed, p.option(look, o), p.focus))
 			}
 		} else {
 			for _, prop := range own {
@@ -310,7 +310,7 @@ func (p *lookPanel) showOptions(k *looks.Look, look *screen.Node) {
 }
 
 // option makes the controls of an option.
-func (p *lookPanel) option(k *looks.Look, look *screen.Node, o looks.Option) row {
+func (p *lookPanel) option(look *screen.Node, o looks.Option) row {
 	ed, s := p.ed, p.s
 	_, def, _ := ed.option(look, o.Name) // the rows are made again for another preset
 	hint := showValue(screen.KindColor, optionValue(def))
@@ -333,7 +333,7 @@ func (p *lookPanel) option(k *looks.Look, look *screen.Node, o looks.Option) row
 		on := state.NewSignal(false)
 		control = checkbox.New(checkbox.LabelOpt(o.Name), checkbox.A11yHint(o.Doc), checkbox.CheckedSignal(on), checkbox.PainterOpt(switchPainter{s}),
 			checkbox.OnToggle(func(on bool) { _ = change("look ")(optionValue(on)) })) // Message has the error
-		show = func(v screen.Value) { on.Set(v.Text == "true") }
+		show = func(v screen.Value) { on.Set(v.Text == "true") } //nolint:goconst // how a file writes it
 	case looks.Choice:
 		control, show = s.choice(o.Choices, change("look "), nil)
 	}
@@ -370,7 +370,8 @@ func (p *lookPanel) option(k *looks.Look, look *screen.Node, o looks.Option) row
 			typed(v)
 		}
 		if isSet := v.Kind != screen.NoValue; isSet != (back.ChildCount() > 0) {
-			if back.ClearChildren(); isSet {
+			back.ClearChildren()
+			if isSet {
 				back.AddChild(resetAt)
 			}
 		}

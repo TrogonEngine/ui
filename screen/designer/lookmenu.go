@@ -240,7 +240,7 @@ func (m *lookMenu) find() {
 		}
 	}
 	m.layoutHead()
-	if query == "" && m.group == 0 {
+	if query == "" && m.group == 0 { //nolint:nestif // the steps belong together
 		// Without a filter there are titles: what was used last, then the groups.
 		first := []int{}
 		if len(items) > 0 && items[0] == 0 && p.items[0].Name == "" {
@@ -280,7 +280,7 @@ func (m *lookMenu) find() {
 
 func lookName(it Item) string {
 	if it.Name == "" {
-		return "None"
+		return "None" //nolint:goconst // a label
 	}
 	return it.Name
 }
@@ -649,7 +649,7 @@ func (m *lookMenu) Children() []widget.Widget {
 }
 
 // Draw draws the parts that are in view.
-func (m *lookMenu) Draw(ctx widget.Context, canvas widget.Canvas) {
+func (m *lookMenu) Draw(ctx widget.Context, canvas widget.Canvas) { //nolint:gocyclo,cyclop // one part after the other
 	defer widget.UseTextFonts(m.ctx, canvas)()
 	s, b, view := m.p.s, m.Bounds(), m.view()
 	on := s.color("onSurface")
@@ -691,7 +691,8 @@ func (m *lookMenu) Draw(ctx widget.Context, canvas widget.Canvas) {
 		canvas.DrawRoundRect(geometry.NewRect(b.Max.X-6, y, 3, long), on.WithAlpha(.3), 1.5)
 	}
 	canvas.DrawRect(geometry.NewRect(b.Min.X+1, view.Max.Y, b.Width()-2, 1), on.WithAlpha(.1))
-	if m.foot.Color(on.WithAlpha(.7)); m.bad {
+	m.foot.Color(on.WithAlpha(.7))
+	if m.bad {
 		m.foot.Color(warn)
 	}
 	widget.StampScreenOrigin(m.foot, canvas)
@@ -858,7 +859,7 @@ func (m *lookMenu) Event(ctx widget.Context, e event.Event) bool {
 	return false
 }
 
-func (m *lookMenu) key(ctx widget.Context, e *event.KeyEvent) bool {
+func (m *lookMenu) key(ctx widget.Context, e *event.KeyEvent) bool { //nolint:gocyclo,cyclop // one case after the other
 	if e.KeyType == event.KeyRelease {
 		return false
 	}
@@ -917,11 +918,12 @@ func (m *lookMenu) key(ctx widget.Context, e *event.KeyEvent) bool {
 	case event.KeyDown, event.KeyUp, event.KeyLeft, event.KeyRight, event.KeyPageDown, event.KeyPageUp, event.KeyHome, event.KeyEnd:
 		m.move(e.Key)
 	case event.KeyEnter, event.KeyNumpadEnter:
-		if len(m.tiles) == 0 && m.add != nil && m.newLabel() != "New look" {
+		switch {
+		case len(m.tiles) == 0 && m.add != nil && m.newLabel() != "New look":
 			m.add.act() // named after the search
-		} else if len(m.tiles) == 0 {
+		case len(m.tiles) == 0:
 			m.clear.act()
-		} else if m.marked >= 0 {
+		case m.marked >= 0:
 			m.tiles[m.marked].act()
 		}
 	default:
@@ -934,7 +936,7 @@ func (m *lookMenu) key(ctx widget.Context, e *event.KeyEvent) bool {
 }
 
 // move marks another tile.
-func (m *lookMenu) move(key event.Key) {
+func (m *lookMenu) move(key event.Key) { //nolint:gocyclo,cyclop // one case after the other
 	last := len(m.tiles) - 1
 	if last < 0 {
 		return
@@ -1060,7 +1062,7 @@ func (m *lookMenu) mouseTools(at geometry.Point, press, move bool) bool {
 func (*lookMenu) AccessibilityRole() a11y.Role { return a11y.RoleListBox }
 
 // AccessibilityLabel returns what can be chosen.
-func (*lookMenu) AccessibilityLabel() string { return "Looks" }
+func (*lookMenu) AccessibilityLabel() string { return "Looks" } //nolint:goconst // a label
 
 // AccessibilityHint returns what the marked look is.
 func (m *lookMenu) AccessibilityHint() string { return m.doc.Get() }

@@ -98,7 +98,7 @@ func (t *Type) DefaultOf(prop string) Value {
 }
 
 // fieldValue writes the field of an effect as a file has it, if it can.
-func fieldValue(p *Prop, is reflect.Value) Value {
+func fieldValue(p *Prop, is reflect.Value) Value { //nolint:cyclop // one case after the other
 	switch x := is.Interface().(type) {
 	case float32:
 		return shortNumber(x)

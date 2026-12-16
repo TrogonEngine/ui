@@ -77,7 +77,8 @@ func TestSaveLook_Loose(t *testing.T) {
 	if e.look != nil {
 		t.Error("it begins to change the look")
 	}
-	if e.Undo(); e.Text() != withProps(loose) || e.CanUndo() {
+	e.Undo()
+	if e.Text() != withProps(loose) || e.CanUndo() {
 		t.Errorf("undo gives\n%s", e.Text())
 	}
 	if len(e.lookUses("Mine")) != 0 || files["Mine.screen"] == nil {
@@ -110,7 +111,8 @@ func TestEditLook(t *testing.T) {
 		t.Error("a file has changed, or nothing is to be saved")
 	}
 	// Undo and redo are for the look.
-	if e.Undo(); len(effectsOf(t, e, at(e, 0))) != 2 || e.Dirty() || e.CanUndo() || !e.CanRedo() {
+	e.Undo()
+	if len(effectsOf(t, e, at(e, 0))) != 2 || e.Dirty() || e.CanUndo() || !e.CanRedo() {
 		t.Error("undo does not take the effect away")
 	}
 	e.Redo()
@@ -146,7 +148,8 @@ func TestEditLook(t *testing.T) {
 	}
 	sub.toggleHidden(1)
 	sub.toggleHidden(0)
-	if e.Undo(); !slices.Equal(sub.hidden, nil) && len(sub.hidden) != 0 {
+	e.Undo()
+	if !slices.Equal(sub.hidden, nil) && len(sub.hidden) != 0 {
 		t.Errorf("undo does not show it: %v", sub.hidden)
 	}
 	sub.toggleHidden(0)
@@ -312,7 +315,8 @@ func TestNewLook(t *testing.T) {
 		if !strings.Contains(string(files["Mine.screen"].Data), "Shine") {
 			t.Errorf("%s: Done does not write", c.name)
 		}
-		if e.Undo(); e.Text() != c.text || e.CanUndo() {
+		e.Undo()
+		if e.Text() != c.text || e.CanUndo() {
 			t.Errorf("%s: undo gives\n%s", c.name, e.Text())
 		}
 		if err := c.do(e); err == nil || !strings.Contains(err.Error(), "already something called Mine") {
@@ -432,7 +436,8 @@ func TestDeleteLook(t *testing.T) {
 	}
 	// Undo may bring back a text that needs it. That is a mistake in the file, and
 	// no more.
-	if e.Undo(); e.Err() == nil || !e.CanRedo() {
+	e.Undo()
+	if e.Err() == nil || !e.CanRedo() {
 		t.Error("the text has a look without a file")
 	}
 	e.Redo()

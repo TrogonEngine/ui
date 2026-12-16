@@ -8,7 +8,7 @@ import (
 )
 
 var karaoke = Look{
-	Name: "Karaoke", Group: "Motion", Tags: []string{"lyrics", "song", "sing", "music", "progress", "fill"},
+	Name: "Karaoke", Group: "Motion", Tags: []string{"lyrics", "song", "sing", "music", "progress", "fill"}, //nolint:goconst // a table
 	Doc: "The words of a song that fill with color as they are sung.",
 	Options: []Option{
 		part("progress", "How much has been sung, from 0 to 1.", 0.5),
@@ -27,7 +27,7 @@ var karaoke = Look{
 		s, line := size/100, o.num("outline")
 		return some(
 			when(line, textfx.Outline{Width: 3.5 * s * line, Paint: solid(0x10121c, 1)}),
-			when(o.num("glow"), textfx.Glow{Size: 22 * s, Strength: 0.5 * o.num("glow"), Paint: o.own("color")}),
+			when(o.num("glow"), textfx.Glow{Size: 22 * s, Strength: 0.5 * o.num("glow"), Paint: o.own()}),
 			textfx.Fill{Paint: textfx.Solid(o.color("color2"))},
 			textfx.Wipe{Amount: o.num("progress"), Soft: 44 * s * o.num("soft"), ByLine: o.on("byLine"), Paint: textfx.Solid(o.color("color"))},
 		)
@@ -139,13 +139,14 @@ var plays = []Look{
 		motion: textfx.Ripple, size: 38, percent: true, speed: 1.1, delay: 0.12, every: 2.6}.look(),
 	play{name: "Bloom", doc: "The letters open one after the other, from small and bright. It is animated.", tags: []string{"open", "flower", "light", "appear"},
 		motion: textfx.Bloom, size: 75, percent: true, speed: 0.75, delay: 0.09, every: 3.2}.look(),
-	play{name: "Jitter", doc: "The letters tremble all the time, as if they were cold. It is animated.", tags: []string{"cold", "nervous", "afraid"},
+	play{name: "Jitter", doc: "The letters tremble all the time, as if they were cold. It is animated.", tags: []string{"cold", "nervous", "afraid"}, //nolint:goconst // words to search for
 		motion: textfx.Jitter, size: 1.6, speed: 1, every: 0}.look(),
 }
 
 // moves returns the effects of one of the looks that only move the text.
 func moves(name string, size float32) []textfx.Effect {
-	for _, l := range plays {
+	for i := range plays {
+		l := &plays[i]
 		if l.Name == name {
 			return l.Effects(size, "", nil)
 		}

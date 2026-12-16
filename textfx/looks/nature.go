@@ -6,7 +6,7 @@ import (
 )
 
 var burning = Look{
-	Name: "Burning", Group: "Nature", Tags: []string{"fire", "paper", "ash", "ember", "old", "horror"},
+	Name: "Burning", Group: "Nature", Tags: []string{"fire", "paper", "ash", "ember", "old", "horror"}, //nolint:goconst // a table
 	Doc: "Old paper that burns away at glowing edges. It is animated.",
 	Options: []Option{
 		number("burned", "How much of it is gone.", 0, 0.7, 0.17),
@@ -73,7 +73,7 @@ var fire = Look{
 func Fire(size float32) []textfx.Effect { return fire.Effects(size, "", nil) }
 
 var frozen = Look{
-	Name: "Frozen", Group: "Nature", Tags: []string{"snow", "winter", "christmas", "cold", "ice", "holiday"},
+	Name: "Frozen", Group: "Nature", Tags: []string{"snow", "winter", "christmas", "cold", "ice", "holiday"}, //nolint:goconst // a table
 	Doc: "Letters of ice with snow on them, while more of it falls. It is animated.",
 	Options: []Option{
 		hue("color", "The color of the letters.", 0x3f9ae0),
@@ -247,7 +247,7 @@ var sunset = Look{
 func Sunset(size float32) []textfx.Effect { return sunset.Effects(size, "", nil) }
 
 var water = Look{
-	Name: "Water", Group: "Nature", Tags: []string{"liquid", "fill", "sea", "drink", "loading", "progress", "waves"},
+	Name: "Water", Group: "Nature", Tags: []string{"liquid", "fill", "sea", "drink", "loading", "progress", "waves"}, //nolint:goconst // a table
 	Doc: "Glass letters with water in them that makes waves. It is animated.",
 	Options: []Option{
 		part("level", "How full they are, from 0 to 1.", 0.6), hue("color", "The color of the water.", 0x1f8cf0),

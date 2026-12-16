@@ -74,7 +74,7 @@ func (a *App) Zoom() float32 {
 }
 
 // limit returns f between low and high, and 1 for what is not a positive number.
-func limit(f, low, high float32) float32 {
+func limit(f, low, high float32) float32 { //nolint:unparam // the limits belong together
 	if !(f > 0) || math.IsInf(float64(f), 0) {
 		return 1
 	}

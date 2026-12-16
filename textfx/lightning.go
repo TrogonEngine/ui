@@ -82,7 +82,7 @@ func (p *plan) bolts(e Lightning) []bolt {
 		if at >= boltLife {
 			continue
 		}
-		born := hash(seed, uint32(int64(whole)), 29)
+		born := hash(seed, low64(whole), 29)
 		start, ok := l.spot(born, p.poses, false)
 		if !ok {
 			continue
@@ -107,18 +107,19 @@ func (p *plan) bolts(e Lightning) []bolt {
 				break
 			}
 		}
-		shape := hash(born, uint32(int64(at/boltShape)), 41)
+		shape := hash(born, low64(at/boltShape), 41)
 		b := bolt{width: width * (0.7 + 0.6*hashUnit(born, 5)), halo: halo}
 		b.line(from, to, 0.34, shape, 5)
 		for n := range uint32(2) {
-			if hashUnit(shape, 50+n) < 0.55 {
-				// A small one leaves it on the way.
-				j := b.points[4+int(hashUnit(shape, 60+n)*22)]
-				a := 2 * math.Pi * float64(hashUnit(shape, 70+n))
-				s, c := math.Sincos(a)
-				far := (0.2 + 0.35*hashUnit(shape, 80+n)) * reach
-				b.line(joint{x: j.x, y: j.y, wide: 0.55}, joint{x: j.x + float32(c)*far, y: j.y + float32(s)*far, wide: 0.1}, 0.3, shape+n+5, 3)
+			if hashUnit(shape, 50+n) >= 0.55 {
+				continue
 			}
+			// A small one leaves it on the way.
+			j := b.points[4+int(hashUnit(shape, 60+n)*22)]
+			a := 2 * math.Pi * float64(hashUnit(shape, 70+n))
+			s, c := math.Sincos(a)
+			far := (0.2 + 0.35*hashUnit(shape, 80+n)) * reach
+			b.line(joint{x: j.x, y: j.y, wide: 0.55}, joint{x: j.x + float32(c)*far, y: j.y + float32(s)*far, wide: 0.1}, 0.3, shape+n+5, 3)
 		}
 		// It strikes at once and flickers out.
 		k := float32(at / boltLife)
@@ -142,7 +143,7 @@ func (b *bolt) bound() {
 	}
 }
 
-func (p *plan) lightning(_ *Renderer, e Lightning) step {
+func (p *plan) lightning(_ *Renderer, e Lightning) step { //nolint:gocognit // loops over pixels or grains, where calls cost too much
 	f := p.field
 	paint := e.Paint
 	if len(paint.Colors) == 0 {

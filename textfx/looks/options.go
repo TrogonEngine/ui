@@ -74,7 +74,7 @@ func preset(name, doc string, pairs ...any) Preset {
 		v := pairs[i+1]
 		switch x := v.(type) {
 		case int:
-			v = rgb(uint32(x))
+			v = rgb(uint32(x)) //nolint:gosec // a color has 24 bits
 		case float64:
 			v = float32(x)
 		}
@@ -104,8 +104,8 @@ func (s Settings) pick(name string) string {
 }
 
 // own returns a paint of a color, or of that of the text if it is clear.
-func (s Settings) own(name string) textfx.Paint {
-	if c := s.color(name); c.A > 0 {
+func (s Settings) own() textfx.Paint {
+	if c := s.color("color"); c.A > 0 {
 		return textfx.Solid(c)
 	}
 	return textfx.Paint{}

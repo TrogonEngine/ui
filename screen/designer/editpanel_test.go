@@ -122,7 +122,7 @@ func (w *inspect) with(k event.Key, mods event.Modifiers) {
 
 // order returns the effects of the look that is being changed.
 func order(e *Editor) string {
-	var all []string
+	var all []string //nolint:prealloc // nil without effects
 	for _, n := range e.look.ed.file.Root.Kids() {
 		all = append(all, n.Type)
 	}
@@ -361,7 +361,7 @@ func TestLookMenu_Tools(t *testing.T) {
 		m = w.panel.menu
 	}
 	tools := func() string {
-		var all []string
+		all := make([]string, 0, len(m.tools))
 		for _, s := range m.tools {
 			all = append(all, s.label)
 		}
@@ -427,7 +427,8 @@ func TestLookMenu_Tools(t *testing.T) {
 		if m.ask < 0 || !strings.Contains(m.doc.Get(), "Delete Torch?") {
 			t.Fatal("it does not ask")
 		}
-		if w.keys(keys...); m.ask >= 0 || files["Torch.screen"] == nil || w.panel.menu != m {
+		w.keys(keys...)
+		if m.ask >= 0 || files["Torch.screen"] == nil || w.panel.menu != m {
 			t.Errorf("%v deletes", keys)
 		}
 	}

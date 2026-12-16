@@ -113,7 +113,7 @@ func TestGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir, count := t.TempDir(), 0
-	for _, block := range strings.Split(string(guide), "```qml\n// ")[1:] {
+	for _, block := range strings.Split(strings.ReplaceAll(string(guide), "\r\n", "\n"), "```qml\n// ")[1:] {
 		name, rest, _ := strings.Cut(block, "\n")
 		src, _, _ := strings.Cut(rest, "```")
 		write(t, dir, name, src)

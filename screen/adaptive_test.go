@@ -113,7 +113,7 @@ func TestScreen_Adapts(t *testing.T) {
 	s.OnLoad = func(error) { loads++ }
 	w := offscreen.NewWindow(s)
 	defer w.Close()
-	at := func(width, height int) (list, name geometry.Rect) {
+	at := func(width, height int) (list, field geometry.Rect) { //nolint:unparam // some sizes only load another layout
 		w.Resize(width, height, 1)
 		w.Draw()
 		return s.View().WidgetOf(s.View().File.Root.Kids()[0]).(interface{ Bounds() geometry.Rect }).Bounds(),

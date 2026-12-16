@@ -23,7 +23,7 @@ var flows = map[string][]uint32{
 }
 
 var aurora = Look{
-	Name: "Aurora", Group: "Light", Tags: []string{"assistant", "smart", "gradient", "northern", "flow", "colorful", "soft"},
+	Name: "Aurora", Group: "Light", Tags: []string{"assistant", "smart", "gradient", "northern", "flow", "colorful", "soft"}, //nolint:goconst // a table
 	Doc: "Light of many colors that flows through the letters and around them. It is animated.",
 	Options: []Option{
 		choice("palette", "The colors.", "dream", "north", "fire", "ocean", "candy"),

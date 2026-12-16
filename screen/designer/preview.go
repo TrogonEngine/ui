@@ -68,7 +68,7 @@ func (p *previews) word(text *screen.Node) string {
 			}
 		}
 	}
-	return "Text"
+	return "Text" //nolint:goconst // the name of a type
 }
 
 // begin takes note of what the looks are for, and the word to show them on.

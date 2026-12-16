@@ -1846,7 +1846,7 @@ func (w *Window) clearStalePointerRefs() {
 //
 // When no overlays are open, falls through to normal root tree hit-testing.
 func (w *Window) overlayAwareHitTest(pos geometry.Point) widget.Widget {
-	if w.overlays != nil && w.overlays.Active() != nil {
+	if w.overlays != nil && w.overlays.Active() != nil { //nolint:nestif // the steps belong together
 		// Walk overlays top-to-bottom (highest z-order first).
 		overlayList := w.overlays.List()
 		for i := len(overlayList) - 1; i >= 0; i-- {

@@ -51,7 +51,7 @@ func (p *plan) warm(h hearth, data []float32) {
 	}
 }
 
-func (p *plan) flame(r *Renderer, e Flame, filled bool) step {
+func (p *plan) flame(r *Renderer, e Flame, filled bool) step { //nolint:gocognit // loops over pixels or grains, where calls cost too much
 	if len(e.Paint.Colors) == 0 {
 		speed := e.Paint.Speed
 		e.Paint = fire

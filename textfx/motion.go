@@ -249,8 +249,8 @@ func (s *stage) ripple(poses []pose, e Move) {
 // in a unit of t.
 func (p *pose) shiver(letter uint32, t float64, far, turn float32) {
 	step := math.Floor(t)
-	seed := hash(letter, uint32(int64(step)), 31)
-	next := hash(letter, uint32(int64(step)+1), 31)
+	seed := hash(letter, low64(step), 31)
+	next := hash(letter, low64(step)+1, 31)
 	f := smooth(float32(t - step))
 	p.move[0] += lerp(hashSigned(seed, 1), hashSigned(next, 1), f) * far
 	p.move[1] += lerp(hashSigned(seed, 2), hashSigned(next, 2), f) * far
@@ -266,14 +266,14 @@ func (p *pose) add(e Move, g *glyph, i uint32, b beat, s *stage) {
 		p.move[1] -= wave * size
 	case Shake:
 		step := math.Floor(b.turns)
-		seed := i*0x9e3779b1 + uint32(int64(step))
+		seed := i*0x9e3779b1 + low64(step)
 		f := smooth(float32(b.turns - step))
 		p.move[0] += lerp(hashSigned(seed, 1), hashSigned(seed+1, 1), f) * size * b.force
 		p.move[1] += lerp(hashSigned(seed, 2), hashSigned(seed+1, 2), f) * size * b.force
 	case Swing:
 		p.rotate(float64(wave*min(max(e.Size, -180), 180)) * math.Pi / 180)
 	case Bounce:
-		p.bounce(g, e, b.at, size)
+		p.bounce(e, b.at, size)
 	case Breathe:
 		p.zoom(max(1+wave*e.Size/100, 0))
 	case Jitter:
@@ -308,7 +308,7 @@ func (p *pose) add(e Move, g *glyph, i uint32, b beat, s *stage) {
 
 // bounce lets a letter hop. With a rest after it, it bounces out, and lands
 // softly on its feet.
-func (p *pose) bounce(g *glyph, e Move, at, size float32) {
+func (p *pose) bounce(e Move, at, size float32) {
 	if e.Every <= 0 {
 		p.move[1] -= 4 * at * (1 - at) * size
 		return
@@ -398,11 +398,11 @@ func (p *pose) reveal(e Reveal, i, n int, lineHeight float32) {
 		p.alpha *= min(at*5, 1)
 	case Scatter:
 		k := left * left * left
-		sin, cos := math.Sincos(2 * math.Pi * float64(hashUnit(uint32(i), 61)))
-		far := k * scatterHeight * lineHeight * (0.5 + 0.5*hashUnit(uint32(i), 62))
+		sin, cos := math.Sincos(2 * math.Pi * float64(hashUnit(low(i), 61)))
+		far := k * scatterHeight * lineHeight * (0.5 + 0.5*hashUnit(low(i), 62))
 		p.move[0] += float32(cos) * far
 		p.move[1] += float32(sin) * far
-		p.rotate(float64(k * hashSigned(uint32(i), 63) * 2.5))
+		p.rotate(float64(k * hashSigned(low(i), 63) * 2.5))
 		p.alpha *= smooth(at * 2)
 	case Swirl:
 		k := left * left

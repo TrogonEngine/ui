@@ -179,7 +179,7 @@ func caption(n *screen.Node) string {
 // button and a look in them also get the section "Look", in which the user
 // picks a look and changes its options. While a saved look is being changed, its
 // effects are here instead.
-func NewInspector(ed *Editor, s Style) widget.Widget {
+func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a panel with its callbacks
 	s = s.withDefaults()
 	var rows []row
 	of := "-" // what the rows are for
@@ -194,7 +194,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget {
 	var session *lookEdit
 	var edit *editPanel
 	content := s.scrollToFocus(follow(ed, lines(0, all, changePart), func() {
-		if ed.look != session {
+		if ed.look != session { //nolint:nestif // the steps belong together
 			if edit != nil {
 				edit.look.dropMenu()
 			}
@@ -312,7 +312,7 @@ func (s Style) row(ed *Editor, p screen.Prop, def screen.Value, change func(v sc
 	case p.Kind == screen.KindChoice:
 		choices = p.Choices
 	case p.Kind == screen.KindBool && !p.Live:
-		choices = []string{"true", "false"}
+		choices = []string{"true", "false"} //nolint:goconst // how a file writes it
 	case p.Kind == screen.KindTextStyle:
 		choices = names(keys(ed.options.Look.Text))
 	case p.Kind == screen.KindBoxStyle:

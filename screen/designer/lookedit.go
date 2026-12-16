@@ -81,7 +81,7 @@ func (e *Editor) said(err error) error {
 
 // mistake returns the first of the mistakes in a file, or another error.
 func mistake(err error) string {
-	if all := (screen.Errors)(nil); errors.As(err, &all) && len(all) > 0 {
+	if all := screen.Errors(nil); errors.As(err, &all) && len(all) > 0 {
 		return all[0].Msg
 	}
 	if one := (*screen.Error)(nil); errors.As(err, &one) {
@@ -131,7 +131,7 @@ func (e *Editor) openLook(name, disk, text string) error {
 // asList returns the text of a look as a list of effects. It may be a single one.
 func asList(file, text string) (string, error) {
 	f, err := screen.Parse(file, text)
-	if err != nil || f.Root.Type == "Effects" {
+	if err != nil || f.Root.Type == "Effects" { //nolint:goconst // the name of a type
 		return text, err
 	}
 	wrap(f, "Effects")
@@ -260,7 +260,7 @@ func (e *Editor) writeLook() error {
 	if l.ed.err != nil {
 		return l.ed.err
 	}
-	if l.ed.Dirty() {
+	if l.ed.Dirty() { //nolint:nestif // the steps belong together
 		now, err := fs.ReadFile(l.folder, l.file)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -367,7 +367,8 @@ func (e *Editor) lookRefresh() {
 		text, err := asList(l.file, string(now))
 		if err == nil {
 			before := l.ed.text
-			if l.ed.SetText(text); l.ed.err == nil {
+			l.ed.SetText(text)
+			if l.ed.err == nil {
 				l.disk, l.ed.saved = string(now), text
 				return
 			}
@@ -508,7 +509,7 @@ func (e *Editor) makeLook(name string, edit bool, from func() (*newLook, error))
 	if err != nil {
 		return err
 	}
-	if err = e.WriteFile(file, "", made.text); err != nil {
+	if err := e.WriteFile(file, "", made.text); err != nil {
 		return err
 	}
 	e.effects = nil
@@ -774,7 +775,7 @@ func (e *Editor) checkOption(n *screen.Node, prop, name string) error {
 	if slices.ContainsFunc(e.file.Root.Items, func(it *screen.Item) bool { return it.Property && it.Name == name }) {
 		return fmt.Errorf("there is already an option %s", name)
 	}
-	if slices.Contains([]string{"true", "false", "id", "property"}, name) {
+	if slices.Contains([]string{"true", "false", "id", "property"}, name) { //nolint:goconst // how a file writes it
 		return fmt.Errorf("%s means something else here, choose another name", name)
 	}
 	// A word of the property would win over the option.

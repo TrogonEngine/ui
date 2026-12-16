@@ -66,10 +66,12 @@ func TestScope(t *testing.T) {
 	}
 
 	// Another size ends it, unless the condition is still true.
-	if e.SetSize(geometry.Sz(390, 844)); e.Scope() == "" {
+	e.SetSize(geometry.Sz(390, 844))
+	if e.Scope() == "" {
 		t.Error("the scope is gone")
 	}
-	if e.SetSize(geometry.Sz(1280, 720)); e.Scope() != "" {
+	e.SetSize(geometry.Sz(1280, 720))
+	if e.Scope() != "" {
 		t.Error("the scope stays at a size without it")
 	}
 	if e.SetScope("gap < 3") == nil || e.SetScope("width < 3 and width > 5") == nil || e.Scope() != "" {

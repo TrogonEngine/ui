@@ -23,7 +23,7 @@ func TestAccessible(t *testing.T) {
 		{checkbox.New(checkbox.LabelOpt("Sound"), checkbox.Checked(true)), a11y.RoleCheckbox, "Sound", "", "", a11y.State{Checked: a11y.CheckedTrue}},
 		{checkbox.New(checkbox.Indeterminate(true)), a11y.RoleCheckbox, "", "", "", a11y.State{Checked: a11y.CheckedMixed}},
 		{slider.New(slider.A11yHint("Volume"), slider.Max(1), slider.Value(.25)), a11y.RoleSlider, "Volume", "", "0.25", a11y.State{}},
-		{textfield.New(textfield.Placeholder("Name"), textfield.Value(state.NewSignal("Ann"))), a11y.RoleTextField, "Name", "", "Ann", a11y.State{}},
+		{textfield.New(textfield.Placeholder("Name"), textfield.Value(state.NewSignal("Ann"))), a11y.RoleTextField, "Name", "", "Ann", a11y.State{}}, //nolint:staticcheck // the old option must work too
 		{textfield.New(textfield.InputTypeOpt(textfield.TypeSearch)), a11y.RoleSearchBox, "", "", "", a11y.State{}},
 	} {
 		if c.w.AccessibilityRole() != c.role || c.w.AccessibilityLabel() != c.label || c.w.AccessibilityHint() != c.hint || c.w.AccessibilityValue() != c.value || c.w.AccessibilityState() != c.state {
