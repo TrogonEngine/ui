@@ -2091,3 +2091,24 @@ func TestMenuPanel_EnterRepeatDoesNotActivate(t *testing.T) {
 		t.Errorf("Enter chose the item %d times, want 1", chosen)
 	}
 }
+
+func TestBar_IgnoresHeldActivation(t *testing.T) {
+	bar := menu.NewBar([]menu.TopMenu{menu.BarMenu("File", menu.Item("New", "", nil))})
+	bar.SetFocused(true)
+	ctx := widget.NewContext()
+	setupOverlayManager(ctx)
+	bar.Event(ctx, event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, event.ModNone))
+	if bar.IsOpen() {
+		t.Fatal("menu opened before its label was laid out")
+	}
+	bar.SetBounds(geometry.NewRect(0, 0, 400, 32))
+	_ = bar.Layout(ctx, geometry.Loose(geometry.Sz(400, 32)))
+	for _, key := range []event.Key{event.KeyEnter, event.KeySpace} {
+		if !bar.Event(ctx, event.NewKeyEvent(event.KeyRepeat, key, 0, event.ModNone)) || bar.IsOpen() {
+			t.Errorf("holding %v across a focus change should leave the menu closed", key)
+		}
+	}
+	if !bar.Event(ctx, event.NewKeyEvent(event.KeyRepeat, event.KeyDown, 0, event.ModNone)) || !bar.IsOpen() {
+		t.Error("holding the down arrow should still open the menu")
+	}
+}

@@ -760,10 +760,19 @@ Tab order is depth-first traversal. The manager collects focusable widgets by re
 
 ### Key Event Handling
 
-Priority order in `HandleKeyEvent`:
-1. Registered keyboard shortcuts (on KeyPress only)
-2. Tab key -- next focusable widget
-3. Shift+Tab -- previous focusable widget
+The event bridge sends `KeyPress` for a new key, then `KeyRepeat` while the
+same key stays down. Releasing it, pressing another non-modifier key or
+changing window focus clears that history. Text arrives separately through
+`OnTextInput`.
+
+1. A focused `widget.KeyGrabber` can claim a key for its own handler.
+2. A matching registered shortcut runs on `KeyPress`. The focus manager
+   consumes matching repeats so a held shortcut cannot reach a widget.
+3. Tab and Shift+Tab move focus on both press and repeat.
+
+In a custom widget, consume repeats of actions such as Submit. Keep repeats
+for navigation and deletion. For example, holding Enter in a text field
+submits once, while holding Backspace keeps deleting characters.
 
 ### Shortcuts
 
