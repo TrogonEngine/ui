@@ -1,6 +1,8 @@
 package screen
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -25,7 +27,7 @@ const (
 	KindColor     // "#rrggbb", "#rrggbbaa" or a color of the look
 	KindTextStyle // a text style of the look
 	KindBoxStyle  // a container style of the look
-	KindSize      // a number, fill or hug
+	KindSize      // a number, a percentage, fill or hug
 	KindSides     // a number, [horizontal, vertical] or [left, top, right, bottom]
 	KindTexts     // ["a", "b"]
 	KindNumbers   // [0, 0.5, 1]
@@ -39,7 +41,7 @@ const (
 func (k Kind) String() string {
 	return [...]string{
 		"a number", "a text", "a text key", "true or false", "a choice", `a color such as "#ff8800"`, "a text style", "a container style",
-		"a number, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "a list of numbers", "a list of colors", "the name of an action", "the name of a list of items", "a name", "a value", "a value",
+		"a number, a percentage such as 50%, fill or hug", "a number or [horizontal, vertical]", "a list of texts", "a list of numbers", "a list of colors", "the name of an action", "the name of a list of items", "a name", "a value", "a value",
 	}[k]
 }
 
@@ -73,6 +75,14 @@ type Type struct {
 	// Example is what an editor starts a new one with, such as
 	// `Text { text: "Text" }`. Empty is the type without properties.
 	Example string
+	// Group is the heading that the type stands under in an editor, such as
+	// "Controls". Empty is that of the program's own types.
+	Group string
+	// Icon is the text of an SVG file that an editor shows for the type, best
+	// drawn for 16 by 16 pixels. It gets the colors of the editor: shapes with
+	// class="accent" have the accent, and the others that of the text. Without
+	// one the editor takes an icon for types of its sort.
+	Icon string
 	// New makes the widget. The values in a have been checked.
 	New func(a *Args) widget.Widget
 	// Effect makes an effect of a text instead of a widget, such as a
@@ -93,11 +103,11 @@ type Type struct {
 	// [Args.Failf]. nil is 64 by 64.
 	Size func(a *Args) geometry.Size
 
-	look  func(size float32) []textfx.Effect // makes several effects for a font size
-	rows  bool                               // whether New makes the widgets inside, for each row
-	fills bool                               // whether the widget inside fills it
-	hud   bool                               // whether the widgets inside are parts of a Hud
-	group bool                               // whether it stands for the effects inside
+	look  *looks.Look // makes several effects for a font size
+	rows  bool        // whether New makes the widgets inside, for each row
+	fills bool        // whether the widget inside fills it
+	hud   bool        // whether the widgets inside are parts of a Hud
+	group bool        // whether it stands for the effects inside
 }
 
 // IsEffect reports whether the type stands inside a Text or a Button, and not
@@ -107,6 +117,10 @@ func (t *Type) IsEffect() bool { return t.Effect != nil || t.group || t.look != 
 // IsLook reports whether the type is a ready-made list of effects. A form of
 // the same name takes its place.
 func (t *Type) IsLook() bool { return t.look != nil }
+
+// TextLook returns the look that the type stands for, with its options and
+// presets, or nil. Do not change it.
+func (t *Type) TextLook() *looks.Look { return t.look }
 
 // common returns the properties besides its own.
 func (t *Type) common() []Prop {
@@ -147,8 +161,8 @@ var anchors = []string{"topLeft", "top", "topRight", "left", wordCenter, "right"
 // commonProps are the properties that every widget has.
 var commonProps = []Prop{
 	{Name: "id", Kind: KindID, Doc: "Name of the widget in the program and in messages."},
-	{Name: "width", Kind: KindSize, Doc: "A fixed width, fill for a share of the space that is left, or hug for the width of the content."},
-	{Name: "height", Kind: KindSize, Doc: "Like width."},
+	{Name: "width", Kind: KindSize, Doc: "A fixed width, 50% for a part of the container, fill for a share of the space that is left, or hug for the width of the content."}, //nolint:goconst // a table
+	{Name: "height", Kind: KindSize, Doc: "Like width."},                                                                                                                     //nolint:goconst // a table
 	{Name: "minWidth", Kind: KindNumber, Doc: "The least width."},
 	{Name: "maxWidth", Kind: KindNumber, Doc: "The greatest width."},
 	{Name: "minHeight", Kind: KindNumber, Doc: "The least height."},
@@ -176,15 +190,83 @@ func (l *Library) Register(t Type) {
 }
 
 // RegisterLook adds a look of the program, which stands inside a Text or a
-// Button as those of package looks do. It replaces another look, but not a
-// type of the same name.
+// Button as those of package looks do. Its options are properties, as is
+// preset, with the name of one of its presets. It replaces another look, but
+// not a type of the same name. It panics if the look has a mistake, such as an
+// option called preset or scale.
 func (l *Library) RegisterLook(k looks.Look) {
 	if t := l.types[k.Name]; t != nil && t.look == nil {
 		return
 	}
-	l.Register(Type{Name: k.Name, Doc: k.Doc, look: k.Effects, Props: []Prop{
-		{Name: "scale", Kind: KindNumber, Live: true, Doc: "How strong it is for the size of the text. The default is 1. Less makes it finer."},
-	}})
+	props, err := lookProps(&k)
+	if err != nil {
+		panic(fmt.Sprintf("screen: the look %s %v", k.Name, err))
+	}
+	l.Register(Type{Name: k.Name, Doc: k.Doc, look: &k, Props: props})
+}
+
+// lookProps returns the properties that a look has in a file.
+func lookProps(k *looks.Look) ([]Prop, error) {
+	if k.Make == nil {
+		return nil, errors.New("has no Make")
+	}
+	var all []Prop
+	if len(k.Presets) > 0 {
+		p := Prop{Name: "preset", Kind: KindChoice, Doc: "Settings that go together. "}
+		for _, x := range k.Presets {
+			if !isName(x.Name) || slices.Contains(p.Choices, x.Name) {
+				return nil, fmt.Errorf("has a preset called %q, which is taken or no name", x.Name)
+			}
+			p.Choices = append(p.Choices, x.Name)
+			if x.Doc != "" {
+				p.Doc += x.Name + ": " + x.Doc + " "
+			}
+		}
+		p.Doc += "The default is " + p.Choices[0] + "."
+		all = append(all, p)
+	}
+	all = append(all, Prop{Name: "scale", Kind: KindNumber, Live: true, Doc: "How strong it is for the size of the text. The default is 1. Less makes it finer."})
+	for _, o := range k.Options {
+		if !isName(o.Name) || o.Name == "preset" || slices.ContainsFunc(all, func(p Prop) bool { return p.Name == o.Name }) {
+			return nil, fmt.Errorf("has an option called %q, which is taken or no name", o.Name)
+		}
+		p, ok := Prop{Name: o.Name}, false
+		switch o.Kind {
+		case looks.Number:
+			var v float32
+			v, ok = o.Default.(float32)
+			p.Kind, p.Live = KindNumber, true
+			p.Doc = fmt.Sprintf("From %v to %v. The default is %v.", o.Min, o.Max, v)
+			ok = ok && o.Min <= v && v <= o.Max
+		case looks.Color:
+			var v widget.Color
+			v, ok = o.Default.(widget.Color)
+			p.Kind, p.Live, p.Doc = KindColor, true, "The default is "+ColorValue(v).Text+"."
+		case looks.Switch:
+			var v bool
+			v, ok = o.Default.(bool)
+			p.Kind, p.Doc = KindBool, fmt.Sprintf("The default is %v.", v)
+		case looks.Choice:
+			var v string
+			v, ok = o.Default.(string)
+			p.Kind, p.Choices, p.Doc = KindChoice, o.Choices, "The default is "+v+"."
+			ok = ok && slices.Contains(o.Choices, v)
+		}
+		if !ok {
+			return nil, fmt.Errorf("has an option %s that cannot have its default, %v", o.Name, o.Default)
+		}
+		if o.Doc != "" {
+			p.Doc = o.Doc + " " + p.Doc
+		}
+		all = append(all, p)
+	}
+	return all, nil
+}
+
+// isName reports whether a file can have a name for a property or a choice.
+func isName(s string) bool {
+	v, err := ParseValue(s)
+	return err == nil && v.Kind == Name && v.Text == s && !strings.Contains(s, ".") && s[0] >= 'a' && s[0] <= 'z'
 }
 
 // Types returns all widget types by name.
@@ -241,10 +323,17 @@ func (l *Library) Reference() string {
 	types(true, "###")
 	if len(ready) > 0 {
 		b.WriteString(looksDoc)
-		table(ready[0].Props)
-		b.WriteString("\n| Look | |\n|---|---|\n")
+		slices.SortStableFunc(ready, func(x, y *Type) int { return cmp.Compare(x.look.Group, y.look.Group) })
 		for _, t := range ready {
-			fmt.Fprintf(&b, "| `%s` | %s |\n", t.Name, t.Doc)
+			fmt.Fprintf(&b, "\n### %s\n\n%s", t.Name, t.Doc)
+			if g := t.look.Group; g != "" {
+				fmt.Fprintf(&b, " Group: %s.", g)
+			}
+			b.WriteString("\n")
+			if own := slices.DeleteFunc(slices.Clone(t.Props), func(p Prop) bool { return p.Name == "scale" }); len(own) > 0 {
+				b.WriteString("\n")
+				table(own)
+			}
 		}
 	}
 	return b.String()
@@ -316,4 +405,7 @@ A look is a ready-made list of effects, such as ` + "`Text { text: \"Level 3\"; 
 the font size, and stands among other effects, before and after it. A form with its name takes
 its place, and can use the look itself to add to it.
 
+Every look has ` + "`scale`" + `, a number or a value's name: how strong it is for the size of the text.
+The default is 1, and less makes it finer. Most also have options of their own, and presets, which are
+settings with a name. What the file sets wins over the preset: ` + "`Gold { preset: rose; shine: 0.8 }`" + `.
 `

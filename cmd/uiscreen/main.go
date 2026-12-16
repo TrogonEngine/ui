@@ -166,7 +166,7 @@ type problem struct {
 	Message string `json:"message"`
 }
 
-func check(names []string, size string, forms, asJSON bool, out io.Writer) error {
+func check(names []string, size string, forms, asJSON bool, out io.Writer) error { //nolint:gocognit // the steps belong together
 	window, err := parseSize(size)
 	if err != nil {
 		return err
@@ -191,6 +191,7 @@ func check(names []string, size string, forms, asJSON bool, out io.Writer) error
 			return err
 		}
 		ed.SetSize(window)
+		known := map[screen.Pos]string{}
 		if all := screen.Errors(nil); errors.As(ed.Err(), &all) {
 			for _, e := range all {
 				if err := report(problem{filepath.Join(filepath.Dir(name), e.File), e.Pos.Line, e.Pos.Column, "mistake", e.Msg}); err != nil {
@@ -202,9 +203,21 @@ func check(names []string, size string, forms, asJSON bool, out io.Writer) error
 		} else if ed.Err() != nil {
 			return ed.Err()
 		}
-		for _, p := range ed.Problems() {
-			if err := report(problem{name, p.Node.Pos.Line, p.Node.Pos.Column, "layout", p.Node.Type + " " + p.Text}); err != nil {
-				return err
+		for i, size := range ed.Sizes() {
+			at := ""
+			if i > 0 { // where a when block changes the layout
+				ed.SetSize(size)
+				at = fmt.Sprintf(" at %v x %v", size.Width, size.Height)
+			}
+			for _, p := range ed.Problems() {
+				text := p.Node.Type + " " + p.Text
+				if known[p.Node.Pos] == text {
+					continue
+				}
+				known[p.Node.Pos] = text
+				if err := report(problem{name, p.Node.Pos.Line, p.Node.Pos.Column, "layout", text + at}); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -263,6 +276,7 @@ func edit(name, size string, forms bool) error {
 		return err
 	}
 	ed.SetSize(window)
+	ed.WriteFile = designer.Folder(filepath.Dir(name))
 	save := saver(ed, name)
 
 	win := gogpu.NewApp(gogpu.DefaultConfig().WithTitle(filepath.Base(name)+" - Screen editor").WithSize(1440, 900))
@@ -277,6 +291,9 @@ func edit(name, size string, forms bool) error {
 func saver(ed *designer.Editor, name string) func() {
 	last, warned := ed.SavedText(), ""
 	return func() {
+		if ed.WriteLook() != nil { // it says why
+			return
+		}
 		src, err := os.ReadFile(name) //nolint:gosec // the user names the file
 		disk := string(src)
 		switch {

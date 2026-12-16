@@ -1,7 +1,9 @@
 package treeview
 
 import (
+	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Option configures a tree view during construction.
@@ -55,6 +57,17 @@ func IndentWidth(w float32) Option {
 func ShowLines(enabled bool) Option {
 	return func(c *config) {
 		c.showLines = enabled
+	}
+}
+
+// IconPainter draws the icon of a row before its label. Bounds are those of the
+// row, for its state, and at is the place of the icon.
+type IconPainter func(canvas widget.Canvas, at geometry.Rect, state RowPaintState)
+
+// PaintIcon gives each row an icon of a width, as high as the row.
+func PaintIcon(width float32, paint IconPainter) Option {
+	return func(c *config) {
+		c.iconWidth, c.paintIcon = width, paint
 	}
 }
 

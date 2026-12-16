@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/textfx/looks"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -51,20 +52,46 @@ type effect struct {
 // make returns what it stands for on a text of a font size. It reports
 // mistakes.
 func (e effect) make(size float32) []textfx.Effect {
-	if e.t.look != nil {
+	if k := e.t.look; k != nil {
 		scale := e.a.Number("scale", 1)
-		if scale < 0 {
+		if scale < 0 && e.a.values["scale"].Kind == Number {
 			e.a.Failf("scale", "scale cannot be less than 0")
 		}
 		if scale <= 0 {
 			return nil
 		}
-		return e.t.look(size * scale)
+		return k.Effects(size*scale, e.a.String("preset"), settings(k, e.a))
 	}
 	if fx := e.t.Effect(e.a); fx != nil {
 		return []textfx.Effect{fx}
 	}
 	return nil
+}
+
+// settings returns what a file sets of a look. Numbers of the program may be
+// out of range for a moment, and then the look limits them.
+func settings(k *looks.Look, a *Args) looks.Settings {
+	s := looks.Settings{}
+	for _, o := range k.Options {
+		if !a.Has(o.Name) {
+			continue
+		}
+		switch o.Kind {
+		case looks.Number:
+			v := a.Number(o.Name, 0)
+			if a.values[o.Name].Kind == Number && (v < o.Min || v > o.Max) {
+				a.Failf(o.Name, "%s must be from %v to %v, not %v", o.Name, o.Min, o.Max, v)
+			}
+			s[o.Name] = v
+		case looks.Color:
+			s[o.Name], _ = a.Color(o.Name)
+		case looks.Switch:
+			s[o.Name] = a.Bool(o.Name, false)
+		case looks.Choice:
+			s[o.Name] = a.String(o.Name)
+		}
+	}
+	return s
 }
 
 // effects returns the effects that nodes stand for, in painting order.
@@ -253,6 +280,12 @@ func paintProps(angle, speed string) []Prop {
 	}
 }
 
+// colorDoc replaces what is said of the default color of paintProps.
+func colorDoc(props []Prop, doc string) []Prop {
+	props[0].Doc = doc
+	return props
+}
+
 // paint reads the paintProps.
 func paint(a *Args, angle, speed string) textfx.Paint {
 	p := textfx.Paint{
@@ -300,12 +333,40 @@ func seed(a *Args) uint32 {
 	return uint32(v)
 }
 
+const maxEchoes = 16
+
+// echoes reads how many copies an Echo has. As with strength, none is less than
+// 0 in textfx.
+func echoes(a *Args) int {
+	if !a.Has("count") {
+		return 0
+	}
+	v := a.Number("count", 0)
+	if v < 0 || v > maxEchoes || v != float32(int(v)) {
+		a.Failf("count", "count must be a whole number from 0 to %d", maxEchoes)
+		return 0
+	}
+	if v == 0 {
+		return -1
+	}
+	return int(v)
+}
+
+// The words of a file for the constants of textfx, in their order.
+var (
+	motions = []string{"wave", "shake", "swing", "bounce", "breathe", "nod", "jitter", "ripple", "grow", "shrink", "explode", "bloom",
+		"jelly", "float", "flip"}
+	entrances = []string{"fade", "rise", "drop", "zoom", "type", "focus", "spring", "turn", "scatter", "swirl"}
+	grains    = []string{"sparkles", "sparks", "snow", "confetti", "bubbles", "dust", "petals"}
+)
+
 // effectTypes are the effects of package textfx.
-func effectTypes() []*Type { //nolint:funlen // a table
+func effectTypes() []*Type { //nolint:funlen,maintidx // a table
 	number := func(name, doc string) Prop { return Prop{Name: name, Kind: KindNumber, Doc: doc} }
 	live := func(name, doc string) Prop { return Prop{Name: name, Kind: KindNumber, Live: true, Doc: doc} }
 	inner := func(doc string) Prop { return Prop{Name: "inner", Kind: KindBool, Doc: doc} }
 	seedProp := number("seed", "Another whole number gives another pattern.")
+	speed := number("speed", "How fast it moves. The default is 1, and 0 stands still.")
 	return []*Type{
 		{Name: "Effects", Example: `Effects { Shadow { y: 2; blur: 4; color: "#0008" } }`, Doc: "Several effects, for a file that other files use as one.", Children: EffectChildren, group: true},
 		{Name: "Fill", Example: `Fill { colors: ["#fff3b0", "#ff8a00"]; angle: 90 }`, Doc: "Paints the letters. Text without it has its own color.",
@@ -408,13 +469,16 @@ func effectTypes() []*Type { //nolint:funlen // a table
 			}},
 		{Name: "Move", Example: `Move { motion: wave; size: 4 }`, Doc: "Moves each letter, with all effects on it.",
 			Props: []Prop{
-				{Name: "motion", Kind: KindChoice, Choices: []string{"wave", "shake", "swing", "bounce", "breathe"}, Doc: "The default is wave."},
-				live("size", "How far: in pixels, in degrees for swing, and in percent for breathe. The default is 4."),
+				{Name: "motion", Kind: KindChoice, Choices: motions,
+					Doc: "wave is up and down, shake and jitter are small, swing turns around the baseline, bounce is as a ball, breathe and ripple grow and shrink, nod tips the whole text, grow and shrink swell it, explode lets letters fly apart, bloom opens them, jelly squashes them, float is slow, and flip turns them as cards. The default is wave."},
+				live("size", "How far: in pixels, in degrees for swing, nod and flip, where 360 is a whole turn, and in percent for breathe, ripple, grow, shrink, bloom and jelly. The default is 4, which is little for flip, explode and bloom."),
 				number("speed", "Times per second. The default is 1, and 0 stands still."),
 				number("delay", "From one letter to the next, as a part of a turn. The default is 0.1."),
+				number("every", "Seconds from the start of one play to the next, with a rest between them. Without it the motion goes on and on."),
 			},
 			Effect: func(a *Args) textfx.Effect {
-				e := textfx.Move{Motion: choice[textfx.Motion](a, "motion"), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a)}
+				e := textfx.Move{Motion: textfx.Motion(a.Choice("motion", 0)), Size: a.Number("size", 4), Speed: a.Number("speed", 1), Delay: delay(a), //nolint:gosec // there are few choices
+					Every: time.Duration(math.Round(float64(a.Number("every", 0))*1000)) * time.Millisecond}
 				if e.Speed == 0 {
 					return nil // stands still, which 0 does not mean in textfx
 				}
@@ -422,7 +486,8 @@ func effectTypes() []*Type { //nolint:funlen // a table
 			}},
 		{Name: "Reveal", Example: `Reveal { entrance: rise; amount: 1 }`, Doc: "Shows the letters one after the other.",
 			Props: []Prop{
-				{Name: "entrance", Kind: KindChoice, Choices: []string{"fade", "rise", "drop", "zoom", "type", "focus"}, Doc: "How a letter appears. The default is fade."},
+				{Name: "entrance", Kind: KindChoice, Choices: entrances,
+					Doc: "How a letter appears: rise and spring from below, drop from above, zoom from a point, type at once, focus from a blur, turn as a card, scatter from all over, and swirl on a spiral. The default is fade."},
 				live("amount", "How much of the text shows, from 0 to 1. The default is 1."),
 				number("overlap", "How many letters appear at once."),
 			},
@@ -454,6 +519,105 @@ func effectTypes() []*Type { //nolint:funlen // a table
 			},
 			Effect: func(a *Args) textfx.Effect {
 				return textfx.Reflection{Height: strength(a, "height"), Gap: a.Number("gap", 0), Opacity: strength(a, "opacity")}
+			}},
+		{Name: "Trace", Example: `Trace { amount: 0.6; width: 2; color: "#3df" }`, Doc: "Draws the edge of the letters as a pen does. The text and the effects before it show only where the pen has been.",
+			Props: props([]Prop{
+				live("amount", "How far the pen is, from 0 to 1, where the letters are whole. The default is 1."),
+				live("width", "Width of the line. The default is 2."),
+			}, paintProps("angle", "speed")),
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Trace{Amount: a.Number("amount", 1), Width: strength(a, "width"), Paint: paint(a, "angle", "speed")}
+			}},
+		{Name: "Wipe", Example: `Wipe { amount: 0.5; color: "#ffd54a" }`, Doc: "Paints over the letters from one side up to a place, as the words of a song that is sung.",
+			Props: props([]Prop{
+				live("amount", "How much is painted, from 0 to 1."),
+				live("angle", "The direction in which it goes. 0 is to the right and 90 down."),
+				live("soft", "Width of its front."),
+				{Name: "byLine", Kind: KindBool, Doc: "Whether it goes one line after the other instead of all at once."},
+			}, paintProps("colorAngle", "speed")),
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Wipe{Amount: a.Number("amount", 0), Angle: a.Number("angle", 0), Soft: a.Number("soft", 0), ByLine: a.Bool("byLine", false),
+					Paint: paint(a, "colorAngle", "speed")}
+			}},
+		{Name: "Liquid", Example: `Liquid { level: 0.5; color: "#2aa8ff" }`, Doc: "Fills the letters with a liquid up to a level.",
+			Props: props([]Prop{
+				live("level", "How full they are, from 0 to 1."),
+				live("wave", "Height of the waves. The default is 3, and 0 is calm."),
+				speed,
+				live("foam", "Width of the bright surface."),
+			}, paintProps("angle", "colorSpeed")),
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Liquid{Level: a.Number("level", 0), Wave: strength(a, "wave"), Speed: strength(a, "speed"), Foam: a.Number("foam", 0),
+					Paint: paint(a, "angle", "colorSpeed")}
+			}},
+		{Name: "Particles", Example: `Particles { grain: sparkles; colors: ["#fff", "#ffe27a"] }`, Doc: "Small things that fly around the letters, or in them.",
+			Props: props([]Prop{
+				{Name: "grain", Kind: KindChoice, Choices: grains,
+					Doc: "What they are: sparkles light up where they are, sparks fly up and cool down, snow lies down on the letters, confetti turns as it falls, bubbles rise and burst, dust hangs in the air, and petals sail down. The default is sparkles."},
+				live("amount", "How many there are, from 0 to 1. The default is 0.5."),
+				live("size", "Size of one. The default is 3."),
+				live("reach", "How far from the letters they come. The default is 24."),
+				speed, inner("Whether they are in the letters instead."), seedProp,
+			}, colorDoc(paintProps("", "")[:2], "Their color. The default is that of the text.")),
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Particles{Grain: textfx.Grain(a.Choice("grain", 0)), Amount: strength(a, "amount"), Size: strength(a, "size"), Reach: strength(a, "reach"), //nolint:gosec // there are few choices
+					Speed: strength(a, "speed"), Inner: a.Bool("inner", false), Seed: seed(a), Paint: paint(a, "", "")}
+			}},
+		{Name: "Veil", Example: `Veil { amount: 1 }`, Doc: "Hides the text and the effects before it behind shimmering dust, as invisible ink.",
+			Props: props([]Prop{
+				live("amount", "How much is hidden, from 0 to 1. The default is 1."),
+				live("size", "Size of a grain. The default is 1.5."),
+				speed, seedProp,
+			}, paintProps("angle", "colorSpeed")),
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Veil{Amount: a.Number("amount", 1), Size: strength(a, "size"), Speed: strength(a, "speed"), Seed: seed(a), Paint: paint(a, "angle", "colorSpeed")}
+			}},
+		{Name: "Flame", Example: `Flame { height: 24 }`, Doc: "Fire that burns up from the letters.",
+			Props: props([]Prop{
+				live("height", "How high it burns. The default is 24."),
+				live("heat", "How much of it is white, from 0 to 1."),
+				speed, seedProp,
+			}, colorDoc(paintProps("angle", "colorSpeed"), "One color. The default are those of fire. colors run from the letters to the tips.")),
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Flame{Height: strength(a, "height"), Heat: a.Number("heat", 0), Speed: strength(a, "speed"), Seed: seed(a), Paint: paint(a, "angle", "colorSpeed")}
+			}},
+		{Name: "Lightning", Example: `Lightning { reach: 16 }`, Doc: "Sparks that jump along and off the edge of the letters.",
+			Props: props([]Prop{
+				live("reach", "How far they jump. The default is 16."),
+				live("width", "Width of a spark. The default is 1.5."),
+				live("amount", "How many there are, from 0 to 1. The default is 0.5."),
+				speed, seedProp,
+			}, colorDoc(paintProps("angle", "colorSpeed"), "One color. The default is a cold blue.")),
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Lightning{Reach: strength(a, "reach"), Width: strength(a, "width"), Amount: strength(a, "amount"), Speed: strength(a, "speed"),
+					Seed: seed(a), Paint: paint(a, "angle", "colorSpeed")}
+			}},
+		{Name: "Echo", Example: `Echo { count: 4; x: -8 }`, Doc: "Copies of the text and the effects before it behind them, each further away and fainter.",
+			Props: props([]Prop{
+				number("count", "How many, up to 16. The default is 4."),
+				live("x", "From one to the next, to the right."), live("y", "From one to the next, down."),
+				live("grow", "How much larger each is, in percent."),
+				live("fade", "How much fainter each is, from 0 to 1. The default is 0.4."),
+				number("speed", "Moves the copies outwards, in copies per second."),
+			}, colorDoc(paintProps("angle", "colorSpeed"), "One color. Without any they keep their own.")),
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Echo{Count: echoes(a), X: a.Number("x", 0), Y: a.Number("y", 0), Grow: a.Number("grow", 0), Fade: strength(a, "fade"),
+					Speed: a.Number("speed", 0), Paint: paint(a, "angle", "colorSpeed")}
+			}},
+		{Name: "Rough", Example: `Rough { size: 1.5 }`, Doc: "Uneven edges, as those of chalk, torn paper or a drawing that moves. It counts for all effects of the text.",
+			Props: []Prop{
+				live("size", "How far the edge strays. The default is 1.5."),
+				live("scale", "Length of one bump. The default is 8."),
+				number("speed", "How often it is drawn anew per second. Without it the edges stand still."), seedProp,
+			},
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Rough{Size: strength(a, "size"), Scale: strength(a, "scale"), Speed: a.Number("speed", 0), Seed: seed(a)}
+			}},
+		{Name: "Pixelate", Example: `Pixelate { size: 6 }`, Doc: "Turns the text and the effects before it into squares.",
+			Props: []Prop{live("size", "Size of a square. The default is 6."),
+				{Name: "hard", Doc: "Squares are whole or not there, as in an old game.", Kind: KindBool}},
+			Effect: func(a *Args) textfx.Effect {
+				return textfx.Pixelate{Size: strength(a, "size"), Hard: a.Bool("hard", false)}
 			}},
 	}
 }

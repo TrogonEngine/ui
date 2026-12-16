@@ -25,7 +25,7 @@ func (n *Node) Kids() []*Node {
 
 func (n *Node) item(name string) *Item {
 	for _, it := range n.Items {
-		if it.Child == nil && !it.Property && it.Name == name {
+		if it.Child == nil && it.When == nil && !it.Property && it.Name == name {
 			return it
 		}
 	}
@@ -50,7 +50,7 @@ func (n *Node) Set(name string, v Value) {
 	at := 0
 	if name != "id" {
 		for i, it := range n.Items {
-			if it.Child == nil {
+			if it.Child == nil && it.When == nil {
 				at = i + 1
 			}
 		}
@@ -132,6 +132,9 @@ func (n *Node) Clone() *Node {
 		x.Before, x.Value.List = slices.Clone(it.Before), slices.Clone(it.Value.List)
 		if it.Child != nil {
 			x.Child = it.Child.Clone()
+		}
+		if it.When != nil {
+			x.When = &When{Tests: slices.Clone(it.When.Tests), Values: it.When.Values.Clone()}
 		}
 		c.Items[i] = &x
 	}

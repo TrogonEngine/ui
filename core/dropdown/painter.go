@@ -90,6 +90,41 @@ type DropdownColorScheme struct {
 	FocusRing       widget.Color
 }
 
+// MenuStyle is how a menu with a search field, headings or items of the
+// program looks.
+type MenuStyle struct {
+	Colors     DropdownColorScheme
+	ItemHeight float32
+	FontSize   float32
+	Padding    float32 // beside the text of an item
+	Radius     float32 // of the menu
+}
+
+// MenuStyler is a [Painter] that has a [MenuStyle]. Those without have that of
+// [DefaultPainter].
+type MenuStyler interface {
+	MenuStyle() MenuStyle
+}
+
+// ItemPainter draws an item of a menu. See [PaintItem].
+type ItemPainter func(ctx widget.Context, canvas widget.Canvas, item *ItemPaintState)
+
+// ItemPaintState is an item of a menu to draw.
+type ItemPaintState struct {
+	Bounds geometry.Rect
+	Item   ItemDef
+	// Index is the position in the list of all items.
+	Index       int
+	Highlighted bool
+	Selected    bool
+	Style       MenuStyle
+
+	animated bool
+}
+
+// Animate asks to draw the item again in the next frame.
+func (s *ItemPaintState) Animate() { s.animated = true }
+
 // DefaultPainter provides a minimal fallback painter for dropdowns.
 // It draws simple rectangles and text without design system styling.
 type DefaultPainter struct{}
@@ -192,6 +227,18 @@ func (p DefaultPainter) PaintMenu(canvas widget.Canvas, st *MenuPaintState) {
 	}
 }
 
+// MenuStyle implements [MenuStyler].
+func (DefaultPainter) MenuStyle() MenuStyle {
+	return MenuStyle{
+		Colors: DropdownColorScheme{
+			Background: dfltTriggerBg, Border: dfltBorder, FocusBorder: dfltFocusBorder, TextColor: dfltTextColor, PlaceholderText: dfltPlaceholder,
+			DisabledBg: dfltDisabledBg, DisabledFg: dfltDisabledFg, MenuBg: dfltMenuBg, MenuBorder: dfltMenuBorder, ItemHover: dfltItemHover,
+			ItemSelected: dfltItemSelected, ItemDisabled: dfltDisabledFg, ChevronColor: dfltChevronColor, FocusRing: dfltFocusBorder,
+		},
+		ItemHeight: menuItemHeight, FontSize: dfltFontSize, Padding: dfltPaddingH, Radius: dfltMenuRadius,
+	}
+}
+
 // drawChevron draws a simple up/down chevron indicator.
 func drawChevron(canvas widget.Canvas, center geometry.Point, open bool, color widget.Color) {
 	size := dfltChevronSize
@@ -251,4 +298,7 @@ const (
 )
 
 // Compile-time check.
-var _ Painter = DefaultPainter{}
+var (
+	_ Painter    = DefaultPainter{}
+	_ MenuStyler = DefaultPainter{}
+)

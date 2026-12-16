@@ -8,6 +8,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/internal/units"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -403,8 +404,8 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 
 	bounds := rb.Bounds()
-	w := int(bounds.Width())
-	h := int(bounds.Height())
+	w := units.Whole(bounds.Width())
+	h := units.Whole(bounds.Height())
 	if w <= 0 || h <= 0 {
 		return
 	}

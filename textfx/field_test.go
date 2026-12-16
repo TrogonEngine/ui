@@ -54,7 +54,7 @@ func rectangle(cx, cy, w, h, turn float64) func(x, y float64) float64 {
 func fieldOf(t *Text, margin int) *field {
 	var r Renderer
 	l := newLetters(t, 1)
-	f := r.newField(l, nil, l.ink.Inset(-margin), false)
+	f := r.newField(l, nil, nil, l.ink.Inset(-margin), false)
 	f.addSlopes(&r, true)
 	return f
 }
@@ -176,6 +176,24 @@ func TestTurns(t *testing.T) {
 		sin, cos := math.Sincos(2 * math.Pi * want)
 		if got := turnsOf(float32(cos)*3, float32(sin)*3); math.Abs(float64(got)-want) > 2e-4 {
 			t.Errorf("turnsOf at %g = %g", want, got)
+		}
+	}
+}
+
+// Letters that go on over the border of a picture that is cut have corners at
+// every place of it.
+func TestLettersAtTheBorder(t *testing.T) {
+	for seed := range uint32(40) {
+		mask := image.NewAlpha(image.Rect(0, 0, 24, 24))
+		for i := range mask.Pix {
+			if hash(uint32(i/24/3), uint32(i%24/3), seed)%2 == 0 {
+				mask.Pix[i] = 255
+			}
+		}
+		l := newLetters(&Text{Letters: []Letter{{Mask: mask}}}, 1)
+		for cut := range 3 {
+			var r Renderer
+			r.newField(l, nil, nil, image.Rect(3+cut, 3+cut, 20-cut, 20-cut), false)
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -71,6 +72,28 @@ func stacks() []look {
 			Outline{Width: 1.2, Offset: -1.2, Soft: 0.4, Paint: solid(0xc9fff6)},
 			Glitch{Size: 10, Seed: 4, Speed: 3},
 		}, 0},
+		{"storm", "Thor\nHalls", 80, [2]uint32{0x06080f, 0x101828}, []Effect{
+			Flame{Height: 20, Seed: 3},
+			Fill{Paint: solid(0x22304a)},
+			Liquid{Level: 0.6, Foam: 1},
+			Wipe{Amount: 0.4, Soft: 4, ByLine: true, Paint: solid(0xffffff)},
+			Particles{Grain: Bubbles, Inner: true},
+			Trace{Amount: 0.7},
+			Echo{X: 3, Y: 2, Speed: 1},
+			Particles{Grain: Snow},
+			Lightning{Amount: 1},
+			Veil{Amount: 0.3},
+			Rough{Speed: 3},
+		}, 400 * time.Millisecond},
+		{"pixels", "LEVEL", 80, [2]uint32{0x101020, 0x101020}, []Effect{
+			Particles{Grain: Sparks},
+			Outline{Width: 4, Paint: solid(0x2a1a60)},
+			Fill{Paint: solid(0xffd040)},
+			Echo{Count: 3, Grow: 4, Paint: solid(0xff3060)},
+			Pixelate{Size: 4, Hard: true},
+			Move{Motion: Jelly, Size: 40, Every: 2 * time.Second},
+			Reflection{},
+		}, 300 * time.Millisecond},
 	}
 }
 
@@ -120,6 +143,21 @@ func singles() []look {
 		one("swing", fill, Outline{Width: 2, Paint: white}, Move{Motion: Swing, Size: 20}),
 		one("bounce", fill, Move{Motion: Bounce, Size: 16}),
 		one("breathe", fill, Move{Motion: Breathe, Size: 20}),
+		one("nod", fill, Move{Motion: Nod, Size: 35}),
+		one("jitter", fill, Move{Motion: Jitter, Size: 2}),
+		one("ripple", fill, Move{Motion: Ripple, Size: 30}),
+		one("grow", fill, Move{Motion: Grow, Size: 40}),
+		one("shrink", fill, Move{Motion: Shrink, Size: 50}),
+		one("explode", fill, Move{Motion: Explode, Size: 30, Delay: -0.001}),
+		one("bloom", fill, Move{Motion: Bloom, Size: 90}),
+		one("jelly", fill, Move{Motion: Jelly, Size: 40}),
+		one("float", fill, Move{Motion: Float, Size: 5}),
+		one("flip", fill, Move{Motion: Flip, Size: 360}),
+		one("spring", fill, Reveal{Entrance: Spring, Amount: 0.6, Overlap: 4}),
+		one("turn", fill, Reveal{Entrance: Turn, Amount: 0.6, Overlap: 4}),
+		one("scatter", fill, Reveal{Entrance: Scatter, Amount: 0.6, Overlap: 4}),
+		one("swirl", fill, Reveal{Entrance: Swirl, Amount: 0.6, Overlap: 4}),
+		one("rough", fill, Outline{Width: 2, Paint: white}, Rough{}),
 		one("fade", fill, Outline{Width: 2, Paint: white}, Reveal{Entrance: Fade, Amount: 0.6, Overlap: 4}),
 		one("rise", fill, Reveal{Entrance: Rise, Amount: 0.6, Overlap: 4}),
 		one("drop", fill, Reveal{Entrance: Drop, Amount: 0.6, Overlap: 4}),
@@ -129,6 +167,27 @@ func singles() []look {
 		one("dissolve", fill, Dissolve{Amount: 0.4, Edge: 2, Paint: colors(Contour, 0, 0xffffff, 0xff7a1a)}),
 		one("glitch", Glitch{Size: 10, Seed: 3}),
 		one("reflection", fill, Reflection{}),
+		one("trace", fill, Trace{Amount: 0.5, Paint: white}),
+		one("wipe", Wipe{Amount: 0.5, Soft: 6, Paint: solid(0x3fa7ff)}),
+		one("liquid", Fill{Paint: solid(0x18305c)}, Liquid{Level: 0.6}),
+		one("liquid foam", Fill{Paint: solid(0x3a2410)}, Liquid{Level: 0.7, Foam: 3, Wave: 2, Paint: colors(Linear, 90, 0xffd75e, 0xe08a10)}),
+		one("sparkles", fill, Particles{Grain: Sparkles}),
+		one("sparks", fill, Particles{Grain: Sparks}),
+		one("snow", fill, Particles{Grain: Snow}),
+		one("confetti", fill, Particles{Grain: Confetti, Size: 5}),
+		one("bubbles", fill, Particles{Grain: Bubbles, Size: 6}),
+		one("dust", fill, Particles{Grain: Dust}),
+		one("petals", fill, Particles{Grain: Petals, Size: 6}),
+		one("bubbles inside", fill, Particles{Grain: Bubbles, Inner: true}),
+		one("veil", fill, Veil{Amount: 1}),
+		one("veil half", fill, Veil{Amount: 0.5}),
+		one("flame", fill, Flame{}),
+		one("flame blue", fill, Flame{Heat: 1, Paint: colors(Linear, 0, 0xb0f0ff, 0x3a7bff, 0x2a1a9a)}),
+		one("lightning", fill, Lightning{}),
+		one("echo", fill, Echo{X: 5, Y: 3}),
+		one("echo grow", fill, Echo{Count: 6, Grow: 4, Speed: 1, Paint: colors(Linear, 0, 0xff4d8d, 0x7a3dff)}),
+		one("pixelate", fill, Outline{Width: 3, Paint: white}, Pixelate{Size: 3}),
+		one("pixelate hard", fill, Outline{Width: 3, Paint: white}, Pixelate{Size: 3, Hard: true}),
 		one("func", Func{Reach: 14, Color: func(p Pixel) widget.Color {
 			ring := 0.5 + 0.5*float32(math.Sin(float64(p.Distance*1.5)))
 			if p.Distance > 0 {
@@ -173,6 +232,33 @@ func TestGallery(t *testing.T) {
 		}
 		save(t, filepath.Join(dir, fmt.Sprintf("singles@%gx.png", scale)), sheet(one, 6))
 	}
+	var frames []*image.RGBA
+	for _, l := range singles() {
+		for i := range 8 {
+			if f, ok := l.moment(i, 8); ok {
+				frames = append(frames, f.show(t, 1.5))
+			}
+		}
+	}
+	save(t, filepath.Join(dir, "motion-effects.png"), sheet(frames, 8))
+}
+
+// moment returns one of many frames of a look that moves the letters or lets
+// them appear.
+func (l look) moment(i, many int) (look, bool) {
+	l.effects = slices.Clone(l.effects)
+	for j, e := range l.effects {
+		switch e := e.(type) {
+		case Move:
+			l.at = time.Second * time.Duration(i) / time.Duration(many)
+			return l, true
+		case Reveal:
+			e.Amount = float32(i+1) / float32(many)
+			l.effects[j] = e
+			return l, true
+		}
+	}
+	return l, false
 }
 
 // sheet puts pictures next to each other.

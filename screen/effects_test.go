@@ -28,6 +28,7 @@ func TestEffectProperties(t *testing.T) {
 	sides := textfx.Paint{Colors: all.Colors, Stops: all.Stops, Speed: 2}
 	const colors = `colors: ["#112233", "#445566"]; stops: [0.25, 0.5]; `
 	const rest = colors + `kind: contour; angle: 30; perLetter: true; speed: 2`
+	colorSpeed := strings.Replace(rest, "speed", "colorSpeed", 1)
 	tests := []struct {
 		src  string
 		want textfx.Effect
@@ -45,11 +46,24 @@ func TestEffectProperties(t *testing.T) {
 			textfx.Pattern{Figure: textfx.Checks, Size: 1, Amount: .2, Angle: 3, Soft: 4, Speed: 5, Paint: all}},
 		{"Shine { width: 1; angle: 2; every: 1.5; at: 0.4; " + strings.Replace(rest, "angle", "colorAngle", 1) + " }",
 			textfx.Shine{Width: 1, Angle: 2, Every: 1500 * time.Millisecond, At: .4, Paint: all}},
-		{"Move { motion: bounce; size: 1; speed: 2; delay: 0.3 }", textfx.Move{Motion: textfx.Bounce, Size: 1, Speed: 2, Delay: .3}},
+		{"Move { motion: bounce; size: 1; speed: 2; delay: 0.3; every: 1.5 }", textfx.Move{Motion: textfx.Bounce, Size: 1, Speed: 2, Delay: .3, Every: 1500 * time.Millisecond}},
 		{"Reveal { entrance: focus; amount: 0.1; overlap: 2 }", textfx.Reveal{Entrance: textfx.Focus, Amount: .1, Overlap: 2}},
 		{"Dissolve { amount: 0.1; size: 2; edge: 3; seed: 4; " + rest + " }", textfx.Dissolve{Amount: .1, Size: 2, Edge: 3, Seed: 4, Paint: all}},
 		{"Glitch { size: 1; speed: 2; seed: 3 }", textfx.Glitch{Size: 1, Speed: 2, Seed: 3}},
 		{"Reflection { height: 0.1; gap: 2; opacity: 0.3 }", textfx.Reflection{Height: .1, Gap: 2, Opacity: .3}},
+		{"Trace { amount: 0.5; width: 3; " + rest + " }", textfx.Trace{Amount: .5, Width: 3, Paint: all}},
+		{"Wipe { amount: 0.5; angle: 90; soft: 2; byLine: true; " + strings.Replace(rest, "angle", "colorAngle", 1) + " }",
+			textfx.Wipe{Amount: .5, Angle: 90, Soft: 2, ByLine: true, Paint: all}},
+		{"Liquid { level: 0.5; wave: 4; speed: 5; foam: 3; " + colorSpeed + " }", textfx.Liquid{Level: .5, Wave: 4, Speed: 5, Foam: 3, Paint: all}},
+		{"Particles { grain: petals; amount: 0.2; size: 4; reach: 9; speed: 3; inner: true; seed: 5; colors: [\"#112233\", \"#445566\"] }",
+			textfx.Particles{Grain: textfx.Petals, Amount: .2, Size: 4, Reach: 9, Speed: 3, Inner: true, Seed: 5, Paint: textfx.Paint{Colors: all.Colors, Stops: []float32{}}}},
+		{"Veil { amount: 0.5; size: 2; speed: 3; seed: 4; " + colorSpeed + " }", textfx.Veil{Amount: .5, Size: 2, Speed: 3, Seed: 4, Paint: all}},
+		{"Flame { height: 5; heat: 0.5; speed: 3; seed: 4; " + colorSpeed + " }", textfx.Flame{Height: 5, Heat: .5, Speed: 3, Seed: 4, Paint: all}},
+		{"Lightning { reach: 5; width: 1; amount: 0.2; speed: 3; seed: 4; " + colorSpeed + " }",
+			textfx.Lightning{Reach: 5, Width: 1, Amount: .2, Speed: 3, Seed: 4, Paint: all}},
+		{"Echo { count: 3; x: 1; y: -2; grow: 4; fade: 0.5; speed: 6; " + colorSpeed + " }", textfx.Echo{Count: 3, X: 1, Y: -2, Grow: 4, Fade: .5, Speed: 6, Paint: all}},
+		{"Rough { size: 1; scale: 2; speed: 3; seed: 4 }", textfx.Rough{Size: 1, Scale: 2, Speed: 3, Seed: 4}},
+		{"Pixelate { size: 3; hard: true }", textfx.Pixelate{Size: 3, Hard: true}},
 	}
 	lib := NewLibrary()
 	seen := map[string]bool{"Effects": true}
@@ -120,6 +134,38 @@ func TestEffectDefaults(t *testing.T) {
 	}
 }
 
+// The words for motions, entrances and grains are those of textfx, in order.
+func TestEffectChoices(t *testing.T) {
+	for word, want := range map[string]textfx.Motion{"nod": textfx.Nod, "jitter": textfx.Jitter, "ripple": textfx.Ripple, "grow": textfx.Grow, "shrink": textfx.Shrink,
+		"explode": textfx.Explode, "bloom": textfx.Bloom, "jelly": textfx.Jelly, "float": textfx.Float, "flip": textfx.Flip} {
+		if motions[want] != word {
+			t.Errorf("%s is %s", word, motions[want])
+		}
+	}
+	for word, want := range map[string]textfx.Entrance{"focus": textfx.Focus, "spring": textfx.Spring, "turn": textfx.Turn, "scatter": textfx.Scatter, "swirl": textfx.Swirl} {
+		if entrances[want] != word {
+			t.Errorf("%s is %s", word, entrances[want])
+		}
+	}
+	for word, want := range map[string]textfx.Grain{"sparkles": textfx.Sparkles, "sparks": textfx.Sparks, "snow": textfx.Snow, "confetti": textfx.Confetti,
+		"bubbles": textfx.Bubbles, "dust": textfx.Dust, "petals": textfx.Petals} {
+		if grains[want] != word {
+			t.Errorf("%s is %s", word, grains[want])
+		}
+	}
+	got := effectsOf(load(t, Options{}, "a.screen", `Text { id: t; Echo { count: 0 }; Echo { }; Liquid { level: 0.5; wave: 0 }; Trace { }; Veil { } }`), "t")
+	want := []textfx.Effect{textfx.Echo{Count: -1}, textfx.Echo{}, textfx.Liquid{Level: .5, Wave: -1}, textfx.Trace{Amount: 1}, textfx.Veil{Amount: 1}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("\n got %+v\nwant %+v", got, want)
+	}
+	for _, count := range []string{"17", "-1", "1.5"} {
+		_, err := Load("a.screen", Options{Files: folder("a.screen", "Text { Echo { count: "+count+" } }")})
+		if err == nil || !strings.Contains(err.Error(), "count must be a whole number from 0 to 16") {
+			t.Errorf("%s: got %v", count, err)
+		}
+	}
+}
+
 // A speed of 0 stands still, and lets the window rest.
 func TestEffects_SpeedZero(t *testing.T) {
 	for source, animated := range map[string]bool{
@@ -187,12 +233,12 @@ func TestEffectForms(t *testing.T) {
 	files := []string{"a.screen", `Column {
 		LavaText { id: one; text: "GAME OVER"; width: 300 }
 		Text { id: two; text: "b"; Glow { }; Lava { hot: "#f00"; deep: 6 }; Fill { } }
-		Text { id: three; text: "c"; Flame { } }
+		Text { id: three; text: "c"; Fire { } }
 		List { items: app.rows; Text { text: item.name; Reveal { amount: item.amount } } }
 	}`,
 		"LavaText.screen", `Text { property text; id: label; text: text; size: 96; Lava { hot: primary } }`,
-		"Lava.screen", `Effects { property hot; property deep: 3; Flame { }; Bevel { depth: deep }; Fill { colors: [hot, "#000"] } }`,
-		"Flame.screen", `Glow { property heat: 0.5; heat: heat }`}
+		"Lava.screen", `Effects { property hot; property deep: 3; Fire { }; Bevel { depth: deep }; Fill { colors: [hot, "#000"] } }`,
+		"Fire.screen", `Glow { property heat: 0.5; heat: heat }`}
 	v := load(t, Options{Data: Data{Values: map[string]any{"app.rows": Items{{"name": "x", "amount": .5}, {"name": "y", "amount": 1}}}}}, files...)
 	one, two := effectsOf(v, "one.label"), effectsOf(v, "two")
 	if len(one) != 3 || len(two) != 5 || len(effectsOf(v, "three")) != 1 {
@@ -215,15 +261,15 @@ func TestEffectForms(t *testing.T) {
 	if !reflect.DeepEqual(amounts, []float32{.5, 1}) {
 		t.Errorf("rows have %v", amounts)
 	}
-	if got := strings.Join(v.Files(), " "); got != "Flame.screen Lava.screen LavaText.screen" {
+	if got := strings.Join(v.Files(), " "); got != "Fire.screen Lava.screen LavaText.screen" {
 		t.Errorf("files %s", got)
 	}
 
 	// On its own, a file of effects shows them on its name.
-	for _, name := range []string{"Lava.screen", "Flame.screen"} {
+	for _, name := range []string{"Lava.screen", "Fire.screen"} {
 		o := Options{Files: folder(files...)}
 		src := strings.Replace(files[5], "property hot;", `property hot: "#f00";`, 1)
-		if name == "Flame.screen" {
+		if name == "Fire.screen" {
 			src = files[7]
 		}
 		f, err := Parse(name, src)

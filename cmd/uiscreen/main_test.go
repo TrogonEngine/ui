@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/screen/designer"
 )
 
 func write(t *testing.T, dir, name, text string) string {
@@ -111,10 +112,8 @@ func TestGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Git can check the guide out with CRLF line ends on Windows.
-	text := strings.ReplaceAll(string(guide), "\r\n", "\n")
 	dir, count := t.TempDir(), 0
-	for _, block := range strings.Split(text, "```qml\n// ")[1:] {
+	for _, block := range strings.Split(strings.ReplaceAll(string(guide), "\r\n", "\n"), "```qml\n// ")[1:] {
 		name, rest, _ := strings.Cut(block, "\n")
 		src, _, _ := strings.Cut(rest, "```")
 		write(t, dir, name, src)
@@ -127,5 +126,40 @@ func TestGuide(t *testing.T) {
 	}
 	if err := run([]string{"check", filepath.Join(dir, "hud.screen")}, &out); err == nil {
 		t.Error("the forms for games are there without -game")
+	}
+}
+
+// A look that is saved is a form that the other screens of the folder can use.
+func TestSaveLook(t *testing.T) {
+	dir := t.TempDir()
+	name := write(t, dir, "a.screen", "Text { text: \"a\"; Gold { scale: 0.5 } }\n")
+	ed, err := open(name, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ed.WriteFile = designer.Folder(dir)
+	ed.Select(ed.File().Root)
+	if err := ed.SaveLook("ThinGold"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "ThinGold.screen")); string(got) != "Effects {\n    Gold { scale: 0.5 }\n}\n" {
+		t.Errorf("got %s", got)
+	}
+	if !strings.Contains(ed.Text(), "ThinGold {}") {
+		t.Errorf("the text has %s", ed.Text())
+	}
+
+	// Saving the screen saves a look that is being changed, too.
+	if err := ed.EditLook("ThinGold"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ed.Add("Shine {}"); err != nil {
+		t.Fatal(err)
+	}
+	saver(ed, name)()
+	for file, want := range map[string]string{"ThinGold.screen": "Shine", "a.screen": "ThinGold"} {
+		if got, _ := os.ReadFile(filepath.Join(dir, file)); !strings.Contains(string(got), want) || ed.Dirty() {
+			t.Errorf("%s holds %s", file, got)
+		}
 	}
 }

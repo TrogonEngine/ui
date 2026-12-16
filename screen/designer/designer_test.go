@@ -290,7 +290,7 @@ func (w *window) field(t *testing.T, name string) *textfield.Widget {
 	var found *textfield.Widget
 	var walk func(x widget.Widget)
 	walk = func(x widget.Widget) {
-		if f, ok := x.(*textfield.Widget); ok && strings.HasPrefix(f.AccessibleLabel(), name+". ") {
+		if f, ok := x.(*textfield.Widget); ok && strings.HasPrefix(f.AccessibilityLabel(), name+". ") {
 			found = f
 		}
 		for _, c := range x.Children() {
