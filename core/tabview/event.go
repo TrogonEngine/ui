@@ -117,7 +117,7 @@ func handleKeyEvent(w *Widget, e *event.KeyEvent) bool {
 	if !w.IsFocused() {
 		return false
 	}
-	if e.KeyType != event.KeyPress {
+	if e.KeyType != event.KeyPress && e.KeyType != event.KeyRepeat {
 		return false
 	}
 

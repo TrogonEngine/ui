@@ -2069,3 +2069,25 @@ func TestLayout_MeasuresLabels(t *testing.T) {
 		t.Errorf("menu: width with shortcut = %v, without = %v", withShortcut, plain)
 	}
 }
+
+// The Enter that has opened a menu may still be held: it chooses nothing.
+func TestMenuPanel_EnterRepeatDoesNotActivate(t *testing.T) {
+	chosen := 0
+	cm := menu.NewContextMenu([]menu.MenuItem{menu.Item("Cut", "", func() { chosen++ })})
+	ctx := widget.NewContext()
+	setupOverlayManager(ctx)
+	cm.Show(ctx, geometry.Pt(0, 0))
+	panel := cm.Panel()
+	panel.Event(ctx, event.NewKeyEvent(event.KeyPress, event.KeyDown, 0, event.ModNone))
+
+	if !panel.Event(ctx, event.NewKeyEvent(event.KeyRepeat, event.KeyEnter, 0, event.ModNone)) {
+		t.Error("a held Enter should be consumed")
+	}
+	if chosen != 0 {
+		t.Errorf("a held Enter chose the item %d times", chosen)
+	}
+	panel.Event(ctx, event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, event.ModNone))
+	if chosen != 1 {
+		t.Errorf("Enter chose the item %d times, want 1", chosen)
+	}
+}

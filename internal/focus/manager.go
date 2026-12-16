@@ -191,10 +191,11 @@ func (m *Manager) HandleKeyEvent(e *event.KeyEvent) bool {
 		return false
 	}
 
-	// Check shortcuts on key press only, unless the focused widget claims
+	// Run shortcuts on key press only, unless the focused widget claims
 	// the key: a focused text field keeps Ctrl+Z for its own undo even when
 	// the application registered Ctrl+Z.
-	if e.KeyType == event.KeyPress && !m.grabbed(e.Key) && m.matchShortcut(e) {
+	// A repeat of a shortcut's key is the shortcut's too, and does nothing.
+	if e.KeyType != event.KeyRelease && !m.grabbed(e.Key) && m.matchShortcut(e) {
 		return true
 	}
 
@@ -219,11 +220,14 @@ func (m *Manager) grabbed(k event.Key) bool {
 	return ok && g.GrabsKey(k)
 }
 
-// matchShortcut checks registered shortcuts and runs the first matching handler.
+// matchShortcut checks registered shortcuts and runs the first matching
+// handler, unless the key only repeats.
 func (m *Manager) matchShortcut(e *event.KeyEvent) bool {
 	for _, entry := range m.shortcuts {
 		if entry.shortcut.Matches(e) {
-			entry.handler()
+			if e.KeyType == event.KeyPress {
+				entry.handler()
+			}
 			return true
 		}
 	}

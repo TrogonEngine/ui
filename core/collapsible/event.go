@@ -140,6 +140,8 @@ func handleActivationKey(w *Widget, ctx widget.Context, e *event.KeyEvent) bool 
 			ctx.InvalidateRect(w.Bounds())
 		}
 		return true
+	case event.KeyRepeat:
+		return true // the key is held: its release activates
 	default:
 		return false
 	}

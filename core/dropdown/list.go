@@ -377,7 +377,9 @@ func (m *listMenu) key(ctx widget.Context, e *event.KeyEvent) bool { //nolint:cy
 	case event.KeyPageUp:
 		page(-1)
 	case event.KeyEnter, event.KeyNumpadEnter:
-		m.choose(m.highlighted)
+		if !e.IsRepeat() { // the key that has opened the menu may still be held
+			m.choose(m.highlighted)
+		}
 	case event.KeyEscape:
 		return false // closes the menu
 	case event.KeyTab:
@@ -386,7 +388,9 @@ func (m *listMenu) key(ctx widget.Context, e *event.KeyEvent) bool { //nolint:cy
 	default:
 		if m.field == nil {
 			if e.Key == event.KeySpace {
-				m.choose(m.highlighted)
+				if !e.IsRepeat() {
+					m.choose(m.highlighted)
+				}
 				return true
 			}
 			return false
