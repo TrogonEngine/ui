@@ -270,14 +270,16 @@ func attachKeyboardBridge(es gpucontext.EventSource, w *Window, st *eventBridgeS
 			st.heldKey = ke.Key
 		}
 		// Rune=0: character input is delivered separately via OnTextInput.
-		// The event only carries the key code for navigation (arrows, Tab,
-		// Backspace, etc.) and modifier detection (Ctrl+C, etc.).
+		// KeyPress only carries the key code for navigation (arrows, Tab,
+		// Backspace, etc.), modifier detection (Ctrl+C, etc.) and the layout
+		// text of the physical key.
 		e := event.NewKeyEvent(
 			kind,
 			uiKey,
 			0,
 			uiMods,
 		)
+		e.LayoutText = ke.LayoutText
 		w.HandleEvent(e)
 	})
 

@@ -76,6 +76,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`WidgetBase.RemoveChild` keeps the order of the remaining children** ([#243](https://github.com/gogpu/ui/issues/243)) — it used to move the last child into the removed slot, so every later index could point at a different child. Code that relied on that shuffle should take the remaining children from `Children()` after the call, or use `RemoveChildAt` with an index it computed itself.
 - **CI:** tests now block the merge on macOS and Windows as well as Linux; before, only the Linux job ran the plain tests, and the race step on every OS was allowed to fail. Race detection uses the toolchain's `go test -race` (cgo on for that step only) instead of an external instrumenter. golangci-lint also runs for windows/amd64 and darwin/arm64, from a pinned, checksum-verified copy. Every action is pinned by commit SHA and kept current by Dependabot, `go.mod` must be tidy, and a single `Required checks` job gates the merge.
 
+The following release notes describe upstream versions. TrogonEngine keeps its own module path, dependency pins and Go requirement.
+
+## [0.1.58] — 2026-12-15
+
+### Fixed
+
+- **Builds against gpucontext v0.32.3** — gpucontext v0.32.3 changed `EventSource.OnKeyPress` and `OnKeyRelease` to pass a `KeyEvent` instead of `(Key, Modifiers)` (pre-1.0 breaking change in a PATCH release). The keyboard bridge now takes `gpucontext.KeyEvent` and reads `Key` and `Mods` from it; `Rune` stays 0 and character input still arrives through `OnTextInput`. Module graphs that select gpucontext v0.32.3 — with gogpu v0.56.2 or later, g3d v0.1.13, or wgpu v0.35.10 or later — now compile against ui. The new `LayoutText` field is not surfaced yet.
+
+### Changed
+
+- **deps:** gg v0.52.10 → v0.52.11, gogpu v0.56.1 → v0.56.4, wgpu v0.35.9 → v0.35.12, gpucontext v0.32.2 → v0.32.3 (indirect: goffi v0.6.9 → v0.6.10, webgpu v0.6.1 → v0.6.2; naga stays v0.22.9). gg v0.52.11 snaps hairline strokes on closed contours and their implicit origin (#578, by @dmitryzhvinklis; fixes #576); gogpu v0.56.2 adapts its `EventSource` adapter to the gpucontext v0.32.3 key callbacks, v0.56.3 populates `KeyEvent.LayoutText` on every key press (#600/#632; the `event.KeyEvent.LayoutText` mirror follows separately) and v0.56.4 drops Command-shortcut text on the macOS IME `insertText` path (#638); wgpu v0.35.11 releases the Metal present command buffer after commit (#519) and fixes software-backend fragment-shader dispatch and missing vertex-component fill (#517, by @samyfodil); wgpu v0.35.12 writes the copied rows of a GLES `CopyTextureToBuffer` into the GL buffer as well as its CPU shadow (#518) and draws Metal point-list pipelines at one pixel (#521, both by @samyfodil); goffi v0.6.10 fixes arm64 small-struct alignment and Windows variadic calls in registers and pools copies, with webgpu v0.6.2 following it. ui's public API is unchanged — the golden stays byte-identical in all three build contexts.
+
+## [0.1.57] — 2026-12-15
+
+### Added
+
+- **`textfield.OnCommit`** ([#291](https://github.com/gogpu/ui/pull/291), by @cssbruno) — optional callback reporting the final valid value once the edit finishes: Enter, or keyboard focus moving away. Programmatic `SetText`, unchanged edits and invalid or disabled fields don't fire it; `OnSubmit` keeps its per-Enter behavior. Widgets opt into focus-loss completion through the new optional `widget.FocusLossHandler`.
+
+### Fixed
+
+- **Caret offsets stay logical when a shaper returns glyphs in visual order** ([#287](https://github.com/gogpu/ui/pull/287), by @cssbruno) — descending clusters no longer collapse the caret stops; `CaretOffsets` groups advances by source rune and stays non-decreasing.
+- **Label widths count runes, not bytes** ([#284](https://github.com/gogpu/ui/pull/284), by @laetho) — button, chip, checkbox, radio and toolbar labels with accented or CJK text no longer oversize by the byte-to-rune ratio. The fixed char-width ratio itself stays until layout-time measurement (#283).
+- **A mouse click survives hand jitter** ([#292](https://github.com/gogpu/ui/pull/292), by @laetho) — `ClickRecognizer` cancels a click only after `ClickSlop` (the touch slop) of movement instead of the 1 px precise-pointer drag slop; drag recognizers keep the device slop, matching Flutter's tap/drag split.
+- **Dropdown keeps dialogs opened from `OnChange`** ([#273](https://github.com/gogpu/ui/pull/273), by @janearc) — the menu now closes before `OnChange` runs, so an overlay the callback opens is not dismissed by the dropdown's own close.
+
+### Changed
+
+- **deps:** gg v0.52.10, gogpu v0.56.1, wgpu v0.35.9, gputypes v0.9.3, gpucontext v0.32.2, naga v0.22.9, goffi v0.6.9, webgpu v0.6.1 — the ecosystem's Go 1.27 releases (every module now declares `go 1.27`, matching this module's floor). wgpu v0.35.9 fixes DX12 `Queue.WriteTexture` staging alignment (pending writes could be dropped when the staging offset was not a multiple of 512). The dependency bump does not change ui's API; the separate golden refresh records the previously merged `gesture.ClickSlop` addition in all three build contexts.
+- Requires Go 1.27 or newer (was Go 1.25). **Go floor raised to 1.27:** the go line follows the support window N/N−1 — Go 1.25 is out of support since 1.27 shipped, and Go 1.26 leaves the window when 1.28 ships (~February 2027); one supported version keeps the CI matrix honest. CI reads the floor from `go.mod` (`go-version-file`) with `GOTOOLCHAIN: local` in every job, runs the OS matrix on the `stable` toolchain, adds a `test-minimum` job on the go line, and enforces the README requirements line with a parity check. PATCH-level: a go-line raise is not a version event of its own.
+- **CI builds every package against the newest gogpu modules** ([#288](https://github.com/gogpu/ui/pull/288), by @cssbruno) — a `latest-deps` job upgrades the ecosystem modules to their latest releases and runs `go mod tidy` plus `go vet`, so a removed package or a type change shows up before a release ships it. The job sits outside `Required checks`: a breaking upstream release turns it red without blocking unrelated PRs.
+- **Docs:** the dependency tables in `docs/ARCHITECTURE.md` and `ROADMAP.md` now match `go.mod` (the 1.27 chain), and the ROADMAP header carries the current version.
+
+## [0.1.56] — 2026-12-14
+
+### Added
+
+- **`WidgetBase.MoveChild`** ([#243](https://github.com/gogpu/ui/issues/243)) — reorders a child without detaching it, so a moved child keeps its state and its signal bindings.
+- **`widget.IsDetached`** — reports whether a widget was removed from a tree (`UnmountTree` ran on it: `RemoveChild`, a replaced root, a closed overlay) and has not been attached again. It is not "not mounted": a live widget a container added without a mount pass is not detached. Code that keeps references to widgets across frames, as the window does for pointer capture and hover, uses it to drop references to removed ones.
+- **Dropdown items from a signal** ([#243](https://github.com/gogpu/ui/issues/243)) — `dropdown.ItemsSignal`, `ItemsReadonlySignal` and `ItemsFn` set the items at runtime, with the same priority as the other widgets (ReadonlySignal > Signal > Fn > Static). Changing the list clamps the selected index, an empty list clears the selection and shows the placeholder, and the trigger repaints; an open menu picks the new list up on the next open.
+
+### Fixed
+
+- **`datatable.InvalidateData` repaints** — the method promised to "signal that the underlying data has changed", but its body was empty, so a table whose data changed outside an event (a filtered row set, a background load) kept rendering the old cells until an unrelated event forced a frame. It now requests a layout pass and a repaint; the godoc says which path covers a row-count change.
+- **Pointer capture and hover stay on live widgets added at runtime** — the window dropped the capture and hover of any widget that was not mounted, taking "not mounted" to mean "removed". Content added without a mount pass, such as a panel docked with `docking.Host.Dock` after `SetRoot`, lost its capture on the next event, so a slider or scrollbar drag inside it stuck, and its hover restarted on every move. The window now drops only widgets that `widget.UnmountTree` removed (a `RemoveChild`, a replaced root, a closed overlay); the new `widget.IsDetached` reports that state.
+- **Dropdown picks the item the user clicked after the list changed** — the open menu shows the items as they were when it opened, but a click was read as an index into the current list. If a bound items signal changed while the menu was open, `onChange` reported an item the user never saw, and with a shorter list the click was ignored. The clicked item is now looked up in the current list; one that has left the list, or become disabled, cannot be selected and the menu closes.
+- **`AddChild` sets the child's parent** ([#243](https://github.com/gogpu/ui/issues/243)) — the base mutators used to store the child without linking a parent.
+- **Dialog content is laid out** ([#241](https://github.com/gogpu/ui/issues/241)) — the dialog drew its content without laying it out, so a container such as `primitives.HBox` rendered nothing: its children kept empty bounds and `TextWidget.Draw` returned early on them. The content is measured now, and its height is part of the dialog height instead of the fixed padding allowance.
+
+### Changed
+
+- **deps:** gg v0.52.9, gogpu v0.56.0, wgpu v0.35.7, gputypes v0.9.2, gpucontext v0.32.1, naga v0.22.8. The wgpu v0.35.x line moves the implementation into `internal/` (ADR-070) and gogpu v0.56.0 removes its legacy backend/provider API; ui's own surface is unchanged — the signature golden stays byte-identical in all three build contexts, and ui used none of the removed API. wgpu v0.35.7 fixes a Vulkan `CopyTextureToTexture` that dropped array layers above 0 and latches device-lost at DX12 `Queue.Submit`/`Queue.Present`, so `errors.Is(err, wgpu.ErrDeviceLost)` matches there too. **ui on this stack requires gg v0.52.8 or newer** — earlier gg releases import the `wgpu/core` and `hal` packages that wgpu v0.35.0 moved to `internal/`, so the module graph cannot resolve.
+- **deps:** wgpu v0.34.9 → v0.34.14, gpucontext v0.31.3 → v0.32.0, naga v0.21.4 → v0.21.10. wgpu v0.34.14 ships the public test seam `wgpu/wgputest`.
+- The `desktop` software e2e tests take their device from `wgputest.NewSoftwareDevice` instead of assembling it through `wgpu/hal`, so `ui` imports no part of wgpu's HAL. The three tests that read the software encoder's internal statistics moved to wgpu, which owns that code; the pixel tests that cover the render pipeline stay here. CI sets `UI_REQUIRE=readback`, so a build whose software backend cannot read pixels fails instead of skipping the readback tests.
+- **Children of a container change at runtime** ([#243](https://github.com/gogpu/ui/issues/243)) — `BoxWidget` and `overlay.Container` now use the single `WidgetBase` child list, so `AddChild`, `InsertChild`, `RemoveChild`, `RemoveChildAt` and `ClearChildren` change what is laid out and drawn. A removed child is unmounted (signal bindings released, cached scene dropped, parent cleared) and an added one is mounted with the window context; keyboard focus inside a removed subtree is released at once; the window drops pointer capture and hover held by a widget that left the tree. Layout and repaint follow the ordinary dirty path, so a mutation inside a repaint boundary does not dirty its ancestors.
+- **`WidgetBase.RemoveChild` keeps the order of the remaining children** ([#243](https://github.com/gogpu/ui/issues/243)) — it used to move the last child into the removed slot, so every later index could point at a different child. Code that relied on that shuffle should take the remaining children from `Children()` after the call, or use `RemoveChildAt` with an index it computed itself.
+- **Docs:** the `widget.Canvas` godoc states that the canvas carries no transformation state — no rotation, shear or matrix transform; content that needs one is rendered with gg directly and presented as an image. CONTRIBUTING states the CHANGELOG policy: the maintainer writes entries with the author's credit, contributors don't edit the file.
+- **CI:** tests now block the merge on macOS and Windows as well as Linux; before, only the Linux job ran the plain tests, and the race step on every OS was allowed to fail. Race detection uses the toolchain's `go test -race` (cgo on for that step only) instead of an external instrumenter. golangci-lint also runs for windows/amd64 and darwin/arm64, from a pinned, checksum-verified copy. Every action is pinned by commit SHA and kept current by Dependabot, every job carries a `timeout-minutes` bound, `go.mod` must be tidy, and a single `Required checks` job gates the merge.
+
 ## [0.1.55] — 2026-11-08
 
 ### Added
