@@ -84,7 +84,9 @@ type Context interface {
 	// The cursor is typically reset to CursorDefault at the start of each frame.
 	SetCursor(cursor CursorType)
 
-	// Scale returns the display scale factor (DPI scaling).
+	// Scale returns how many pixels a unit of the layout has: the scale of the
+	// display times that of the interface, which the program and the text size
+	// of the system set (see app.App.Zoom).
 	//
 	// Returns 1.0 for standard displays, 2.0 for Retina/HiDPI displays, etc.
 	// Use this to scale coordinates and sizes for proper rendering.
@@ -134,6 +136,15 @@ type OverlayManager interface {
 
 	// RemoveOverlay removes a specific overlay widget from the stack.
 	RemoveOverlay(w Widget)
+}
+
+// PassiveOverlay is an overlay that only shows something, such as a tooltip. The
+// pointer and the keys go to what is below it, and a press or a key closes it.
+type PassiveOverlay interface {
+	Widget
+
+	// IsPassiveOverlay reports whether it is one.
+	IsPassiveOverlay() bool
 }
 
 // DirtyTrackerRef is a minimal interface for querying spatial dirty regions

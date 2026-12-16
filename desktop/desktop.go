@@ -3,6 +3,7 @@ package desktop
 import (
 	"fmt"
 	"image"
+	"io"
 	"log"
 	"math"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/trogonengine/ui/compositor"
 	"github.com/trogonengine/ui/dnd"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/units"
 	"github.com/trogonengine/ui/render"
 	"github.com/trogonengine/ui/widget"
 )
@@ -79,12 +81,7 @@ func Run(gogpuApp *gogpu.App, uiApp *app.App) error {
 	// When the OS delivers a file drop event, hit-test registered
 	// DropTargets at the drop position and deliver the DragData.
 	gogpuApp.OnDragDrop(func(paths []string, x, y float64) {
-		mgr := uiApp.Window().DndManager()
-		data := dnd.DragData{
-			Kind:    dnd.KindFile,
-			Payload: dnd.FilePayload{Paths: paths},
-		}
-		mgr.DropExternal(data, x, y)
+		dropFiles(uiApp, paths, x, y)
 	})
 
 	gogpuApp.OnClose(func() {
@@ -100,6 +97,17 @@ func Run(gogpuApp *gogpu.App, uiApp *app.App) error {
 	return gogpuApp.Run()
 }
 
+// dropFiles delivers files that were dropped at a point of the platform's
+// window, which is larger than the layout when the interface is zoomed.
+func dropFiles(uiApp *app.App, paths []string, x, y float64) bool {
+	data := dnd.DragData{
+		Kind:    dnd.KindFile,
+		Payload: dnd.FilePayload{Paths: paths},
+	}
+	zoom := float64(uiApp.Zoom())
+	return uiApp.Window().DndManager().DropExternal(data, x/zoom, y/zoom)
+}
+
 // renderLoop holds the state for the scene-composition render loop.
 //
 // ADR-007 Phase 7: per-boundary GPU textures. Each RepaintBoundary owns an
@@ -111,7 +119,8 @@ type renderLoop struct {
 	gogpuApp               *gogpu.App
 	uiApp                  *app.App
 	canvas                 *ggcanvas.Canvas
-	dirtyOverlayRegistered bool // true after dirtyWidgetDebugOverlay registered with gogpu
+	surfaceDamage          gpucontext.DamageReporter // of frames that change the whole surface
+	dirtyOverlayRegistered bool                      // true after dirtyWidgetDebugOverlay registered with gogpu
 
 	// Per-boundary GPU texture cache. Key = boundary cache key (uint64).
 	// Each boundary rendered into its own offscreen texture.
@@ -229,20 +238,22 @@ func (rl *renderLoop) requiresFullSurfaceRender() bool {
 //  3. renderBoundaryTextures: per-boundary offscreen GPU textures (MSAA)
 //  4. compositeTextures: blit all textures to surface (non-MSAA)
 //  5. DrawOverlays + damage tracking + present
-func (rl *renderLoop) draw(dc *gogpu.Context) {
-	w, h := dc.Width(), dc.Height()
+func (rl *renderLoop) draw(dc *gogpu.Context) { //nolint:gocyclo,cyclop,gocognit,funlen,maintidx // render loop orchestrates multiple pipeline stages (frame, layout, boundary textures, composite, overlays, present)
+	w, h, scale := rl.surfaceUnits(dc)
 	if w <= 0 || h <= 0 {
 		return
 	}
 
 	if rl.canvas == nil {
-		if !rl.initCanvas(w, h) {
+		if !rl.initCanvas(w, h, scale) {
 			return
 		}
 	}
 
 	rl.uiApp.Frame()
 
+	// The frame may have changed the zoom.
+	w, h, scale = rl.surfaceUnits(dc)
 	cw, ch := rl.canvas.Size()
 	if cw != w || ch != h {
 		if rl.resizeSurface(rl.canvas, w, h) {
@@ -255,10 +266,10 @@ func (rl *renderLoop) draw(dc *gogpu.Context) {
 		// recomposed and presented during platform live-resize ticks.
 	}
 
-	// A display-scale change can leave the logical size unchanged, so it does
+	// A scale change can leave the logical size unchanged, so it does
 	// not pass through the resize branch above. Synchronize from this frame's
 	// snapshot before the idle gate and before allocating boundary textures.
-	rl.syncDeviceScale(dc.ScaleFactor())
+	rl.syncDeviceScale(scale)
 
 	win := rl.uiApp.Window()
 
@@ -307,6 +318,15 @@ func (rl *renderLoop) draw(dc *gogpu.Context) {
 	cc.ResetFrameDamage()
 
 	rl.present(dc, win, cc, cw, ch, rl.renderBoundaries(win, cc))
+}
+
+// surfaceUnits returns the size of the frame in units of the layout, and the
+// pixels of a unit. Whole units cover the frame: the last ones may lie partly
+// outside, as in [app.Window.WindowSize].
+func (rl *renderLoop) surfaceUnits(dc *gogpu.Context) (w, h int, scale float64) {
+	scale = dc.ScaleFactor() * float64(rl.uiApp.Zoom())
+	pw, ph := dc.FramebufferSize()
+	return units.Cover(float64(pw), scale), units.Cover(float64(ph), scale), scale
 }
 
 // renderBoundaries paints the dirty boundaries of the main tree and the
@@ -524,6 +544,12 @@ func (rl *renderLoop) present(dc *gogpu.Context, win *app.Window, cc *gg.Context
 	// pixels on the physical display because the compositor doesn't know those
 	// pixels changed.
 	if rl.requiresFullSurfaceRender() {
+		// The first frame of the canvas, and the first one after a resize,
+		// reports its size in units instead, which are fewer than the pixels.
+		if rl.surfaceDamage == nil {
+			rl.surfaceDamage = dc.RegisterDamageSource("ui")
+		}
+		rl.surfaceDamage.ReportDamage() // all of it
 		rl.canvas.SetPresentDamage([]image.Rectangle{
 			image.Rect(0, 0, cw, ch),
 		})
@@ -936,7 +962,10 @@ func (rl *renderLoop) compositeFromTreeRecursive(layer compositor.Layer, cc *gg.
 	// ExternalTextureLayer: blit external GPU texture (GPUView, video).
 	if ext, ok := layer.(*compositor.ExternalTextureLayer); ok {
 		if !ext.Texture().IsNil() && ext.Width() > 0 && ext.Height() > 0 {
-			cc.DrawGPUTexture(ext.Texture(), ext.X(), ext.Y(), ext.Width(), ext.Height())
+			x, y := blitPosition(geometry.Pt(float32(ext.X()), float32(ext.Y())), cc.DeviceScale())
+			wholePixels(cc, x, y, ext.Width(), ext.Height(), func(x, y float64, w, h int) {
+				cc.DrawGPUTexture(ext.Texture(), x, y, w, h)
+			})
 			rl.blitCount++
 		}
 		return
@@ -1014,34 +1043,42 @@ func (rl *renderLoop) blitPictureLayer(pic *compositor.PictureLayerImpl, cc *gg.
 			rl.frameCounter, key, pic.IsRoot(), x, y, bw, bh, opacity)
 	}
 
-	switch {
-	case pic.IsRoot() && !rl.hostTarget:
-		cc.DrawGPUTextureBase(entry.texture, x, y, bw, bh)
-
-	case opacity < 1.0:
-		// OpacityLayer parent: blit with alpha blending.
-		if entry.hasClip {
-			clip := entry.clipRect
-			cc.Push()
-			cc.ClipRect(math.Round(float64(clip.Min.X)), math.Round(float64(clip.Min.Y)),
-				math.Round(float64(clip.Width())), math.Round(float64(clip.Height())))
-			cc.DrawGPUTextureWithOpacity(entry.texture, x, y, bw, bh, opacity)
-			cc.Pop()
-		} else {
-			cc.DrawGPUTextureWithOpacity(entry.texture, x, y, bw, bh, opacity)
-		}
-
-	case entry.hasClip:
+	if entry.hasClip {
 		clip := entry.clipRect
 		cc.Push()
+		defer cc.Pop()
 		cc.ClipRect(math.Round(float64(clip.Min.X)), math.Round(float64(clip.Min.Y)),
 			math.Round(float64(clip.Width())), math.Round(float64(clip.Height())))
-		cc.DrawGPUTexture(entry.texture, x, y, bw, bh)
-		cc.Pop()
-
-	default:
-		cc.DrawGPUTexture(entry.texture, x, y, bw, bh)
 	}
+	wholePixels(cc, x, y, bw, bh, func(x, y float64, w, h int) {
+		switch {
+		case pic.IsRoot() && !rl.hostTarget:
+			cc.DrawGPUTextureBase(entry.texture, x, y, w, h)
+		case opacity < 1.0:
+			// OpacityLayer parent: blit with alpha blending.
+			cc.DrawGPUTextureWithOpacity(entry.texture, x, y, w, h, opacity)
+		default:
+			cc.DrawGPUTexture(entry.texture, x, y, w, h)
+		}
+	})
+}
+
+// wholePixels calls blit to show a texture of w × h units at x, y, which is on
+// a whole pixel. The texture has a whole number of pixels too, see
+// scaleToPhysical, but the units may end between two: at a scale of 1.1, 101
+// units are 111.1 pixels. Stretched over them, the texture would blur. blit
+// therefore draws in pixels.
+func wholePixels(cc *gg.Context, x, y float64, w, h int, blit func(x, y float64, w, h int)) {
+	scale := cc.DeviceScale()
+	pw, ph := scaleToPhysical(w, h, scale)
+	if float64(pw) == float64(w)*scale && float64(ph) == float64(h)*scale {
+		blit(x, y, w, h)
+		return
+	}
+	cc.Push()
+	cc.Scale(1/scale, 1/scale)
+	blit(math.Round(x*scale), math.Round(y*scale), pw, ph)
+	cc.Pop()
 }
 
 // gcOrphanedTextures removes boundary texture entries whose keys are no
@@ -1131,19 +1168,38 @@ func (rl *renderLoop) releaseBoundaryTextures() {
 	rl.layerTree = nil // Force fresh build on next frame.
 }
 
+// deviceResources is what a canvas uses of the GPU context of gogpu, except
+// for its window.
+type deviceResources interface {
+	gpucontext.DeviceProvider
+	gpucontext.PlatformProvider
+	TrackResource(io.Closer)
+	UntrackResource(io.Closer)
+}
+
+// withoutWindow hides the window of a provider from the canvas, which would
+// go back to the scale of the display in every Render. The scale is the render
+// loop's to set, see syncDeviceScale: it has the zoom of the interface in it.
+func withoutWindow(provider gpucontext.DeviceProvider) gpucontext.DeviceProvider {
+	if p, ok := provider.(deviceResources); ok {
+		return &struct{ deviceResources }{p}
+	}
+	return provider
+}
+
 // initCanvas creates the ggcanvas lazily on the first draw call.
-func (rl *renderLoop) initCanvas(w, h int) bool {
+func (rl *renderLoop) initCanvas(w, h int, scale float64) bool {
 	provider := rl.gogpuApp.GPUContextProvider()
 	if provider == nil {
 		return false
 	}
 	var err error
-	rl.canvas, err = ggcanvas.New(provider, w, h)
+	rl.canvas, err = ggcanvas.NewWithScale(withoutWindow(provider), w, h, scale)
 	if err != nil {
 		log.Printf("desktop: ggcanvas.New: %v", err)
 		return false
 	}
-	// LCD subpixel layout is auto-detected by ggcanvas.New() via
+	// LCD subpixel layout is auto-detected by ggcanvas via
 	// PlatformProvider.SubpixelLayout() (ADR-024). The gpuContextAdapter
 	// delegates PlatformProvider to App since gogpu BUG-ADAPTER-001 fix.
 

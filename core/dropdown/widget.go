@@ -36,6 +36,7 @@ type Widget struct {
 	selectedIndex int
 	signalIndex   int         // what the signal last had
 	menuWidget    *menuWidget // active menu widget (nil when closed)
+	list          *listMenu   // active menu with a search field or the like
 
 	// Gesture recognizer for trigger click handling (ADR-049).
 	clickRec *gesture.ClickRecognizer
@@ -123,7 +124,7 @@ func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 		SelectedText:  text,
 		IsPlaceholder: isPlaceholder,
 		Open:          w.open,
-		Focused:       w.IsFocused(),
+		Focused:       w.IsFocused() || w.list != nil,
 		Hovered:       w.state == stateHover,
 		Disabled:      w.cfg.ResolvedDisabled(),
 	})
@@ -235,6 +236,10 @@ func (w *Widget) Open(ctx widget.Context) {
 	// snapshot; a later items-signal change shows up on the next Open, and a
 	// pick is matched back to the current list (pickFromMenu).
 	shown := w.resolvedItems()
+	if w.cfg.list(shown) {
+		w.openList(ctx, om, shown)
+		return
+	}
 	w.menuWidget = newMenuWidget(
 		ctx,
 		shown,
@@ -265,6 +270,24 @@ func (w *Widget) Open(ctx widget.Context) {
 	w.SetNeedsRedraw(true)
 }
 
+// openList opens a menu that has more than plain items.
+func (w *Widget) openList(ctx widget.Context, om widget.OverlayManager, shown []ItemDef) {
+	w.list = newListMenu(ctx, &w.cfg, w.painter, shown, w.selectedIndex, func(row int) {
+		w.close(ctx)
+		w.pickFromMenu(ctx, shown, row)
+	})
+	trigger, window := w.ScreenBounds(), ctx.WindowSize()
+	size := w.list.size(trigger.Width(), max(trigger.Min.Y, window.Height-trigger.Max.Y)-2*listGap)
+	at := overlay.Position(overlay.PlacementBelow, trigger, size, window, listGap)
+	w.list.above = at.Y < trigger.Min.Y
+	w.list.place(geometry.FromPointSize(at, size))
+	om.PushOverlay(w.list, func() { w.close(ctx) })
+	if w.list.field != nil {
+		ctx.RequestFocus(w.list.field)
+	}
+	w.SetNeedsRedraw(true)
+}
+
 // Close closes the dropdown menu overlay.
 func (w *Widget) Close(ctx widget.Context) {
 	w.close(ctx)
@@ -284,6 +307,17 @@ func (w *Widget) close(ctx widget.Context) {
 			om.RemoveOverlay(w.menuWidget)
 		}
 		w.menuWidget = nil
+	}
+	if m := w.list; m != nil {
+		w.list = nil
+		typed := m.field != nil && ctx.IsFocused(m.field)
+		if om := ctx.OverlayManager(); om != nil {
+			om.RemoveOverlay(m)
+		}
+		if typed {
+			ctx.RequestFocus(w)
+		}
+		m.highlight(-1)
 	}
 
 	// ADR-028: visual only — trigger redraws to show closed state.
@@ -436,6 +470,12 @@ func (w *Widget) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 		}
 		return false
 	default:
+		if w.cfg.searchable && !w.open && e.Rune > ' ' && (!e.IsCtrl() || e.IsAlt()) && !e.IsSuper() {
+			if w.Open(ctx); w.list != nil {
+				w.list.field.Event(ctx, e)
+			}
+			return true
+		}
 		return false
 	}
 }
@@ -473,6 +513,12 @@ func (w *Widget) Mount(ctx widget.Context) {
 // Unmount is called when the dropdown is removed from the widget tree.
 // Implements [widget.Lifecycle].
 func (w *Widget) Unmount() {
+	if m := w.list; m != nil { // its trigger is gone
+		if m.field != nil {
+			m.ctx.ReleaseFocus(m.field)
+		}
+		w.close(m.ctx)
+	}
 	if w.clickRec != nil {
 		w.clickRec.Dispose()
 	}

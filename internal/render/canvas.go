@@ -10,7 +10,6 @@ import (
 	"github.com/gogpu/gpucontext"
 	gg "github.com/trogonengine/canvas"
 	"github.com/trogonengine/canvas/scene"
-	"github.com/trogonengine/canvas/svg"
 	"github.com/trogonengine/canvas/text"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/internal/render/fonts"
@@ -798,6 +797,7 @@ func (c *Canvas) SetDamageTracking(enabled bool) {
 
 // RenderSVG renders full SVG XML within the given bounds with color override.
 // Uses gg/svg.Document.RenderToWithColor to draw directly into the gg.Context.
+// Documents are parsed once, see [iconCache].
 func (c *Canvas) RenderSVG(svgXML []byte, bounds geometry.Rect, color widget.Color) {
 	if len(svgXML) == 0 {
 		return
@@ -808,8 +808,8 @@ func (c *Canvas) RenderSVG(svgXML []byte, bounds geometry.Rect, color widget.Col
 		return
 	}
 
-	doc, err := svg.Parse(svgXML)
-	if err != nil {
+	doc := globalIconCache.getDoc(svgXML)
+	if doc == nil {
 		return
 	}
 

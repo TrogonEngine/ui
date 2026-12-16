@@ -68,10 +68,13 @@ type Options struct {
 
 	// Height is the height of the window in points. Screens are as large on
 	// every display, and a point has as many pixels as it needs. The default
-	// is 720.
+	// is 720. How many points the width has depends on the window, and files
+	// can follow it with when blocks.
 	Height float32
 	// Menu is the screen that the Menu button opens over the game.
 	Menu string
+	// Scale makes everything larger or smaller at first. See [UI.SetScale].
+	Scale float32
 	// Text is how texts look at first. See [UI.SetTextSettings].
 	Text primitives.TextSettings
 	// Fade is how long a screen takes to appear.
@@ -108,6 +111,7 @@ func New(o Options) *UI {
 	if o.Height <= 0 {
 		o.Height = 720
 	}
+	o.Scale = sane(o.Scale)
 	if o.Library == nil {
 		o.Library = screen.NewLibrary()
 	}
@@ -178,6 +182,29 @@ func (u *UI) SetTextSettings(s primitives.TextSettings) {
 
 // TextSettings returns how texts look.
 func (u *UI) TextSettings() primitives.TextSettings { return u.o.Text }
+
+// SetScale makes all texts and controls larger or smaller, such as from an
+// options menu. 1 is the size that [Options.Height] gives, and the limits are .5
+// and 3. Screens then have less or more room, and their when blocks follow that.
+func (u *UI) SetScale(scale float32) {
+	if scale = sane(scale); scale == u.o.Scale {
+		return
+	}
+	u.o.Scale, u.stale = scale, true
+	for l := range u.layers() {
+		u.fit(l)
+	}
+}
+
+// Scale returns what [UI.SetScale] has set.
+func (u *UI) Scale() float32 { return u.o.Scale }
+
+func sane(scale float32) float32 {
+	if !(scale > 0) { // also if it is no number
+		return 1
+	}
+	return min(max(scale, .5), 3)
+}
 
 // Show shows a screen that takes no input below the menus, such as a HUD.
 func (u *UI) Show(name string) error {
@@ -447,11 +474,14 @@ func (u *UI) Resize(width, height int) {
 	}
 }
 
-func (u *UI) scale() float64 { return float64(u.size.Y) / float64(u.o.Height) }
+// scale returns the pixels of a point.
+func (u *UI) scale() float64 {
+	return float64(u.size.Y) / float64(u.o.Height) * float64(u.o.Scale)
+}
 
 func (u *UI) fit(l *layer) {
 	k := u.scale()
-	l.window.Resize(int(float64(u.size.X)/k+.5), int(u.o.Height), k)
+	l.window.Resize(int(float64(u.size.X)/k+.5), int(float64(u.size.Y)/k+.5), k)
 }
 
 // Image returns the picture of all screens, to draw over the game, and

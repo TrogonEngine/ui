@@ -15,7 +15,7 @@ import (
 func TestUnfold(t *testing.T) {
 	a, b := widget.Hex(0x112233), widget.Hex(0x445566).WithAlpha(.4)
 	full := textfx.Paint{Colors: []widget.Color{a, b}, Stops: []float32{.25, .5}, Kind: textfx.Contour, Angle: 30, PerLetter: true, Speed: 2}
-	list := []looks.Look{{Name: "All", Effects: func(size float32) []textfx.Effect {
+	list := []looks.Look{{Name: "All", Make: func(size float32, _ looks.Settings) []textfx.Effect {
 		return []textfx.Effect{
 			textfx.Fill{}, textfx.Fill{Paint: textfx.Solid(b)}, &textfx.Fill{Paint: full},
 			textfx.Outline{Width: size / 3, Offset: -1, Soft: 4, Paint: full}, textfx.Outline{},
@@ -30,6 +30,16 @@ func TestUnfold(t *testing.T) {
 			textfx.Reveal{Entrance: textfx.Focus, Amount: .1, Overlap: 2},
 			textfx.Dissolve{Amount: .1, Size: -1, Edge: 3, Seed: 4, Paint: full},
 			textfx.Glitch{Size: 1, Speed: 2, Seed: 3}, textfx.Reflection{Height: .1, Gap: 2, Opacity: .3},
+			textfx.Trace{Amount: .5, Width: 3, Paint: full}, textfx.Trace{Amount: 1},
+			textfx.Wipe{Amount: .5, Angle: 90, Soft: 2, ByLine: true, Paint: full},
+			textfx.Liquid{Level: .5, Wave: -1, Speed: 2, Foam: 3, Paint: full},
+			textfx.Particles{Grain: textfx.Petals, Amount: .2, Size: 4, Reach: 9, Speed: -1, Inner: true, Seed: 5, Paint: textfx.Paint{Colors: []widget.Color{a, b}}},
+			textfx.Veil{Amount: .5, Size: 2, Speed: 3, Seed: 4, Paint: full}, textfx.Veil{Amount: 1},
+			textfx.Flame{Height: 5, Heat: .5, Speed: 2, Seed: 3, Paint: full},
+			textfx.Lightning{Reach: 5, Width: 1, Amount: -1, Speed: 2, Seed: 3, Paint: full},
+			textfx.Echo{Count: 3, X: 1, Y: -2, Grow: 3, Fade: .5, Speed: 2, Paint: full}, textfx.Echo{Count: -1},
+			textfx.Rough{Size: 1, Scale: 2, Speed: 3, Seed: 4}, textfx.Pixelate{Size: 3, Hard: true}, textfx.Pixelate{},
+			textfx.Move{Motion: textfx.Flip, Size: 4, Speed: 1, Delay: .2, Every: 2 * time.Second}, textfx.Reveal{Entrance: textfx.Swirl, Amount: .5},
 		}
 	}}}
 	for _, k := range append(list, looks.All()...) {
@@ -45,7 +55,7 @@ func TestUnfold(t *testing.T) {
 			for _, n := range nodes {
 				src += n.String() + "; "
 			}
-			got, want := effectsOf(load(t, Options{Library: lib}, "a.screen", src+"}"), "t"), k.Effects(35)
+			got, want := effectsOf(load(t, Options{Library: lib}, "a.screen", src+"}"), "t"), k.Effects(35, "", nil)
 			if len(got) != len(want) {
 				t.Fatalf("%d effects, want %d", len(got), len(want))
 			}
@@ -58,7 +68,7 @@ func TestUnfold(t *testing.T) {
 	}
 
 	lib := NewLibrary()
-	lib.RegisterLook(looks.Look{Name: "Own", Effects: func(float32) []textfx.Effect { return []textfx.Effect{textfx.Func{}} }})
+	lib.RegisterLook(looks.Look{Name: "Own", Make: func(float32, looks.Settings) []textfx.Effect { return []textfx.Effect{textfx.Func{}} }})
 	v := load(t, Options{Library: lib}, "a.screen", `Text { text: "a"; Own { }; Glow { } }`)
 	for i, want := range []string{"Own cannot be taken apart: a Func is made by the program", "Glow is not a look"} {
 		if _, err := v.Unfold(v.File.Root.Kids()[i]); err == nil || err.Error() != want {
@@ -119,4 +129,37 @@ func alike(a, b reflect.Value) bool {
 		return a.Len() == b.Len()
 	}
 	return reflect.DeepEqual(a.Interface(), b.Interface())
+}
+
+// A default that a file sets gives the same effect as none.
+func TestDefaultOf(t *testing.T) {
+	lib := NewLibrary()
+	lib.Register(Type{Name: "Own", Props: []Prop{{Name: "size", Kind: KindNumber}}, Effect: func(*Args) textfx.Effect { return textfx.Glow{} }})
+	known := 0
+	for _, typ := range lib.Types() {
+		if typ.Effect == nil {
+			continue
+		}
+		for _, p := range typ.Props {
+			if v := typ.DefaultOf(p.Name); v.Kind != NoValue {
+				known++
+				src := "Text { text: \"a\"; " + typ.Name + " { " + p.Name + ": " + v.String() + " } }"
+				f, err := Parse("a.screen", src)
+				if err == nil {
+					_, err = Build("a.screen", f, Options{Library: lib})
+				}
+				if err != nil {
+					t.Errorf("%s: %v", src, err)
+				}
+			}
+		}
+	}
+	if known < 60 {
+		t.Errorf("only %d defaults are known", known)
+	}
+	for _, c := range [][3]string{{"Glow", "size", "8"}, {"Glow", "inner", "false"}, {"Fill", "kind", "linear"}, {"Fill", "color", ""}, {"Glow", "nothing", ""}, {"Own", "size", ""}, {"Text", "size", ""}} {
+		if got := lib.Type(c[0]).DefaultOf(c[1]).String(); got != c[2] {
+			t.Errorf("%s of %s is %q, want %q", c[1], c[0], got, c[2])
+		}
+	}
 }

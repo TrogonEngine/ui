@@ -77,4 +77,20 @@
 //
 // Dropdowns implement [widget.Focusable] and participate in tab navigation.
 // When focused, pressing Space or Enter opens the menu.
+//
+// # Search, groups and previews
+//
+// [Searchable] puts a search field at the top of the menu, for a long list.
+// Items with a [ItemDef.Group] stand under headings, [ItemDef.Keywords] are more
+// words to find them by, and [PaintItem] draws them as the program wants.
+// [OnHighlight] tells which one the pointer or the keys are on, so that the
+// program can show what it would do before the user picks it.
+//
+//	dd := dropdown.New(
+//	    dropdown.ItemDefs([]dropdown.ItemDef{
+//	        {Value: "Gold", Group: "Metal", Keywords: []string{"rich"}},
+//	        {Value: "Neon", Group: "Light"},
+//	    }),
+//	    dropdown.Searchable(true),
+//	)
 package dropdown

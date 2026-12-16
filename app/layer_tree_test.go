@@ -9,6 +9,7 @@ import (
 	"github.com/trogonengine/ui/compositor"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -1260,4 +1261,19 @@ func buildWidgetTreeWithBoundaries(n int) *testContainer {
 	}
 
 	return root
+}
+
+// A boundary that the layout gave a fraction of a unit keeps its last row.
+func TestBoundaryWithFraction(t *testing.T) {
+	half := primitives.Box()
+	half.SetRepaintBoundary(true)
+	a := New(WithWindowProvider(&mockWindowProvider{width: 20, height: 43, scale: 1}))
+	a.SetRoot(primitives.VBox(primitives.Expanded(half), primitives.Expanded(primitives.Box())).
+		CrossAlign(primitives.CrossAxisStretch))
+	a.Frame()
+	pic := compositor.NewPictureLayer()
+	placePictureLayer(pic, half)
+	if w, h := pic.Size(); half.Bounds().Height() != 21.5 || w != 20 || h != 22 {
+		t.Errorf("%v has a picture of %d × %d", half.Bounds(), w, h)
+	}
 }

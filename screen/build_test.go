@@ -3,6 +3,7 @@ package screen
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -242,8 +243,14 @@ func TestEveryWidgetDraws(t *testing.T) {
 				src := typ.Name + " { "
 				need := map[string]string{"Icon": `name: "close"`, "Image": `source: "p.png"`}[typ.Name]
 				switch {
-				case p.Name == "columns", p.Name == "seed":
+				case p.Name == "columns", p.Name == "seed", p.Name == "count":
 					value = "3"
+				case typ.IsLook() && p.Kind == KindNumber && p.Name != "scale":
+					for _, o := range typ.TextLook().Options {
+						if o.Name == p.Name {
+							value = fmt.Sprint(o.Max)
+						}
+					}
 				case p.Name == "stops":
 					src += `color: "#fff"; `
 				case p.Name == "mirrorStops":
@@ -272,5 +279,25 @@ func TestEveryWidgetDraws(t *testing.T) {
 				offscreen.NewRenderer(120, 80).Render(v.Root)
 			}
 		}
+	}
+}
+
+// Typing opens a searchable menu and finds in it.
+func TestDropdown_Searchable(t *testing.T) {
+	city := state.NewSignal(-1)
+	v := load(t, Options{Data: Data{Values: map[string]any{"app.city": city}}}, "a.screen",
+		`Dropdown { id: cities; items: ["Lisbon", "São Paulo", "Porto"]; selected: app.city; searchable: true }`)
+	w := offscreen.NewWindow(v.Root)
+	defer w.Close()
+	w.Resize(300, 400, 1)
+	w.Draw()
+	window := w.App.Window()
+	window.Context().RequestFocus(v.Widget("cities"))
+	for _, r := range "sao" {
+		window.HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyUnknown, r, 0))
+	}
+	window.HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, 0))
+	if city.Get() != 1 {
+		t.Errorf("chose %d", city.Get())
 	}
 }

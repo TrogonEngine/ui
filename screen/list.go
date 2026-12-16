@@ -139,9 +139,12 @@ func (f *follower[T]) Mount(ctx widget.Context) {
 // TickAnimation makes the children before the frame is laid out. The focus
 // stays at its place, such as on the third slot.
 func (f *follower[T]) TickAnimation(ctx widget.Context) {
-	if !f.changed.Swap(false) {
-		return
+	if f.changed.Swap(false) {
+		f.refill(ctx)
 	}
+}
+
+func (f *follower[T]) refill(ctx widget.Context) {
 	place := slices.IndexFunc(focusable(f), func(w widget.Focusable) bool {
 		x, ok := w.(widget.Widget)
 		return ok && ctx.IsFocused(x)
@@ -154,6 +157,17 @@ func (f *follower[T]) TickAnimation(ctx widget.Context) {
 		if w, ok := all[min(place, len(all)-1)].(widget.Widget); ok {
 			ctx.RequestFocus(w)
 		}
+	}
+}
+
+// refill makes the children of lists and pictures again, as those that were not
+// shown have missed the changes.
+func refill(ctx widget.Context, w widget.Widget) {
+	if f, ok := w.(interface{ refill(widget.Context) }); ok {
+		f.refill(ctx)
+	}
+	for _, c := range w.Children() {
+		refill(ctx, c)
 	}
 }
 

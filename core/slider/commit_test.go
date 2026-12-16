@@ -114,3 +114,24 @@ func TestCommitDisabledDuringDrag(t *testing.T) {
 		t.Fatalf("committed an abandoned drag: %v", commits)
 	}
 }
+
+// A captured pointer comes in window coordinates, and the press in those of the
+// slider.
+func TestDrag_InsideOthers(t *testing.T) {
+	ctx := &mockPointerCapturerCtx{Context: widget.NewContext()}
+	value := state.NewSignal[float32](0)
+	s := slider.New(slider.ValueSignal(value))
+	s.SetBounds(geometry.NewRect(0, 0, 220, 20))
+	send := func(kind event.MouseEventType, at, window geometry.Point) {
+		s.Event(ctx, event.NewMouseEvent(kind, event.ButtonLeft, event.ButtonStateLeft, at, window, event.ModNone))
+	}
+	send(event.MousePress, geometry.Pt(110, 10), geometry.Pt(410, 310))
+	if value.Get() != 50 {
+		t.Fatalf("a press in the middle gives %v", value.Get())
+	}
+	for x, want := range map[float32]float32{310: 0, 410: 50, 520: 100} {
+		if send(event.MouseMove, geometry.Pt(x, 310), geometry.Pt(x, 310)); value.Get() != want {
+			t.Errorf("at %v it is %v, want %v", x, value.Get(), want)
+		}
+	}
+}

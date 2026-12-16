@@ -37,6 +37,11 @@ func (p DropdownPainter) resolveColors() dropdown.DropdownColorScheme {
 	}
 }
 
+// MenuStyle implements [dropdown.MenuStyler].
+func (p DropdownPainter) MenuStyle() dropdown.MenuStyle {
+	return dropdown.MenuStyle{Colors: p.resolveColors(), ItemHeight: 40, FontSize: flDDFontSize, Padding: flDDContentPaddingH, Radius: flDDMenuRadius}
+}
+
 // PaintTrigger renders a dropdown trigger according to Fluent Design specifications.
 func (p DropdownPainter) PaintTrigger(canvas widget.Canvas, st *dropdown.TriggerPaintState) {
 	if st.Bounds.IsEmpty() {
@@ -239,4 +244,7 @@ const (
 )
 
 // Compile-time check that DropdownPainter implements Painter.
-var _ dropdown.Painter = DropdownPainter{}
+var (
+	_ dropdown.Painter    = DropdownPainter{}
+	_ dropdown.MenuStyler = DropdownPainter{}
+)

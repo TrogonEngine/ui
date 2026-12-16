@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -143,8 +144,15 @@ type Window struct {
 	// reset during drag operations (Frame.ResetCursor skipped while dragging).
 	mouseButtonsHeld event.ButtonState
 
-	// windowSize tracks the last known window size in logical pixels.
+	// windowSize tracks the last known window size in units of the layout, and
+	// points what HandleResize was last told, for windows without a provider.
 	windowSize geometry.Size
+	points     [2]int
+
+	// scale is the program's, and zoom what comes of it and of the system's
+	// text size, unless ignoreTextSize is set (zoom.go).
+	scale, zoom    float32
+	ignoreTextSize bool
 
 	// frameCallback, if set, is called after each frame with statistics.
 	frameCallback FrameCallback
@@ -216,6 +224,7 @@ func newWindow(
 		theme:            t,
 		renderMode:       renderMode,
 		focusMgr:         ifocus.NewForContext(ctx),
+		scale:            1,
 		needsLayout:      true,
 		needsFullRepaint: true,
 		dirtyTracker:     tracker,
@@ -616,20 +625,22 @@ func (w *Window) trackMouseButtonOwnership(e event.Event) {
 	}
 }
 
-// HandleResize processes a window resize.
+// HandleResize processes a window resize. The size is in the points of the
+// platform's window; see [App.Zoom].
 //
 // This updates the window size and marks layout as needing recalculation.
 // LayoutChild's constraint cache invalidates only widgets whose incoming
 // constraints changed; fixed-size subtrees remain clean across the resize.
 func (w *Window) HandleResize(width, height int) {
-	w.windowSize = geometry.Sz(float32(width), float32(height))
+	w.points = [2]int{width, height}
+	w.windowSize = w.unitsOf(width, height)
 	w.needsLayout = true
 	w.needsRedraw = true
 	w.needsFullRepaint = true
 }
 
-// HandleScaleChange applies a new display scale and invalidates retained
-// rendering created at the previous scale. Logical layout is unchanged, but
+// HandleScaleChange applies a new scale, the pixels of a unit, and invalidates
+// retained rendering created at the previous scale. The layout is unchanged, but
 // cached scenes may contain scale-specific raster content such as SVG paths.
 func (w *Window) HandleScaleChange(scale float64) {
 	if scale <= 0 {
@@ -835,7 +846,9 @@ func (w *Window) Frame() {
 	// Layout must be a pure function of (constraints + widget state) for
 	// RelayoutBoundary correctness (Phase 5). Animation ticks mutate state
 	// (e.g., Collapsible.progress) so they must complete before layout reads it.
-	tickAnimationsInTree(w.root, w.ctx)
+	for _, root := range append([]widget.Widget{w.root}, w.OverlayContentWidgets()...) {
+		tickAnimationsInTree(root, w.ctx)
+	}
 
 	// Update scale factor (may change between frames on multi-monitor setups).
 	w.updateScale()
@@ -997,7 +1010,10 @@ func (w *Window) WasFullRepaint() bool {
 	return w.lastWasFullRepaint
 }
 
-// WindowSize returns the current window size in logical pixels.
+// WindowSize returns the current window size in units of the layout, which are
+// fewer than the points of the platform's window when it is zoomed; see
+// [App.Zoom]. The units are whole and cover the window, so that the last ones
+// may lie partly outside.
 func (w *Window) WindowSize() geometry.Size {
 	return w.windowSize
 }
@@ -1100,8 +1116,16 @@ func (w *Window) layout() {
 
 	// Refresh focus manager's root after layout so the focusable
 	// widget list reflects any tree changes (widgets added/removed,
-	// visibility/enabled state changes).
-	w.focusMgr.SetRoot(w.root)
+	// visibility/enabled state changes). It does not know the widgets in
+	// overlays, such as the search field of a menu, which keep the focus.
+	if f := w.ctx.FocusedWidget(); f == nil || !slices.ContainsFunc(w.OverlayContentWidgets(), func(o widget.Widget) bool { return inTree(o, f) }) {
+		w.focusMgr.SetRoot(w.root)
+	}
+}
+
+// inTree reports whether x is root or below it.
+func inTree(root, x widget.Widget) bool {
+	return root == x || slices.ContainsFunc(root.Children(), func(c widget.Widget) bool { return inTree(c, x) })
 }
 
 // draw performs the draw pass on the widget tree in headless mode.
@@ -1402,31 +1426,6 @@ func (w *Window) syncCursor() {
 	w.pp.SetCursor(widgetCursorToPlatform(cursor))
 }
 
-// updateScale reads the scale factor from the WindowProvider and
-// updates the context.
-func (w *Window) updateScale() {
-	scale := float32(defaultScale)
-	if w.wp != nil {
-		scale = float32(w.wp.ScaleFactor())
-	}
-	w.ctx.SetScale(scale)
-}
-
-// updateWindowSize reads the window size from the WindowProvider.
-func (w *Window) updateWindowSize() {
-	if w.wp != nil {
-		width, height := w.wp.Size()
-		newSize := geometry.Sz(float32(width), float32(height))
-		if newSize != w.windowSize {
-			w.windowSize = newSize
-			w.needsLayout = true
-		}
-	} else if w.windowSize.Width == 0 && w.windowSize.Height == 0 {
-		// Default size for headless mode.
-		w.windowSize = geometry.Sz(defaultWidth, defaultHeight)
-	}
-}
-
 // Overlays returns the window's overlay stack.
 func (w *Window) Overlays() *overlay.Stack {
 	return w.overlays
@@ -1658,11 +1657,17 @@ func (m *windowOverlayManager) PushOverlay(w widget.Widget, onDismiss func()) {
 				onDismiss()
 			}
 		}),
+		overlay.WithPassive(isPassive(w)),
 	)
 	m.window.overlays.Push(container)
 
 	// Mount the overlay container tree so signal bindings activate (#171).
 	widget.MountTree(container, m.window.ctx)
+}
+
+func isPassive(w widget.Widget) bool {
+	p, ok := w.(widget.PassiveOverlay)
+	return ok && p.IsPassiveOverlay()
 }
 
 // PopOverlay removes the topmost overlay and unmounts its widget tree.
@@ -1723,6 +1728,9 @@ func (w *Window) updateHover(pos geometry.Point, buttons event.ButtonState, mods
 		return
 	}
 
+	old := w.hoveredWidget
+	defer w.tellHoverWatchers(old, target)
+
 	// Hover target changed — reset cursor to Default.
 	// Old widget's MouseLeave will set Default, new widget's MouseEnter
 	// will set Pointer if it's interactive.
@@ -1770,7 +1778,37 @@ func (w *Window) clearHover(buttons event.ButtonState, mods event.Modifiers) {
 		mods,
 	)
 	_ = w.hoveredWidget.Event(w.ctx, leave)
+	w.tellHoverWatchers(w.hoveredWidget, nil)
 	w.hoveredWidget = nil
+}
+
+// tellHoverWatchers calls the [widget.HoverWatcher]s that the pointer has left or
+// entered on its way from one widget to another.
+func (w *Window) tellHoverWatchers(from, to widget.Widget) {
+	around := func(x widget.Widget) (all []widget.HoverWatcher) {
+		for x != nil {
+			if h, ok := x.(widget.HoverWatcher); ok {
+				all = append(all, h)
+			}
+			p, ok := x.(interface{ Parent() widget.Widget })
+			if !ok {
+				break
+			}
+			x = p.Parent()
+		}
+		return all
+	}
+	left, entered := around(from), around(to)
+	for _, h := range left {
+		if !slices.Contains(entered, h) {
+			h.HoverChanged(w.ctx, false)
+		}
+	}
+	for _, h := range entered {
+		if !slices.Contains(left, h) {
+			h.HoverChanged(w.ctx, true)
+		}
+	}
 }
 
 // HoveredWidget returns the widget currently under the mouse pointer,
@@ -1808,11 +1846,14 @@ func (w *Window) clearStalePointerRefs() {
 //
 // When no overlays are open, falls through to normal root tree hit-testing.
 func (w *Window) overlayAwareHitTest(pos geometry.Point) widget.Widget {
-	if w.overlays != nil && w.overlays.Len() > 0 {
+	if w.overlays != nil && w.overlays.Active() != nil {
 		// Walk overlays top-to-bottom (highest z-order first).
 		overlayList := w.overlays.List()
 		for i := len(overlayList) - 1; i >= 0; i-- {
 			o := overlayList[i]
+			if overlay.IsPassive(o) {
+				continue
+			}
 			// Hit-test the overlay widget tree (Container + content).
 			if hit := hitTest(o, pos); hit != nil {
 				// Ignore hits on the Container itself (full-window backdrop).

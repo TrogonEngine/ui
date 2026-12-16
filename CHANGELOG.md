@@ -9,11 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Scale of the interface** — `App.SetScale` and `app.WithScale` make all of it larger or smaller while the window is open, such as from an options menu. It also follows the text size that the person has set in the system, unless `app.WithSystemTextSize(false)`. `App.Zoom` is both together, for programs that take positions from the platform themselves. See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md#scale-and-text-size).
 - **Screen files** — `screen` makes widgets from `.screen` files and shows a saved change at once. `screen/designer` is a visual editor for them, `cmd/uiscreen` edits, checks, draws and formats them, and `screen/game` shows them over a game with gamepad focus, a HUD and ready-made forms. See [docs/SCREENS.md](docs/SCREENS.md).
+- **Screens for every size** — `when width < 600 { gap: 8 }` in a `.screen` file has values for some sizes of the screen only, `width: 50%` is a part of the space, `direction` makes a row of a column, and a `Text` with `minSize` gets smaller before it is cut off. The inspector of the visual editor has "Changes for" to choose the sizes that a change is for.
 - **Text effects** — `Effects`, `EffectsFn` and `EffectsSignal` of a `TextWidget` paint its text with the effects of package `textfx`: shadows, outlines, glows, bevels, gradients, moving letters and more. `button.Effects` does it for a button's label. In `.screen` files they are elements inside a `Text` or a `Button`, `Effects { ... }` makes a list of them for other files, and the visual editor adds, orders and edits them. The letters stand where they would without effects, up to the rounding of small plain text on a GPU, an unchanged text is painted once, and an animated one follows the window's clock.
 - **Antialiasing of text** — `TextWidget.Antialias`, `button.Antialias` and `antialias` in `.screen` files choose normal, high or no antialiasing. The letters stand in the same place with each, and plain text with the normal one is drawn as before.
 - **`primitives.TextSettings`** — how the texts of a window look: the antialiasing of those that do not choose their own, and whether they have effects. `App.SetTextSettings`, and that of `screen/game`, change it while the window is open. `offscreen.WithTextSettings` sets it for a picture.
-- **Looks in screen files** — every look of `textfx/looks` is an element inside a `Text` or a `Button`, such as `Gold { }`. The visual editor offers them, and replaces one by its effects. `Library.RegisterLook` adds those of a program.
+- **Looks in screen files** — every look of `textfx/looks` is an element inside a `Text` or a `Button`, such as `Gold { preset: rose; shine: 0.8 }`, with its options and presets as properties. `Library.RegisterLook` adds those of a program, and `Type.TextLook` returns them.
+- **A look picker in the visual editor** — the inspector of a text or a button shows its look, goes to the next one with the arrows, and opens all of them as tiles with a search and groups. The canvas shows the one that the pointer or the keys are on. Below are the presets as small pictures and a control for each option. `Editor.Look` and `SetLook` do the same from code.
+- **Looks of your own in the visual editor** — make a look from the effects of a text, customize one of the engine, and edit, duplicate or delete a saved one. Its effects are a list to add to, reorder and hide for a comparison, and each property can become an option that a text sets for itself. The canvas shows every change. A program allows it with `designer.Editor.WriteFile`, for which `designer.Folder` writes into a folder without losing what others have changed. `EditLook`, `SaveLook`, `DoneLook`, `CancelLook` and `DeleteLook` do it from code, and `LookDraft` and `ResumeLook` carry it over a crash.
+- **Defaults of effects** — `screen.Type.DefaultOf` returns the value that a property of an effect has when a file does not set it.
+- **Icons in the visual editor** — every widget, effect, motion, entrance, group of looks and command has its own, in the list of what can be added, the structure, the inspector and the toolbar. `screen.Type.Icon` and `Group` are those of a program's types. The list has headings, tooltips and a search, and no looks any more.
+- **Icons in a tree** — `treeview.PaintIcon` draws something before the label of each row.
+- **Widgets that know about the pointer inside them** — `widget.HoverWatcher` hears when it enters and leaves the widget or a child, and `widget.PassiveOverlay` with `overlay.WithPassive` is an overlay that takes no input, such as a tooltip.
+- **Buttons, checkboxes, sliders and text fields for screen readers** — they implement `a11y.Accessible`. The methods `AccessibleRole`, `AccessibleLabel` and `AccessibleValue` of a text field are now `AccessibilityRole`, `AccessibilityLabel` and `AccessibilityValue`.
+- **`screen.ColorValue`** — a color as a screen file has it.
+- **More effects in screen files** — `Trace`, `Wipe`, `Liquid`, `Particles`, `Veil`, `Flame`, `Lightning`, `Echo`, `Rough` and `Pixelate`, with more motions for `Move` and entrances for `Reveal`.
+- **Dropdowns with a search** — `dropdown.Searchable` puts a search field at the top of the menu, and typing on the closed dropdown opens it. Case and accents do not matter, the start of a word counts more than its middle, and `ItemDef.Keywords` are found too. `ItemDef.Group` makes headings, `PaintItem` draws items with a height of their own, `OnHighlight` tells which one the pointer or the keys are on, and `NoMatches` and `SearchPlaceholder` set the words. A painter chooses the colors and sizes with `MenuStyler`. In `.screen` files it is `searchable: true`. Other dropdowns are as before.
 - **`widget.ValueProvider`** — a context carries settings of packages that `widget` does not know.
 - **`widget.PaintOverflower`** — a widget that paints outside its bounds says how far, so that repaint boundaries, damage and culling neither cut it off nor leave it behind.
 - **`widget.ScaledImageDrawer`** — an optional Canvas interface that reports the pixels of a point and draws a picture made for them, on whole pixels.
@@ -26,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Windows at fractional scales** — the last pixels at the right and bottom edges stayed uncovered at some sizes, boundary textures were stretched over a fraction of a pixel more or less than they have, and boundaries with a fraction of a unit in their size lost their last row.
+- **`SizedWidget.Show`** also shows a part that was hidden from the start.
+- **Tooltips in a window** — they did not show at all, stood in the wrong place, and would have taken the next click. They also show for the widget with the focus now.
+- **The menu of a dropdown with a search** is as high as what it has found.
+- **The structure of the visual editor** has the colors of `designer.Style.Look` if there is no `Tree`.
+- **A slider inside other widgets** follows the pointer while it is dragged. It took the window's coordinates for its own, and jumped by the place of what is around it.
+- **The inspector of the visual editor scrolls** to the control that Tab reaches.
+- **Overlays in a window in memory** repaint when something in them changes, and a text field in an overlay keeps the focus when the window is laid out.
 - **A dropdown follows its signal** — an index that the application sets in the signal of `dropdown.SelectedSignal` shows, also after the dropdown was made.
 - **`offscreen.Window` rests after an animation** — it never cleared the wish for another frame, so it drew forever after the first one.
 - **Repaint boundaries in a window in memory** — a clean boundary was missing from its first frame, and at fractional scales boundaries and the pictures in them stood between pixels.

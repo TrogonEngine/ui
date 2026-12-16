@@ -4,6 +4,7 @@ import (
 	"github.com/gogpu/gpucontext"
 	"github.com/trogonengine/ui/compositor"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/units"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -237,7 +238,7 @@ func syncPictureLayer(pic *compositor.PictureLayerImpl, bi boundaryInfo, w widge
 // larger than the bounds if something in it paints beyond them.
 func placePictureLayer(pic *compositor.PictureLayerImpl, bi boundaryInfo) {
 	bounds, over := bi.Bounds(), bi.SceneOverflow()
-	pic.SetSize(int(bounds.Width())+int(over.Horizontal()), int(bounds.Height())+int(over.Vertical()))
+	pic.SetSize(units.Whole(bounds.Width())+int(over.Horizontal()), units.Whole(bounds.Height())+int(over.Vertical()))
 	pic.SetOffset(over.TopLeft().Negate())
 	pic.SetScreenOrigin(bi.ScreenOrigin().Sub(over.TopLeft()))
 }
@@ -515,8 +516,8 @@ func recordBoundary(bi boundaryInfo, ctx widget.Context) {
 		})
 	}
 	bounds := bi.Bounds()
-	width := int(bounds.Width())
-	height := int(bounds.Height())
+	width := units.Whole(bounds.Width())
+	height := units.Whole(bounds.Height())
 
 	if width <= 0 || height <= 0 {
 		return

@@ -6,6 +6,9 @@ import (
 	"strconv"
 	"strings"
 	"text/scanner"
+
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Pos is a place in a screen file. Lines and columns count from 1.
@@ -55,7 +58,66 @@ type Item struct {
 	Property bool
 	Value    Value
 	Child    *Node  // nil for a value or a property
+	When     *When  // instead of all that: values for some sizes of the screen
 	After    string // comment on the same line
+}
+
+// When are values that a widget has only while all tests hold. They replace
+// those outside, and of several blocks that apply the last one wins.
+type When struct {
+	Tests  []Test
+	Values *Node // its Type is empty, and it has no children
+}
+
+// Test compares the size of the screen: "width < 600", or the word portrait
+// or landscape alone.
+type Test struct {
+	Name string // width, height, portrait or landscape
+	Op   string // <, <=, > or >=; "" for a word alone
+	Num  Value
+}
+
+func (t Test) String() string {
+	if t.Op == "" {
+		return t.Name
+	}
+	return t.Name + " " + t.Op + " " + t.Num.String()
+}
+
+// Holds reports whether the test is true for a size in points.
+func (t Test) Holds(size geometry.Size) bool {
+	v := size.Width
+	switch t.Name {
+	case "portrait":
+		return size.Width < size.Height
+	case "landscape":
+		return size.Width >= size.Height
+	case "height":
+		v = size.Height
+	}
+	n := float32(t.Num.Num())
+	switch t.Op {
+	case "<":
+		return v < n
+	case "<=":
+		return v <= n
+	case ">":
+		return v > n
+	}
+	return v >= n
+}
+
+// Holds reports whether all tests are true for a size in points.
+func (w *When) Holds(size geometry.Size) bool {
+	return !slices.ContainsFunc(w.Tests, func(t Test) bool { return !t.Holds(size) })
+}
+
+func (w *When) head() string {
+	all := make([]string, len(w.Tests))
+	for i, t := range w.Tests {
+		all[i] = t.String()
+	}
+	return "when " + strings.Join(all, " and ")
 }
 
 // ValueKind tells what a [Value] is.
@@ -68,6 +130,7 @@ const (
 	String            // "text"
 	Name              // fill, true, player.hp
 	List              // [1, 2]
+	Percent           // 50%
 )
 
 // Value is the right side of "name: value".
@@ -78,9 +141,9 @@ type Value struct {
 	Pos  Pos
 }
 
-// Num returns the value of a Number.
+// Num returns the value of a Number, and 50 for the Percent "50%".
 func (v Value) Num() float64 {
-	f, _ := strconv.ParseFloat(v.Text, 64)
+	f, _ := strconv.ParseFloat(strings.TrimSuffix(v.Text, "%"), 64)
 	return f
 }
 
@@ -115,6 +178,16 @@ func StringValue(s string) Value { return Value{Kind: String, Text: s} }
 
 // NameValue returns a name such as fill, true or player.hp.
 func NameValue(s string) Value { return Value{Kind: Name, Text: s} }
+
+// ColorValue returns a color as a file has it, such as "#ff8800".
+func ColorValue(c widget.Color) Value {
+	part := func(v float32) int { return int(min(max(v, 0), 1)*255 + .5) }
+	s := fmt.Sprintf("#%02x%02x%02x", part(c.R), part(c.G), part(c.B))
+	if a := part(c.A); a < 255 {
+		s += fmt.Sprintf("%02x", a)
+	}
+	return StringValue(s)
+}
 
 // maxDepth bounds how deep widgets and lists nest, so that a broken file
 // cannot exhaust the stack.
@@ -291,6 +364,8 @@ func (p *parser) item(first bool) *Item {
 		p.next()
 	}
 	switch {
+	case name == "when" && !it.Property && p.tok == scanner.Ident:
+		it.When = p.when(it.Pos)
 	case p.tok == ':':
 		it.Name = name
 		line := p.pos.Line
@@ -322,13 +397,62 @@ func (p *parser) item(first bool) *Item {
 	return it
 }
 
+func (p *parser) when(pos Pos) *When {
+	w := &When{}
+	for {
+		t := Test{Name: p.text}
+		at := p.pos
+		if !p.want(scanner.Ident, "width, height, portrait or landscape") {
+			return w
+		}
+		switch t.Name {
+		case "width", "height":
+			if t.Op = p.text; p.tok != '<' && p.tok != '>' {
+				p.failf(p.pos, "expected < or > after %s, found %s", t.Name, p.found())
+				return w
+			}
+			p.next()
+			if p.tok == '=' {
+				t.Op += "="
+				p.next()
+			}
+			if t.Num = p.value(); p.err == nil && t.Num.Kind != Number {
+				p.failf(t.Num.Pos, "%s is compared with a number, such as 600", t.Name)
+			}
+		case "portrait", "landscape":
+		default:
+			p.failf(at, "when takes width, height, portrait or landscape, not %s", t.Name)
+		}
+		if w.Tests = append(w.Tests, t); p.tok != scanner.Ident || p.text != "and" || p.err != nil {
+			break
+		}
+		p.next()
+	}
+	w.Values = p.node("when", pos)
+	w.Values.Type = ""
+	for _, it := range w.Values.Items {
+		switch {
+		case it.Child != nil || it.When != nil:
+			p.failf(it.Pos, "when has only values, such as gap: 8; for other widgets give them visible")
+		case it.Property:
+			p.failf(it.Pos, "a property is declared outside of when")
+		case it.Name == "id":
+			p.failf(it.Pos, "a widget has the same id at all sizes")
+		}
+	}
+	return w
+}
+
 func (p *parser) value() Value {
 	v := Value{Text: p.text, Pos: p.pos}
 	switch p.tok {
 	case scanner.Int, scanner.Float:
 		v.Kind = Number
 		p.number(v)
-		p.next()
+		if p.next(); p.tok == '%' {
+			v.Kind, v.Text = Percent, v.Text+"%"
+			p.next()
+		}
 	case '-':
 		v.Kind = Number
 		p.next()
@@ -434,6 +558,8 @@ func writeNode(b *strings.Builder, n *Node, depth int) {
 		b.WriteString(in + "    ")
 		if it.Child != nil {
 			writeNode(b, it.Child, depth+1)
+		} else if it.When != nil {
+			writeNode(b, it.When.node(), depth+1)
 		} else {
 			b.WriteString(it.text())
 		}
@@ -442,6 +568,13 @@ func writeNode(b *strings.Builder, n *Node, depth int) {
 	}
 	lines(b, n.End, in+"    ")
 	b.WriteString(in + "}")
+}
+
+// node returns the block as a node whose type is what stands before the brace.
+func (w *When) node() *Node {
+	n := *w.Values
+	n.Type = w.head()
+	return &n
 }
 
 // text returns a value or a property.
@@ -473,11 +606,15 @@ func oneLine(n *Node) (string, bool) {
 		if it.After != "" || len(it.Before) > 0 {
 			return "", false
 		}
-		if it.Child == nil {
+		child := it.Child
+		if it.When != nil {
+			child = it.When.node()
+		}
+		if child == nil {
 			parts[i] = it.text()
 			continue
 		}
-		s, ok := oneLine(it.Child)
+		s, ok := oneLine(child)
 		if !ok {
 			return "", false
 		}
