@@ -37,7 +37,7 @@ func (w *keyWidget) Event(_ widget.Context, e event.Event) bool {
 
 // kinds returns what happened to the keys, and forgets it.
 func (w *keyWidget) kinds() []event.KeyEventType {
-	var kinds []event.KeyEventType
+	kinds := make([]event.KeyEventType, 0, len(w.got))
 	for _, k := range w.got {
 		kinds = append(kinds, k.KeyType)
 	}
@@ -132,7 +132,7 @@ func TestKeyRepeat_Shortcut(t *testing.T) {
 		if saved != want {
 			t.Errorf("saved %d times, want %d", saved, want)
 		}
-		if got := root.kinds(); got != nil {
+		if got := root.kinds(); len(got) != 0 {
 			t.Errorf("the widgets got %v of the shortcut", got)
 		}
 		es.release(gpucontext.KeyS)
