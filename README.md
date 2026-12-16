@@ -1,24 +1,52 @@
 # Trogon UI
 
-TrogonEngine’s fork of [gogpu/ui](https://github.com/gogpu/ui) provides desktop widgets, layout and GPU rendering in Go. For Studio and game controls, use the standalone [style module](style/). It draws to RGBA images without a window.
+Desktop widgets, layout and GPU rendering in Go. Studio and the game screens of Waterworks are built with it.
 
-## Run the gallery
+[Guide](https://trogonengine.github.io/guide/#ui) · [All modules](https://trogonengine.github.io/#modules) · Fork of [gogpu/ui](https://github.com/gogpu/ui)
 
-From this checkout with Go 1.27 or later, run the [gallery](examples/gallery/) to compare Material 3, DevTools, Fluent and Cupertino themes.
+## Install
+
+```sh
+go get github.com/trogonengine/ui@main
+```
+
+ Needs Go 1.27 or later.
+
+## Try it
 
 ```sh
 go run ./examples/gallery
+```
+
+The [gallery](examples/gallery/) compares the Material 3, DevTools, Fluent and Cupertino themes. Start your own program from the [hello example](examples/hello/) or the [docking demo](examples/ide/).
+
+## Screen files
+
+[Screen files](docs/SCREENS.md) describe a layout in text. They reload on save, and `uiscreen edit` opens one in a visual editor:
+
+```sh
+go run ./cmd/uiscreen edit menu.screen
+```
+
+## Without a window
+
+- [offscreen](offscreen/) renders widgets to a picture. Select a theme explicitly.
+- The [style module](style/) draws Studio and game controls on an RGBA image. It has its own `go.mod` and does not need the rest of the toolkit.
+
+## Documentation
+
+- [Getting started](docs/GETTING_STARTED.md)
+- [Architecture](docs/ARCHITECTURE.md) and the [render pipeline](docs/RENDER-PIPELINE.md)
+- [Custom widgets and themes](docs/EXTENSIONS.md)
+- [Versioning](docs/VERSIONING.md)
+
+## Test
+
+```sh
 go test ./...
 go -C style test ./...
 ```
 
-## Use the fork
+## License
 
-Run `go get github.com/trogonengine/ui@main` and import packages under `github.com/trogonengine/ui`. No `replace` lines are needed.
-
-- Start with the [hello example](examples/hello/) or the [docking demo](examples/ide/).
-- Render without a window using [offscreen](offscreen/). Select a theme explicitly.
-- Write layouts in [screen files](docs/SCREENS.md), with a visual editor and reload on save.
-- See [architecture](docs/ARCHITECTURE.md) and [custom widgets and themes](docs/EXTENSIONS.md).
-
-[MIT license](LICENSE) · Andrey Kolkov and GoGPU Contributors
+[MIT](LICENSE) · Andrey Kolkov and GoGPU contributors.
