@@ -3310,6 +3310,7 @@ method (*Widget) IsFocusable() bool
 method (*Widget) Layout(ctx github.com/trogonengine/ui/widget.Context, constraints github.com/trogonengine/ui/geometry.Constraints) github.com/trogonengine/ui/geometry.Size
 method (*Widget) LayoutFlex(bool) github.com/trogonengine/ui/widget.Flex
 method (*Widget) Mount(ctx github.com/trogonengine/ui/widget.Context)
+method (*Widget) PointerChildren() []github.com/trogonengine/ui/widget.Widget
 method (*Widget) SelectedIndex() int
 method (*Widget) TabCount() int
 method (*Widget) Unmount()

@@ -1627,10 +1627,23 @@ func hitTestGestureRecursive(w widget.Widget, pos geometry.Point, out *[]gesture
 	}
 
 	// Recurse into children (reverse order for z-order consistency).
-	children := w.Children()
+	children := pointerChildren(w)
 	for i := len(children) - 1; i >= 0; i-- {
 		hitTestGestureRecursive(children[i], pos, out)
 	}
+}
+
+// pointerChildren returns the children of w that can receive pointer input.
+//
+// A container whose Children() includes content that is not on screen (the
+// inactive tabs of a TabView) implements PointerChildren to leave it out: such
+// content keeps the ScreenBounds of its last draw, so bounds alone would still
+// match it.
+func pointerChildren(w widget.Widget) []widget.Widget {
+	if pc, ok := w.(interface{ PointerChildren() []widget.Widget }); ok {
+		return pc.PointerChildren()
+	}
+	return w.Children()
 }
 
 // windowOverlayManager adapts the Window's overlay.Stack to the
@@ -1900,7 +1913,7 @@ func hitTestRecursive(w widget.Widget, pos geometry.Point) widget.Widget {
 	}
 
 	// Check children in reverse order (topmost first).
-	children := w.Children()
+	children := pointerChildren(w)
 	for i := len(children) - 1; i >= 0; i-- {
 		child := children[i]
 		if hit := hitTestRecursive(child, pos); hit != nil {
