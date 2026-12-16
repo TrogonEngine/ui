@@ -2,7 +2,7 @@
 
 Desktop widgets, layout and GPU rendering in Go. Studio and the game screens of Waterworks are built with it.
 
-[Guide](https://trogonengine.github.io/guide/#ui) · [All modules](https://trogonengine.github.io/#modules) · Fork of [gogpu/ui](https://github.com/gogpu/ui)
+[Documentation](https://trogonengine.github.io/docs/ui/) · [All modules](https://trogonengine.github.io/docs/#modules) · Fork of [gogpu/ui](https://github.com/gogpu/ui)
 
 ## Install
 
