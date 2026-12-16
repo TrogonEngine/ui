@@ -247,7 +247,7 @@ import "github.com/trogonengine/ui/v2"
 
 ## Go Module Best Practices
 
-### Go 1.25+ Features:
+### Go 1.27+ Features:
 
 ```go
 // Generics — type-safe, no breaking changes needed
@@ -266,7 +266,7 @@ func (l *List) Items() iter.Seq[Widget]
 // go.mod
 module github.com/trogonengine/ui
 
-go 1.25.0
+go 1.27.0
 
 require (
     github.com/coregx/signals v0.1.0

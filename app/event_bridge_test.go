@@ -207,7 +207,7 @@ func TestEventBridge_KeyPress(t *testing.T) {
 	root := newMockWidget()
 	a.SetRoot(root)
 
-	es.onKeyPress(gpucontext.KeyA, gpucontext.ModShift|gpucontext.ModControl)
+	es.onKeyPress(gpucontext.KeyEvent{Key: gpucontext.KeyA, Mods: gpucontext.ModShift | gpucontext.ModControl, Pressed: true})
 
 	if !root.eventCalled {
 		t.Fatal("event not dispatched")
@@ -236,7 +236,7 @@ func TestEventBridge_KeyRelease(t *testing.T) {
 	root := newMockWidget()
 	a.SetRoot(root)
 
-	es.onKeyRelease(gpucontext.KeyEscape, 0)
+	es.onKeyRelease(gpucontext.KeyEvent{Key: gpucontext.KeyEscape})
 
 	if !root.eventCalled {
 		t.Fatal("event not dispatched")

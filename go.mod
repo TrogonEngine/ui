@@ -1,14 +1,14 @@
 module github.com/trogonengine/ui
 
-go 1.25.0
+go 1.27.0
 
 require (
 	github.com/coregx/signals v0.1.1
-	github.com/gogpu/gpucontext v0.32.1
-	github.com/gogpu/gputypes v0.9.2
+	github.com/gogpu/gpucontext v0.32.3
+	github.com/gogpu/gputypes v0.9.3
 	github.com/trogonengine/canvas v0.1.0-alpha.1
 	github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3
-	github.com/trogonengine/platform v0.56.1-0.20261215210603-f1a72efccca9
+	github.com/trogonengine/platform v0.56.1-0.20261216072023-18a14da51519
 	golang.org/x/image v0.45.0
 )
 
