@@ -22,10 +22,10 @@ import (
 )
 
 const (
-	saveEvery = 2 * time.Second  // how much is lost after a crash
-	saveTime  = time.Second      // how long a program may take to save
-	readyTime = 30 * time.Second // how long it may take until it draws
-	stopTime  = 2 * time.Second  // how long it may take to end
+	saveEvery = 2 * time.Second // how much is lost after a crash
+	saveTime  = time.Second     // how long a program may take to save
+	readyTime = 2 * time.Minute // how long it may take until it draws, such as to replay a long game
+	stopTime  = 2 * time.Second // how long it may take to end
 )
 
 // runner builds a program when its files change, and lets the new one take

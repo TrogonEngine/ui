@@ -305,7 +305,7 @@ again.Frame() // after each frame
 
 `saved` is a type of yours that `encoding/json` can write. A program that cannot run twice at a time, such as one that locks its saved games, sets `Alone`, and the window closes before the new one opens. Without the package, the program is stopped and started from the beginning.
 
-The new program has a window of its own. The desktop decides where it is, and it can take the keyboard from your editor. [examples/hud](../examples/hud/main.go) keeps its size, its style, its HUD and the open menu.
+The new program has a window of its own, and the desktop decides where it is. Call `Load` once before you open the window too, for its size and to leave the keyboard to your editor: `Config.NoFocus` of `platform` and of `render/window` do that on Windows, macOS and X11. A Wayland desktop gives the keyboard to each new window, so start the tool with `env -u WAYLAND_DISPLAY uiscreen run ./mygame` there, and the game is an X11 one. [examples/hud](../examples/hud/main.go) keeps its size, its style, its HUD and the open menu.
 
 In an engine, call `Frame` in a system of each frame once the window has shown one, and give `App.RequestQuit` as `Quit`.
 

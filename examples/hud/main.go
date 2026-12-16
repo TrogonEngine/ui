@@ -80,8 +80,9 @@ func run(folder, picture string) error {
 	d := newDive()
 	again := hot.Start() // nil for a player, and then it does nothing
 	before := saved{Width: 1280, Height: 720}
-	again.Load(&before) // for the size of the window
-	win := gogpu.NewApp(gogpu.DefaultConfig().WithTitle("A HUD of your own").WithSize(before.Width, before.Height))
+	rebuilt := again.Load(&before) // for the size of the window
+	win := gogpu.NewApp(gogpu.DefaultConfig().WithTitle("A HUD of your own").WithSize(before.Width, before.Height).
+		WithNoFocus(rebuilt)) // you go on typing in your editor
 	ui, err := newUI(files(folder), d, win.Quit)
 	if err != nil {
 		return err

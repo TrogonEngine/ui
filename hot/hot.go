@@ -158,7 +158,8 @@ func (p *Program) write(m Message) {
 // Load reads into v, which is a pointer, what the program before has saved,
 // and reports whether there was any. The old program saves it at this moment
 // and goes on until the first [Program.Frame], so call Load late, after all
-// that takes long.
+// that takes long. An earlier call is for what the program needs before, such
+// as the size of its window, or to begin with what takes long in the state.
 //
 // The state is from other code. After a change of the type of v, encoding/json
 // takes the fields that still fit. If it cannot, Load logs that, and returns
