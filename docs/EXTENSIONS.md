@@ -558,7 +558,7 @@ github.com/yourname/ui-extension/
 ```go
 module github.com/yourname/ui-extension
 
-go 1.25
+go 1.27
 
 require github.com/trogonengine/ui latest
 ```

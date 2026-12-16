@@ -4,7 +4,7 @@ TrogonEngine’s fork of [gogpu/ui](https://github.com/gogpu/ui) provides deskto
 
 ## Run the gallery
 
-From this checkout with Go 1.25 or later, run the [gallery](examples/gallery/) to compare Material 3, DevTools, Fluent and Cupertino themes.
+From this checkout with Go 1.27 or later, run the [gallery](examples/gallery/) to compare Material 3, DevTools, Fluent and Cupertino themes.
 
 ```sh
 go run ./examples/gallery
