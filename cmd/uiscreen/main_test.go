@@ -111,8 +111,10 @@ func TestGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Git can check the guide out with CRLF line ends on Windows.
+	text := strings.ReplaceAll(string(guide), "\r\n", "\n")
 	dir, count := t.TempDir(), 0
-	for _, block := range strings.Split(string(guide), "```qml\n// ")[1:] {
+	for _, block := range strings.Split(text, "```qml\n// ")[1:] {
 		name, rest, _ := strings.Cut(block, "\n")
 		src, _, _ := strings.Cut(rest, "```")
 		write(t, dir, name, src)
