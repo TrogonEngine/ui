@@ -26,6 +26,10 @@ type Data struct {
 	// Text returns the text for a key. Without it, keys show as they are.
 	Text func(key string) (text string, ok bool)
 
+	// Parts is how the user has arranged the parts of a Hud, if it can be
+	// arranged. The screens follow it.
+	Parts state.ReadonlySignal[Parts]
+
 	// Preview accepts names that are not in Values and Actions, and shows
 	// something in their place. Tools use it to show a screen without its
 	// program.

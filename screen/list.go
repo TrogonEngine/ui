@@ -98,13 +98,10 @@ func newList(a *Args) widget.Widget {
 		a.Failf("columns", "columns must be a whole number from 1")
 	}
 	var content *primitives.BoxWidget
-	switch {
-	case a.Choice("direction", 0) == 1:
-		content = primitives.HBox()
-	case columns > 1:
+	if a.Choice("direction", 0) == 0 && columns > 1 {
 		content = primitives.Grid(int(columns))
-	default:
-		content = primitives.VBox()
+	} else {
+		content = circle(a, primitives.Box().DirectionSignal(shape[primitives.Direction](a, "direction")))
 	}
 	return follow(align(a, box(a, content)), items, func(v Items) []widget.Widget { return a.rows(v) })
 }

@@ -3,12 +3,12 @@ Column {
     property speaker: ""
     property text
     maxWidth: 720
-    padding: [16, 10]
+    padding: [20, 12]
     gap: 2
     align: center
-    radius: 8
-    background: "#000000b0"
+    radius: 4
+    background: "#061B2Ac7"
 
-    Text { text: speaker; style: label; color: primary }
-    Text { text: text; size: 20; align: center; color: "#ffffff" }
+    Text { text: speaker; style: label; color: "#3CE7BD" }
+    Text { text: text; size: 20; align: center; color: "#FFF3D9" }
 }

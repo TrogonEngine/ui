@@ -209,12 +209,17 @@ const (
 
 	// DirectionHorizontal lays out children from left to right.
 	DirectionHorizontal
+
+	// DirectionCircle puts children around a circle, clockwise from the top.
+	// See [BoxWidget.Arc].
+	DirectionCircle
 )
 
 // directionNames maps each Direction to its human-readable name.
 var directionNames = [...]string{
 	DirectionVertical:   "Vertical",
 	DirectionHorizontal: "Horizontal",
+	DirectionCircle:     "Circle",
 }
 
 // String returns a human-readable name for the layout direction.

@@ -717,7 +717,7 @@ func (e *Editor) Move(n, to *screen.Node, index int) error {
 	if !ok || !ok2 {
 		return errors.New("the widget is not in the file")
 	}
-	stays := to.Type == typeStack || e.isEffect(n)
+	stays := anchors(to.Type) || e.isEffect(n)
 	old, _ := e.file.Parent(n)
 	return e.Change("", func(f *screen.File) *screen.Node {
 		n := f.At(from)

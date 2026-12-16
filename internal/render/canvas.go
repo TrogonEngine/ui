@@ -39,6 +39,8 @@ type Canvas struct {
 	// Current cumulative transform offset
 	currentOffset geometry.Point
 
+	screenOriginBase geometry.Point
+
 	// Fonts of text that names none, and fallback for all text.
 	textFonts widget.TextFonts
 }
@@ -425,8 +427,12 @@ func (c *Canvas) TransformOffset() geometry.Point {
 }
 
 // ScreenOriginBase returns the screen-space base offset for this canvas.
-// For the main window canvas this is always (0,0).
-func (c *Canvas) ScreenOriginBase() geometry.Point { return geometry.Point{} }
+// For the main window canvas this is (0,0).
+func (c *Canvas) ScreenOriginBase() geometry.Point { return c.screenOriginBase }
+
+// SetScreenOriginBase sets where the canvas is in the window, if it is a
+// picture inside of it.
+func (c *Canvas) SetScreenOriginBase(p geometry.Point) { c.screenOriginBase = p }
 
 // ClipDepth returns the current depth of the clip stack.
 func (c *Canvas) ClipDepth() int {
