@@ -117,10 +117,10 @@ cfg := AppConfig{Title: "App", Width: 800, Height: 600}  // Still works!
 
 ```go
 // Public API — must be stable
-import "github.com/gogpu/ui/widgets"
+import "github.com/trogonengine/ui/widgets"
 
 // Internal — can change freely (users cannot import)
-import "github.com/gogpu/ui/internal/render"
+import "github.com/trogonengine/ui/internal/render"
 ```
 
 ### 5. Experimental Package
@@ -129,7 +129,7 @@ import "github.com/gogpu/ui/internal/render"
 
 ```go
 // Explicitly unstable — users accept risk
-import "github.com/gogpu/ui/experimental/docking"
+import "github.com/trogonengine/ui/experimental/docking"
 ```
 
 ---
@@ -227,10 +227,10 @@ func NewButton(text string) *Button {
 
 ```go
 // Before v2
-import "github.com/gogpu/ui"
+import "github.com/trogonengine/ui"
 
 // After v2 — ALL IMPORTS MUST CHANGE
-import "github.com/gogpu/ui/v2"
+import "github.com/trogonengine/ui/v2"
 ```
 
 ### Strategies to Avoid v2:
@@ -264,14 +264,14 @@ func (l *List) Items() iter.Seq[Widget]
 
 ```go
 // go.mod
-module github.com/gogpu/ui
+module github.com/trogonengine/ui
 
 go 1.25.0
 
 require (
     github.com/coregx/signals v0.1.0
-    github.com/gogpu/gg v0.37.0
-    github.com/gogpu/gogpu v0.24.1
+    github.com/trogonengine/canvas v0.37.0
+    github.com/trogonengine/platform v0.24.1
     github.com/gogpu/gpucontext v0.10.0
     golang.org/x/image v0.37.0
 )

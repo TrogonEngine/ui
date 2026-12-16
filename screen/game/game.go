@@ -1,0 +1,540 @@
+// Package game shows screen files over a game: menus on top of each other,
+// a HUD below them, and input from a keyboard, a gamepad and a pointer.
+//
+//	ui := game.New(game.Options{Options: screen.Options{Files: files, Data: data}, Menu: "pause"})
+//	ui.Show("hud")
+//	// For every frame:
+//	ui.Resize(width, height)
+//	if ui.Button(game.Accept, true) { /* the game does not get it */ }
+//	ui.Step(dt)
+//	img, changed := ui.Image()
+//
+// A file "pause.screen" in the folder is the screen "pause". Besides the
+// actions of the game, buttons can use "back", which closes the screen, and
+// "open.settings", which opens another one.
+//
+// Screens may use the forms of [Files], such as Meter, Prompt, Subtitles,
+// ItemGrid and PauseMenu. A file of the game with the same name replaces one.
+package game
+
+import (
+	"embed"
+	"errors"
+	"image"
+	"image/color"
+	"image/draw"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/offscreen"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/widget"
+)
+
+// Button is what a key or a button of a gamepad means in a menu.
+type Button uint8
+
+// Buttons. A game decides which keys they are, for example Enter and the
+// gamepad's A for Accept.
+const (
+	Up Button = iota
+	Down
+	Left
+	Right
+	Accept
+	Back     // closes the screen on top
+	Next     // the next control, as the Tab key does
+	Previous // the one before
+	Menu     // opens Options.Menu over the game, and closes everything again
+)
+
+var keys = map[Button]event.Key{
+	Up: event.KeyUp, Down: event.KeyDown, Left: event.KeyLeft, Right: event.KeyRight, Accept: event.KeyEnter, Back: event.KeyEscape,
+	Next: event.KeyTab, Previous: event.KeyTab,
+}
+
+// Options configure [New]. Files is the folder of the screens, and the
+// forms of this package need not be in it.
+type Options struct {
+	screen.Options
+
+	// Height is the height of the window in points. Screens are as large on
+	// every display, and a point has as many pixels as it needs. The default
+	// is 720.
+	Height float32
+	// Menu is the screen that the Menu button opens over the game.
+	Menu string
+	// Text is how texts look at first. See [UI.SetTextSettings].
+	Text primitives.TextSettings
+	// Fade is how long a screen takes to appear.
+	Fade time.Duration
+	// Watch is how often to look for changes of the files, while the game is
+	// developed. 0 turns it off.
+	Watch time.Duration
+}
+
+// UI is the user interface of a game. Its methods belong to one goroutine.
+type UI struct {
+	o      Options
+	size   image.Point // in pixels
+	huds   []*layer
+	menus  []*layer
+	down   map[Button]*layer // the screen that took the press, or nil for the game
+	held   Button
+	repeat time.Duration // until the held button repeats; 0 is no button
+	at     geometry.Point
+	click  bool // the pointer is pressed in a screen
+	img    *image.RGBA
+	stale  bool // a screen has come or gone, or fades
+}
+
+type layer struct {
+	name   string
+	screen *screen.Screen
+	window *offscreen.Window
+	shown  time.Duration
+}
+
+// New makes a user interface without screens.
+func New(o Options) *UI {
+	if o.Height <= 0 {
+		o.Height = 720
+	}
+	if o.Library == nil {
+		o.Library = screen.NewLibrary()
+	}
+	if o.Look == nil {
+		o.Look = screen.DefaultLook()
+	}
+	o.Files = Files(o.Files)
+	u := &UI{o: o, size: image.Pt(1280, 720), down: map[Button]*layer{}, stale: true}
+	u.o.Data = u.data(o.Data)
+	return u
+}
+
+// data adds the actions that this package has.
+func (u *UI) data(d screen.Data) screen.Data {
+	actions := map[string]func(){"back": u.Close}
+	files, _ := fs.Glob(u.o.Files, "*"+screen.Ext)
+	for _, f := range files {
+		name := strings.TrimSuffix(f, screen.Ext)
+		actions["open."+name] = func() { _ = u.Open(name) } // Err has it
+	}
+	maps.Copy(actions, d.Actions)
+	d.Actions = actions
+	return d
+}
+
+// SetData replaces the values, actions and texts of all screens, such as
+// after a change of the language.
+func (u *UI) SetData(d screen.Data) error {
+	u.o.Data = u.data(d)
+	var errs []error
+	for l := range u.layers() {
+		errs = append(errs, l.screen.SetData(u.o.Data))
+	}
+	return errors.Join(errs...)
+}
+
+func (u *UI) layers() func(func(*layer) bool) {
+	return func(yield func(*layer) bool) {
+		for _, l := range slices.Concat(u.huds, u.menus) {
+			if !yield(l) {
+				return
+			}
+		}
+	}
+}
+
+func (u *UI) load(name string) (*layer, error) {
+	s := screen.Open(name+screen.Ext, u.o.Options)
+	if s.View() == nil {
+		return nil, s.Err()
+	}
+	l := &layer{name: name, screen: s, window: offscreen.NewWindow(s.Watch(u.o.Watch), app.WithTextSettings(u.o.Text))}
+	l.window.Window().FocusManager().SetDirectionalNavigation(true)
+	u.fit(l)
+	u.stale = true
+	return l, nil
+}
+
+// SetTextSettings changes how the texts of all screens look, such as from an
+// options menu: how smooth they are, and whether they have effects. Screens
+// that are open change with the next [UI.Image].
+func (u *UI) SetTextSettings(s primitives.TextSettings) {
+	u.o.Text = s
+	for l := range u.layers() {
+		l.window.SetTextSettings(s)
+	}
+}
+
+// TextSettings returns how texts look.
+func (u *UI) TextSettings() primitives.TextSettings { return u.o.Text }
+
+// Show shows a screen that takes no input below the menus, such as a HUD.
+func (u *UI) Show(name string) error {
+	if u.shown(name) >= 0 {
+		return nil
+	}
+	l, err := u.load(name)
+	if err == nil {
+		u.huds = append(u.huds, l)
+	}
+	return err
+}
+
+func (u *UI) shown(name string) int {
+	return slices.IndexFunc(u.huds, func(l *layer) bool { return l.name == name })
+}
+
+// Hide takes back a [UI.Show].
+func (u *UI) Hide(name string) {
+	if i := u.shown(name); i >= 0 {
+		u.huds[i].window.Close()
+		u.huds = slices.Delete(u.huds, i, i+1)
+		u.stale = true
+	}
+}
+
+// Open shows a screen on top of the others. It takes all input until it is
+// closed, and its first control has the focus.
+func (u *UI) Open(name string) error {
+	l, err := u.load(name)
+	if err != nil {
+		return err
+	}
+	u.leave()
+	u.menus = append(u.menus, l)
+	l.window.Draw() // controls have their place only now
+	l.window.Window().FocusManager().Next()
+	return nil
+}
+
+// leave ends what the pointer does in the screen on top.
+func (u *UI) leave() {
+	if l := u.top(); l != nil && u.click {
+		u.mouse(l, event.MouseRelease, event.ButtonLeft, 0)
+	}
+	u.click, u.repeat = false, 0
+}
+
+// Close closes the screen on top. The one below has the focus where it was.
+func (u *UI) Close() {
+	if l := u.top(); l != nil {
+		u.leave()
+		l.window.Close()
+		u.menus = u.menus[:len(u.menus)-1]
+		u.stale = true
+	}
+}
+
+// CloseAll goes back to the game.
+func (u *UI) CloseAll() {
+	for len(u.menus) > 0 {
+		u.Close()
+	}
+}
+
+func (u *UI) top() *layer {
+	if len(u.menus) == 0 {
+		return nil
+	}
+	return u.menus[len(u.menus)-1]
+}
+
+// Top returns the name of the open screen on top, or "" while the game has
+// the input. Games are usually paused while there is one.
+func (u *UI) Top() string {
+	if l := u.top(); l != nil {
+		return l.name
+	}
+	return ""
+}
+
+// Screen returns a screen that is open or shown, or nil.
+func (u *UI) Screen(name string) *screen.Screen {
+	var found *screen.Screen
+	for l := range u.layers() {
+		if l.name == name {
+			found = l.screen
+		}
+	}
+	return found
+}
+
+// Err returns the mistakes that files have since they were last read. The
+// screens still show what worked before.
+func (u *UI) Err() error {
+	var errs []error
+	for l := range u.layers() {
+		errs = append(errs, l.screen.Err())
+	}
+	return errors.Join(errs...)
+}
+
+// Focused returns the id of the control that has the focus, or "".
+func (u *UI) Focused() string {
+	if l := u.top(); l != nil {
+		if w, ok := l.window.Window().FocusManager().Focused().(widget.Widget); ok {
+			return l.screen.View().ID(w)
+		}
+	}
+	return ""
+}
+
+// Focus gives the focus to the control with an id in the screen on top.
+func (u *UI) Focus(id string) bool {
+	l := u.top()
+	if l == nil {
+		return false
+	}
+	w, ok := l.screen.Widget(id).(widget.Focusable)
+	if ok {
+		l.window.Window().FocusManager().Focus(w)
+		l.window.RequestRedraw()
+	}
+	return ok
+}
+
+// Button gives a button to the screens, when it goes down and when it goes
+// up. It reports whether they took it; the game should act on the others.
+// A button that a screen took when it went down is the screen's until it is
+// up, also if that closed the screen. One that the game had stays the
+// game's.
+func (u *UI) Button(b Button, down bool) (taken bool) {
+	if !down {
+		l, known := u.down[b]
+		delete(u.down, b)
+		if u.held == b {
+			u.repeat = 0
+		}
+		if l != nil && slices.Contains(u.menus, l) && b != Menu {
+			u.key(l, event.KeyRelease, b)
+		}
+		return l != nil || !known && u.top() != nil
+	}
+	if l, held := u.down[b]; held {
+		return l != nil
+	}
+	l := u.top()
+	if l == nil {
+		if b == Menu && u.o.Menu != "" && u.Open(u.o.Menu) == nil {
+			l = u.top()
+		}
+		u.down[b] = l
+		return l != nil
+	}
+	u.down[b] = l
+	if b == Menu {
+		u.CloseAll()
+		return true
+	}
+	if b < Accept {
+		u.held, u.repeat = b, repeatAfter
+	}
+	if !u.key(l, event.KeyPress, b) && b == Back && u.top() == l {
+		u.Close()
+	}
+	return true
+}
+
+// A held direction moves on after a while, and then quickly.
+const (
+	repeatAfter = 400 * time.Millisecond
+	repeatEvery = 90 * time.Millisecond
+)
+
+func (u *UI) key(l *layer, kind event.KeyEventType, b Button) bool {
+	mods := event.ModNone
+	if b == Previous {
+		mods = event.ModShift
+	}
+	return l.window.HandleEvent(event.NewKeyEvent(kind, keys[b], 0, mods))
+}
+
+// Type gives a character to a text field. It reports whether a screen took
+// it.
+func (u *UI) Type(r rune) bool {
+	l := u.top()
+	if l != nil {
+		l.window.HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyUnknown, r, event.ModNone))
+	}
+	return l != nil
+}
+
+func (u *UI) mouse(l *layer, kind event.MouseEventType, b event.Button, buttons event.ButtonState) {
+	l.window.HandleEvent(event.NewMouseEvent(kind, b, buttons, u.at, u.at, event.ModNone))
+}
+
+// Pointer moves the pointer, in pixels. It reports whether a screen takes
+// it.
+func (u *UI) Pointer(x, y float32) bool {
+	k := float32(u.scale())
+	u.at = geometry.Pt(x/k, y/k)
+	l := u.top()
+	if l == nil {
+		return false
+	}
+	buttons := event.ButtonState(0)
+	if u.click {
+		buttons = event.ButtonStateLeft
+	}
+	u.mouse(l, event.MouseMove, event.ButtonNone, buttons)
+	return true
+}
+
+// Click presses or releases the pointer. It reports whether a screen took
+// it.
+func (u *UI) Click(down bool) bool {
+	l := u.top()
+	switch {
+	case !down && u.click && l != nil:
+		u.click = false
+		u.mouse(l, event.MouseRelease, event.ButtonLeft, 0)
+		return true
+	case down && l != nil:
+		u.click = true
+		u.mouse(l, event.MousePress, event.ButtonLeft, event.ButtonStateLeft)
+	}
+	return l != nil
+}
+
+// Scroll turns the wheel, in lines. It reports whether a screen took it.
+func (u *UI) Scroll(x, y float32) bool {
+	l := u.top()
+	if l != nil {
+		l.window.HandleEvent(event.NewWheelEvent(geometry.Pt(x, y), u.at, u.at, event.ModNone))
+	}
+	return l != nil
+}
+
+// Step lets time pass, for a held button and for screens that appear.
+func (u *UI) Step(dt time.Duration) {
+	for l := range u.layers() {
+		if l.shown < u.o.Fade {
+			l.shown += dt
+			u.stale = true
+		}
+	}
+	if u.repeat <= 0 {
+		return
+	}
+	for u.repeat -= dt; u.repeat <= 0; u.repeat += repeatEvery {
+		l := u.top()
+		if l == nil {
+			u.repeat = 0
+			return
+		}
+		u.key(l, event.KeyRepeat, u.held)
+	}
+}
+
+// Resize sets the size of the game's window in pixels.
+func (u *UI) Resize(width, height int) {
+	if size := image.Pt(max(1, width), max(1, height)); size != u.size {
+		u.size, u.stale = size, true
+		for l := range u.layers() {
+			u.fit(l)
+		}
+	}
+}
+
+func (u *UI) scale() float64 { return float64(u.size.Y) / float64(u.o.Height) }
+
+func (u *UI) fit(l *layer) {
+	k := u.scale()
+	l.window.Resize(int(float64(u.size.X)/k+.5), int(u.o.Height), k)
+}
+
+// Image returns the picture of all screens, to draw over the game, and
+// whether it has changed since the last call. It is transparent where there
+// is nothing, and nil without screens. Its alpha is premultiplied. The next
+// change draws into the same image.
+func (u *UI) Image() (img *image.RGBA, changed bool) {
+	changed, u.stale = u.stale, false
+	none := true
+	for l := range u.layers() {
+		none = false
+		_, drawn := l.window.Draw()
+		changed = changed || drawn
+	}
+	if none {
+		return nil, changed
+	}
+	if !changed {
+		return u.img, false
+	}
+	if u.img == nil || u.img.Rect.Max != u.size {
+		u.img = image.NewRGBA(image.Rectangle{Max: u.size})
+	}
+	op := draw.Src
+	for l := range u.layers() {
+		picture, _ := l.window.Draw()
+		alpha := uint8(255)
+		if l.shown < u.o.Fade {
+			alpha = uint8(255 * l.shown / u.o.Fade) //nolint:gosec // less than 255
+		}
+		draw.DrawMask(u.img, u.img.Rect, picture, image.Point{}, image.NewUniform(color.Alpha{A: alpha}), image.Point{}, op)
+		op = draw.Over
+	}
+	return u.img, true
+}
+
+//go:embed forms/*.screen
+var forms embed.FS
+
+// Files adds the forms of this package to the folder of a game. Files with
+// the same name replace them. files may be nil. Give it to an editor to
+// offer the forms there.
+func Files(files fs.FS) fs.FS {
+	own, err := fs.Sub(forms, "forms")
+	if err != nil {
+		panic(err) // the name is right
+	}
+	if o, ok := files.(overlay); ok {
+		return o
+	}
+	return overlay{files, own}
+}
+
+// overlay shows the files of two folders.
+type overlay struct{ top, below fs.FS }
+
+// Open prefers the upper folder. The forms are in every folder that a game
+// keeps screens in.
+func (o overlay) Open(name string) (fs.File, error) {
+	if o.top == nil {
+		return o.below.Open(name)
+	}
+	f, err := o.top.Open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		if f, below := o.below.Open(path.Base(name)); below == nil && path.Ext(name) == screen.Ext {
+			return f, nil
+		}
+	}
+	return f, err
+}
+
+// ReadDir lists both.
+func (o overlay) ReadDir(name string) ([]fs.DirEntry, error) {
+	all, err := fs.ReadDir(o.below, ".")
+	if o.top == nil {
+		return all, err
+	}
+	top, err := fs.ReadDir(o.top, name)
+	for _, e := range all {
+		if !slices.ContainsFunc(top, func(x fs.DirEntry) bool { return x.Name() == e.Name() }) {
+			top = append(top, e)
+		}
+	}
+	slices.SortFunc(top, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	return top, err
+}

@@ -1,8 +1,8 @@
 package textfield
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/widget"
 )
 
 // handleEvent processes input events for the text field widget.
@@ -11,6 +11,10 @@ func handleEvent(w *Widget, ctx widget.Context, e event.Event) bool {
 	if w.cfg.ResolvedDisabled() {
 		return false
 	}
+
+	// A bound signal may have made the text shorter.
+	n := len(w.textRunes())
+	w.sel.cursor, w.sel.anchor = clampPos(w.sel.cursor, n), clampPos(w.sel.anchor, n)
 
 	switch ev := e.(type) {
 	case *event.MouseEvent:

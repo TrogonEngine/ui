@@ -1,11 +1,12 @@
 package toolbar
 
 import (
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Option configures a toolbar during construction.
@@ -171,11 +172,8 @@ func (w *Widget) resolvedGap() float32 {
 	return itemGap
 }
 
-// Text-with-icon button width constants.
-const (
-	textButtonMinWidth float32 = 64
-	charWidthRatio     float32 = 0.55
-)
+// textButtonMinWidth is the minimum width of a button with icon and text.
+const textButtonMinWidth float32 = 64
 
 // ItemCount returns the number of items in the toolbar.
 func (w *Widget) ItemCount() int {
@@ -204,6 +202,14 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	return size
 }
 
+// LayoutFlex makes the widget take the width its container has.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
+}
+
 // layoutItems calculates bounds for each item within the toolbar.
 func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 	if len(w.cfg.items) == 0 {
@@ -218,7 +224,7 @@ func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 	for i, item := range w.cfg.items { //nolint:gocritic // Item is read-only here
 		switch item.Kind {
 		case ItemButton:
-			fixedWidth += w.buttonItemWidth(item)
+			fixedWidth += w.buttonItemWidth(ctx, item)
 		case ItemSeparator:
 			fixedWidth += separatorWidth
 		case ItemSpacer:
@@ -257,7 +263,7 @@ func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 		var itemW float32
 		switch item.Kind {
 		case ItemButton:
-			itemW = w.buttonItemWidth(item)
+			itemW = w.buttonItemWidth(ctx, item)
 		case ItemSeparator:
 			itemW = separatorWidth
 		case ItemSpacer:
@@ -285,9 +291,9 @@ func (w *Widget) layoutItems(ctx widget.Context, available geometry.Size) {
 }
 
 // buttonItemWidth calculates the width for a button item.
-func (w *Widget) buttonItemWidth(item Item) float32 {
+func (w *Widget) buttonItemWidth(ctx widget.Context, item Item) float32 {
 	if item.ShowLabel && item.Label != "" {
-		textW := float32(len(item.Label)) * defaultFontSize * charWidthRatio
+		textW := render.TextWidth(ctx, item.Label, defaultFontSize, false)
 		width := iconPadding + maxIconSize + textIconGap + textW + iconPadding
 		if width < textButtonMinWidth {
 			width = textButtonMinWidth

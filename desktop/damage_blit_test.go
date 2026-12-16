@@ -4,8 +4,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // --- ADR-030: Multi-Rect Damage Tests ---

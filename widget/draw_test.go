@@ -1,12 +1,12 @@
 package widget
 
 import (
-	"github.com/gogpu/gg/scene"
+	"github.com/trogonengine/canvas/scene"
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // drawTrackingWidget tracks whether Draw was called.
@@ -1042,6 +1042,7 @@ func (w *animContainerWidget) Layout(_ Context, c geometry.Constraints) geometry
 func (w *animContainerWidget) Draw(ctx Context, canvas Canvas) {
 	w.drawCalled = true
 	for _, child := range w.kids {
+		StampScreenOrigin(child, canvas)
 		child.Draw(ctx, canvas)
 	}
 }

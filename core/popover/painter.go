@@ -1,8 +1,8 @@
 package popover
 
 import (
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Painter draws the visual representation of popovers and tooltips.
@@ -28,6 +28,15 @@ type PopoverPaintState struct {
 	ColorScheme PopoverColorScheme
 }
 
+// TooltipLine is one line of a tooltip's text.
+type TooltipLine struct {
+	// Text is the content of the line.
+	Text string
+
+	// Bounds is where to draw it, in window coordinates.
+	Bounds geometry.Rect
+}
+
 // TooltipPaintState provides the current tooltip state to the painter.
 type TooltipPaintState struct {
 	// Bounds is the tooltip's bounds in window coordinates.
@@ -35,6 +44,11 @@ type TooltipPaintState struct {
 
 	// Text is the tooltip text to display.
 	Text string
+
+	// Lines holds the laid-out lines when Text takes more than one, because
+	// it contains newlines or is wider than [MaxWidth]. It is nil when Text
+	// fits on a single line, centered vertically in Bounds.
+	Lines []TooltipLine
 
 	// Placement is the resolved placement direction.
 	Placement Placement
@@ -98,7 +112,13 @@ func (p DefaultPainter) PaintTooltip(canvas widget.Canvas, st *TooltipPaintState
 		Min: geometry.Pt(st.Bounds.Min.X+tooltipPadH, st.Bounds.Min.Y),
 		Max: geometry.Pt(st.Bounds.Max.X-tooltipPadH, st.Bounds.Max.Y),
 	}
-	canvas.DrawText(st.Text, textBounds, tooltipFontSz, tipTextColor, false, widget.TextAlignLeft)
+	if len(st.Lines) == 0 {
+		canvas.DrawText(st.Text, textBounds, tooltipFontSz, tipTextColor, false, widget.TextAlignLeft)
+		return
+	}
+	for _, line := range st.Lines {
+		canvas.DrawText(line.Text, line.Bounds, tooltipFontSz, tipTextColor, false, widget.TextAlignLeft)
+	}
 }
 
 // Default painter constants for popovers.
@@ -127,11 +147,10 @@ const (
 
 // Tooltip sizing constants.
 const (
-	tooltipPadH           float32 = 8
-	tooltipPadV           float32 = 6
-	tooltipFontSz         float32 = 12
-	tooltipMaxWidth       float32 = 300
-	tooltipCharWidthRatio float32 = 0.5
+	tooltipPadH     float32 = 8
+	tooltipPadV     float32 = 6
+	tooltipFontSz   float32 = 12
+	tooltipMaxWidth float32 = 300
 )
 
 // Compile-time check.

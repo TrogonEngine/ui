@@ -3,7 +3,7 @@ package widget
 import (
 	"image"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // TextAlign specifies horizontal text alignment within bounds.
@@ -78,7 +78,7 @@ func (a TextAlign) Float64() float64 {
 // or matrix transform. Drawing and text are always axis-aligned in the
 // widget's own coordinate space. Content that needs rotation or shear is
 // out of scope for this interface; render it with gg directly
-// (github.com/gogpu/gg) and present the result as an image (see
+// (github.com/trogonengine/canvas) and present the result as an image (see
 // primitives.Image) if it must live inside a widget.
 //
 // Thread Safety:
@@ -278,6 +278,20 @@ type DeviceScaler interface {
 	SetDeviceScale(scale float32)
 }
 
+// ScaledImageDrawer is an optional interface for canvases that can draw a
+// picture made for the pixels of the display, such as one with fine detail
+// that would blur when scaled. Make it with DeviceScale pixels for each point.
+type ScaledImageDrawer interface {
+	// DeviceScale returns how many pixels of the display a point has.
+	DeviceScale() float32
+
+	// DrawScaledImage draws an image with scale pixels for each point. Its top
+	// left corner stands on the pixel nearest to at, so that with the scale of
+	// the display every pixel of the image is one of the display. The canvas
+	// may keep the image, so do not change it afterwards.
+	DrawScaledImage(img image.Image, at geometry.Point, scale float32)
+}
+
 // TextMode controls text rendering strategy selection.
 //
 // Maps 1:1 to gg.TextMode. The default TextModeAuto selects the best strategy
@@ -333,7 +347,7 @@ type TextModeController interface {
 //
 // TextStyle is used with [StyledTextDrawer] to render text with custom fonts
 // loaded through the plugin system or font registry. When FontFamily is empty,
-// the default embedded Inter font is used.
+// the canvas uses its own default; see [TextFonts].
 //
 // Example:
 //
@@ -346,7 +360,8 @@ type TextModeController interface {
 //	}
 type TextStyle struct {
 	// FontFamily is the font family name (e.g., "Inter", "NotoSansCJK").
-	// Empty string falls back to the default embedded font.
+	// Empty string means the canvas's default family, which is the theme's or
+	// else the embedded font.
 	FontFamily string
 
 	// FontSize is the font size in logical pixels.

@@ -1,8 +1,8 @@
 package devtools
 
 import (
-	"github.com/gogpu/ui/core/splitview"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/splitview"
+	"github.com/trogonengine/ui/widget"
 )
 
 // SplitViewPainter renders split view dividers using DevTools design tokens.

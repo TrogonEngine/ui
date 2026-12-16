@@ -1,7 +1,7 @@
 package layout
 
 import (
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // TrackSizing specifies how a grid track (row or column) is sized.

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 func TestNewComputed(t *testing.T) {

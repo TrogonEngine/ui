@@ -3,10 +3,10 @@ package transition
 import (
 	"time"
 
-	"github.com/gogpu/ui/animation"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/animation"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Slide animates its child's position using [widget.Canvas.PushTransform].
@@ -198,6 +198,14 @@ func (s *Slide) Layout(ctx widget.Context, constraints geometry.Constraints) geo
 	origin := s.Bounds().Min
 	setChildBounds(s.child, geometry.FromPointSize(origin, size))
 	return size
+}
+
+// LayoutFlex returns what the child does with the space it gets.
+func (s *Slide) LayoutFlex(horizontal bool) widget.Flex {
+	if s.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(s.child, horizontal)
 }
 
 // Draw renders the child with a translation offset based on animation progress.

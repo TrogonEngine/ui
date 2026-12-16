@@ -1,6 +1,6 @@
 package icon
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Color key constants used by built-in multi-color icons.
 const (

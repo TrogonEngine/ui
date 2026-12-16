@@ -4,8 +4,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/theme/font"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/theme/font"
 )
 
 func TestNewFontRegistry_InterPreRegistered(t *testing.T) {
@@ -209,5 +209,32 @@ func TestFontRegistry_FamilyNames_Sorted(t *testing.T) {
 			t.Errorf("FamilyNames not sorted: %v", names)
 			break
 		}
+	}
+}
+
+// A face registered later is used even where an earlier request had to settle
+// for another one.
+func TestFontRegistry_RegisterReplacesEarlierAnswers(t *testing.T) {
+	r := NewFontRegistry()
+	inter := r.Resolve("Late", font.Bold, font.Normal)
+	if err := r.Register("Late", font.Regular, font.Normal, fonts.InterRegular); err != nil {
+		t.Fatal(err)
+	}
+	regular := r.Resolve("Late", font.Bold, font.Normal)
+	if regular == inter {
+		t.Error("family registered after the first request is not used")
+	}
+	if r.Resolve("Late", font.Regular, font.Italic) != regular {
+		t.Error("requests for the same face do not share a FontSource")
+	}
+
+	data := append([]byte(nil), fonts.InterBold...)
+	if err := r.Register("Late", font.Bold, font.Normal, data); err != nil {
+		t.Fatal(err)
+	}
+	clear(data) // the registry keeps its own copy
+	bold := r.Resolve("Late", font.Black, font.Normal)
+	if bold == nil || bold == regular || bold != r.Resolve("Late", font.Bold, font.Normal) {
+		t.Error("bold face registered later is not used")
 	}
 }

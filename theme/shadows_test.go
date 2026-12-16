@@ -3,7 +3,7 @@ package theme
 import (
 	"testing"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestShadow_WithAlpha(t *testing.T) {

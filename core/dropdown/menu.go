@@ -1,9 +1,9 @@
 package dropdown
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // menuWidget is an internal widget that renders the dropdown menu items
@@ -22,6 +22,8 @@ type menuWidget struct {
 	colorScheme      DropdownColorScheme
 
 	onSelect func(index int)
+
+	ctx widget.Context // the menu was opened with it, and paints in its fonts
 }
 
 // menuItemHeight is the default height of each item row.
@@ -29,6 +31,7 @@ const menuItemHeight float32 = 40
 
 // newMenuWidget creates a new internal menu widget.
 func newMenuWidget(
+	ctx widget.Context,
 	items []ItemDef,
 	selectedIndex int,
 	maxVisible int,
@@ -36,6 +39,7 @@ func newMenuWidget(
 	onSelect func(index int),
 ) *menuWidget {
 	m := &menuWidget{
+		ctx:              ctx,
 		items:            items,
 		selectedIndex:    selectedIndex,
 		highlightedIndex: selectedIndex,
@@ -75,6 +79,7 @@ func (m *menuWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if canvas == nil {
 		return
 	}
+	defer widget.UseTextFonts(m.ctx, canvas)()
 	m.painter.PaintMenu(canvas, &MenuPaintState{
 		Bounds:           m.Bounds(),
 		Items:            m.items,

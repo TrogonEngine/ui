@@ -14,10 +14,11 @@ go -C style test ./...
 
 ## Use the fork
 
-Keep desktop imports under `github.com/gogpu/ui`. Copy the UI requirement and matching fork replacements from the [Trogon SDK](https://github.com/TrogonEngine/trogon/blob/main/go.mod) into your application’s `go.mod`. Go ignores replacements in dependencies.
+Run `go get github.com/trogonengine/ui@main` and import packages under `github.com/trogonengine/ui`. No `replace` lines are needed.
 
 - Start with the [hello example](examples/hello/) or the [docking demo](examples/ide/).
 - Render without a window using [offscreen](offscreen/). Select a theme explicitly.
+- Write layouts in [screen files](docs/SCREENS.md), with a visual editor and reload on save.
 - See [architecture](docs/ARCHITECTURE.md) and [custom widgets and themes](docs/EXTENSIONS.md).
 
 [MIT license](LICENSE) · Andrey Kolkov and GoGPU Contributors

@@ -1,6 +1,6 @@
 package icon
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Command identifies a path drawing operation within an icon definition.
 type Command uint8

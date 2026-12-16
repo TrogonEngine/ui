@@ -3,10 +3,10 @@ package progressbar
 import (
 	"fmt"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Widget implements a linear progress bar showing a value between 0 and 1.
@@ -102,6 +102,11 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	)
 
 	return constraints.Constrain(preferred)
+}
+
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
 }
 
 // Draw renders the progress bar to the canvas.

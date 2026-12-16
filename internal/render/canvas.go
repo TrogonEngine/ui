@@ -4,16 +4,17 @@ import (
 	"image"
 	stdcolor "image/color"
 	"math"
+	"slices"
 	"sync"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gg/svg"
-	"github.com/gogpu/gg/text"
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/internal/render/fonts"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/canvas/svg"
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render/fonts"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Canvas implements [widget.Canvas] using gogpu/gg as the 2D drawing backend.
@@ -37,6 +38,9 @@ type Canvas struct {
 	transformStack []geometry.Point
 	// Current cumulative transform offset
 	currentOffset geometry.Point
+
+	// Fonts of text that names none, and fallback for all text.
+	textFonts widget.TextFonts
 }
 
 // NewCanvas creates a new Canvas wrapping the given gg.Context.
@@ -129,8 +133,7 @@ func (c *Canvas) StrokeRect(r geometry.Rect, color widget.Color, strokeWidth flo
 		return
 	}
 
-	c.dc.SetRGBA(float64(color.R), float64(color.G), float64(color.B), float64(color.A))
-	c.dc.SetLineWidth(float64(strokeWidth))
+	c.setOutline(color, strokeWidth)
 	c.dc.DrawRectangle(
 		float64(r.Min.X),
 		float64(r.Min.Y),
@@ -163,6 +166,18 @@ func (c *Canvas) DrawRoundRect(r geometry.Rect, color widget.Color, radius float
 	c.dc.ClearPath()
 }
 
+// setOutline sets the color and the width of a closed outline. One thinner
+// than a pixel of the screen, as at a scale below 1, becomes a fainter one of
+// a pixel: gg draws thinner closed paths with a line across them.
+func (c *Canvas) setOutline(color widget.Color, width float32) {
+	w, a := float64(width), float64(color.A)
+	if on := w * c.dc.DeviceScale(); on > 0 && on < 1 {
+		w, a = 1.001/c.dc.DeviceScale(), a*on // a bit more, so that rounding keeps it a pixel
+	}
+	c.dc.SetRGBA(float64(color.R), float64(color.G), float64(color.B), a)
+	c.dc.SetLineWidth(w)
+}
+
 // StrokeRoundRect draws the outline of a rounded rectangle.
 func (c *Canvas) StrokeRoundRect(r geometry.Rect, color widget.Color, radius float32, strokeWidth float32) {
 	// Apply current transform
@@ -174,8 +189,7 @@ func (c *Canvas) StrokeRoundRect(r geometry.Rect, color widget.Color, radius flo
 		return
 	}
 
-	c.dc.SetRGBA(float64(color.R), float64(color.G), float64(color.B), float64(color.A))
-	c.dc.SetLineWidth(float64(strokeWidth))
+	c.setOutline(color, strokeWidth)
 	c.dc.DrawRoundedRectangle(
 		float64(r.Min.X),
 		float64(r.Min.Y),
@@ -446,71 +460,22 @@ func ensureDefaultFonts() {
 	})
 }
 
-// DrawText draws text within the given bounding rectangle.
+// SetTextFonts implements [widget.TextFontSetter].
+func (c *Canvas) SetTextFonts(f widget.TextFonts) { c.textFonts = f }
+
+// TextFonts implements [widget.TextFontSetter].
+func (c *Canvas) TextFonts() widget.TextFonts { return c.textFonts }
+
+// DrawText draws text within the given bounding rectangle, in the family and
+// with the fallback of [Canvas.TextFonts].
 func (c *Canvas) DrawText(s string, bounds geometry.Rect, fontSize float32, color widget.Color, bold bool, align widget.TextAlign) {
-	if s == "" {
-		return
-	}
-
-	bounds = c.applyTransform(bounds)
-	if !c.isVisible(bounds) {
-		return
-	}
-
-	ensureDefaultFonts()
-
-	source := defaultRegular
-	if bold {
-		source = defaultBold
-	}
-	if source == nil {
-		return
-	}
-
-	face := source.Face(float64(fontSize))
-	c.dc.SetFont(face)
-	c.dc.SetRGBA(float64(color.R), float64(color.G), float64(color.B), float64(color.A))
-
-	// Calculate baseline Y by centering text vertically within bounds.
-	// Round to pixel grid for crisp text rendering.
-	metrics := face.Metrics()
-	textHeight := metrics.Ascent + metrics.Descent
-	baselineY := math.Round(float64(bounds.Min.Y) + (float64(bounds.Height())-textHeight)/2 + metrics.Ascent)
-
-	// Calculate x position based on alignment.
-	// Round to pixel grid.
-	w, _ := c.dc.MeasureString(s)
-	available := float64(bounds.Width())
-	x := float64(bounds.Min.X)
-	if w < available {
-		x += (available - w) * align.Float64()
-	}
-	x = math.Round(x)
-
-	c.dc.DrawString(s, x, baselineY)
+	c.DrawStyledText(s, bounds, widget.TextStyle{FontSize: fontSize, Bold: bold, Color: color, Align: align})
 }
 
 // MeasureText returns the width in pixels of the given text string
 // when rendered at the specified font size and weight.
 func (c *Canvas) MeasureText(s string, fontSize float32, bold bool) float32 {
-	if s == "" {
-		return 0
-	}
-
-	ensureDefaultFonts()
-
-	source := defaultRegular
-	if bold {
-		source = defaultBold
-	}
-	if source == nil {
-		return float32(len([]rune(s))) * fontSize * 0.5
-	}
-
-	face := source.Face(float64(fontSize))
-	c.dc.SetFont(face)
-	w, _ := c.dc.MeasureString(s)
-	return float32(w)
+	return c.MeasureStyledText(s, widget.TextStyle{FontSize: fontSize, Bold: bold})
 }
 
 // CaretOffsets implements [widget.TextCaretPositioner]. It returns the caret
@@ -518,14 +483,17 @@ func (c *Canvas) MeasureText(s string, fontSize float32, bold bool) float32 {
 // from the shaped form of the whole string so the caret agrees with the glyphs
 // this canvas draws.
 func (c *Canvas) CaretOffsets(s string, fontSize float32, bold bool) []float32 {
-	return caretOffsets(defaultCaretFace(fontSize, bold), s, fontSize)
+	return resolveTextFaces(widget.TextStyle{FontSize: fontSize, Bold: bold}, c.textFonts).caretOffsets(s)
 }
 
 // DrawStyledText draws text within the given bounding rectangle using
-// a font resolved from the global [FontRegistry]. This enables rendering
+// fonts resolved from the global [FontRegistry]. This enables rendering
 // with custom fonts (CJK, icon fonts, etc.) loaded via the plugin system.
 //
-// If the FontFamily is empty or not found, the default Inter font is used.
+// An empty FontFamily means the one in [Canvas.TextFonts]. If no family is
+// chosen or it is not registered, the default Inter font is used.
+//
+// With a custom shaper installed (text.SetShaper), the shaped glyphs are drawn.
 func (c *Canvas) DrawStyledText(s string, bounds geometry.Rect, style widget.TextStyle) {
 	if s == "" {
 		return
@@ -536,56 +504,62 @@ func (c *Canvas) DrawStyledText(s string, bounds geometry.Rect, style widget.Tex
 		return
 	}
 
-	source := c.resolveStyledFont(style)
-	if source == nil {
+	faces := resolveTextFaces(style, c.textFonts)
+	if faces.face == nil {
 		return
 	}
+	runs := faces.runs(s)
+	x, baseline := faces.origin(float64(bounds.Min.X), float64(bounds.Min.Y),
+		float64(bounds.Width()), float64(bounds.Height()), drawnWidth(runs), style.Align)
 
-	face := source.Face(float64(style.FontSize))
-	c.dc.SetFont(face)
 	c.dc.SetRGBA(float64(style.Color.R), float64(style.Color.G), float64(style.Color.B), float64(style.Color.A))
-
-	// Calculate baseline Y by centering text vertically within bounds.
-	metrics := face.Metrics()
-	textHeight := metrics.Ascent + metrics.Descent
-	baselineY := math.Round(float64(bounds.Min.Y) + (float64(bounds.Height())-textHeight)/2 + metrics.Ascent)
-
-	// Calculate x position based on alignment.
-	w, _ := c.dc.MeasureString(s)
-	available := float64(bounds.Width())
-	x := float64(bounds.Min.X)
-	if w < available {
-		x += (available - w) * style.Align.Float64()
+	shaped := customShaper()
+	for i, run := range runs {
+		c.dc.SetFont(run.face)
+		if shaped {
+			c.drawShaped(run, x, baseline)
+		} else {
+			c.dc.DrawString(run.text, x, baseline)
+		}
+		if i < len(runs)-1 {
+			x += run.drawnWidth()
+		}
 	}
-	x = math.Round(x)
+}
 
-	c.dc.DrawString(s, x, baselineY)
+// drawShaped draws the glyphs the installed shaper produces for a run.
+func (c *Canvas) drawShaped(run textRun, x, baseline float64) {
+	c.dc.DrawShapedGlyphs(text.Shape(run.text, run.face), run.face, x, baseline)
+
+	// Unlike DrawString, DrawShapedGlyphs does not report damage.
+	m := run.face.Metrics()
+	c.dc.TrackDamageRect(image.Rect(
+		int(math.Floor(x)), int(math.Floor(baseline-m.Ascent)),
+		int(math.Ceil(x+run.shapedWidth()))+1, int(math.Ceil(baseline+m.Descent))+1,
+	))
+}
+
+// drawnWidth returns the width [Canvas] paints the runs with.
+func drawnWidth(runs []textRun) float64 {
+	var w float64
+	for _, run := range runs {
+		w += run.drawnWidth()
+	}
+	return w
 }
 
 // MeasureStyledText returns the width in pixels of the given text string
-// when rendered with the specified [widget.TextStyle]. The font is resolved
-// from the global [FontRegistry].
+// when rendered with the specified [widget.TextStyle]. Fonts are resolved as
+// [Canvas.DrawStyledText] does.
 func (c *Canvas) MeasureStyledText(s string, style widget.TextStyle) float32 {
 	if s == "" {
 		return 0
 	}
-
-	source := c.resolveStyledFont(style)
-	if source == nil {
-		return float32(len([]rune(s))) * style.FontSize * 0.5
+	faces := resolveTextFaces(style, c.textFonts)
+	if faces.face == nil {
+		return float32(len([]rune(s))) * style.FontSize * approxCharWidthRatio
 	}
-
-	face := source.Face(float64(style.FontSize))
-	c.dc.SetFont(face)
-	w, _ := c.dc.MeasureString(s)
-	return float32(w)
-}
-
-// resolveStyledFont resolves a [text.FontSource] from a [widget.TextStyle]
-// using the global [FontRegistry]. Falls back to the default Inter font
-// when the family is empty or not found.
-func (c *Canvas) resolveStyledFont(style widget.TextStyle) *text.FontSource {
-	return resolveStyledFontSource(style)
+	return float32(drawnWidth(faces.runs(s)))
 }
 
 // DrawImage draws an image at the specified position.
@@ -610,9 +584,79 @@ func (c *Canvas) DrawImage(img image.Image, at geometry.Point) {
 		return
 	}
 
-	// Convert image.Image to gg.ImageBuf and draw via gg.Context.
-	buf := gg.ImageBufFromImage(img)
-	c.dc.DrawImage(buf, float64(at.X), float64(at.Y))
+	c.dc.DrawImage(c.imageBuf(img), float64(at.X), float64(at.Y))
+}
+
+// imageBuf copies an image into the form that gg draws. Without a GPU, gg
+// takes the pixels for straight alpha, whatever the format says, and paints
+// translucent ones of an *image.RGBA too dark.
+func (c *Canvas) imageBuf(img image.Image) *gg.ImageBuf {
+	if rgba, ok := img.(*image.RGBA); ok && c.dc.GPURenderContext() == nil {
+		img = &image.NRGBA{Pix: straightAlpha(rgba.Pix), Stride: rgba.Stride, Rect: rgba.Rect}
+	}
+	return gg.ImageBufFromImage(img)
+}
+
+// straightAlpha returns premultiplied pixels with straight alpha: a copy, or
+// the same ones if none is translucent.
+func straightAlpha(pix []byte) []byte {
+	first := 3
+	for first < len(pix) && (pix[first] == 0 || pix[first] == 255) {
+		first += 4
+	}
+	if first >= len(pix) {
+		return pix
+	}
+	out := slices.Clone(pix)
+	for i := first; i < len(out); i += 4 {
+		if a := uint32(out[i]); a != 0 && a != 255 {
+			p := out[i-3 : i : i]
+			for j, v := range p {
+				p[j] = uint8(min((uint32(v)*255+a/2)/a, 255))
+			}
+		}
+	}
+	return out
+}
+
+// DeviceScale returns how many pixels of the display a point has.
+func (c *Canvas) DeviceScale() float32 { return float32(c.dc.DeviceScale()) }
+
+// DrawScaledImage draws an image with scale pixels for each point, its corner
+// on the pixel of the display nearest to at.
+func (c *Canvas) DrawScaledImage(img image.Image, at geometry.Point, scale float32) {
+	if img == nil || scale <= 0 {
+		return
+	}
+	r := scaledImageRect(img, at.Add(c.currentOffset), scale, c.DeviceScale())
+	if !c.isVisible(r) {
+		return
+	}
+	size := img.Bounds().Size()
+	c.dc.DrawImageEx(c.imageBuf(img), gg.DrawImageOptions{
+		X: snapTo(r.Min.X, c.DeviceScale()), Y: snapTo(r.Min.Y, c.DeviceScale()),
+		DstWidth: float64(size.X) / float64(scale), DstHeight: float64(size.Y) / float64(scale),
+		Interpolation: gg.InterpNearest,
+	})
+	// On a GPU, gg does not report the damage.
+	c.dc.TrackDamageRect(image.Rect(
+		int(math.Floor(float64(r.Min.X))), int(math.Floor(float64(r.Min.Y))),
+		int(math.Ceil(float64(r.Max.X))), int(math.Ceil(float64(r.Max.Y))),
+	))
+}
+
+// scaledImageRect returns where an image of scale pixels for each point is
+// drawn if its corner is snapped to the pixels of the display.
+func scaledImageRect(img image.Image, at geometry.Point, scale, device float32) geometry.Rect {
+	size := img.Bounds().Size()
+	return geometry.NewRect(float32(snapTo(at.X, device)), float32(snapTo(at.Y, device)), float32(size.X)/scale, float32(size.Y)/scale)
+}
+
+// snapTo returns the nearest place that is on a whole pixel of the display. A
+// half goes up, also below zero, so that places that are whole pixels apart
+// stay so.
+func snapTo(v, device float32) float64 {
+	return math.Floor(float64(v)*float64(device)+.5) / float64(device)
 }
 
 // DrawGPUTexture composites a pre-existing GPU texture view as a textured quad
@@ -729,9 +773,18 @@ func (c *Canvas) ReplayScene(s widget.SceneCache) {
 	// For now, use the direct GPU renderer with Push/Pop + Translate
 	// to position the scene output correctly.
 	c.dc.Push()
-	ox := float64(c.currentOffset.X)
-	oy := float64(c.currentOffset.Y)
-	c.dc.Translate(ox, oy)
+	// On whole pixels of the display, or pictures in the scene would blur.
+	c.dc.Translate(snapTo(c.currentOffset.X, c.DeviceScale()), snapTo(c.currentOffset.Y, c.DeviceScale()))
+	if c.dc.GPURenderContext() == nil {
+		// As in imageBuf. The scene gets its own pixels back.
+		images := sc.Images()
+		defer copy(images, slices.Clone(images))
+		for i, img := range images {
+			if img != nil {
+				images[i] = &scene.Image{Width: img.Width, Height: img.Height, Data: straightAlpha(img.Data)}
+			}
+		}
+	}
 	renderer := scene.NewGPUSceneRenderer(c.dc)
 	_ = renderer.RenderScene(sc)
 	c.dc.Pop()
@@ -798,3 +851,6 @@ var _ widget.ArcStroker = (*Canvas)(nil)
 
 // Verify Canvas implements widget.StyledTextDrawer.
 var _ widget.StyledTextDrawer = (*Canvas)(nil)
+
+// Verify Canvas implements widget.TextFontSetter.
+var _ widget.TextFontSetter = (*Canvas)(nil)

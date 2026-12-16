@@ -1,6 +1,6 @@
 package widget
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // Layout caching (ADR-032 Phase 1).
 //
@@ -10,9 +10,8 @@ import "github.com/gogpu/ui/geometry"
 // with the same constraints, and [WidgetBase.MarkNeedsLayout] invalidates it
 // when a layout-affecting property changes.
 //
-// Nothing in this package calls [LayoutChild] or [MarkNeedsLayout] yet — the
-// mechanism is wired into containers and widgets in a follow-up. On its own it
-// is inert and cannot change behavior.
+// Containers measure children through [LayoutChild], and setters and signal
+// bindings of layout settings call [WidgetBase.MarkNeedsLayout].
 
 // MarkNeedsLayout marks this widget's cached layout result as stale and
 // propagates the invalidation up the parent chain, because an ancestor's size
@@ -48,9 +47,7 @@ func (w *WidgetBase) MarkNeedsLayout() {
 		w.mu.Unlock()
 		return // already pending relayout — idempotent
 	}
-	w.layoutCacheValid = false
-	w.lastConstraints = geometry.Constraints{}
-	w.lastSize = geometry.Size{}
+	w.clearLayoutCache()
 	w.needsRedraw = true // GAP-1: self-only paint dirty
 	parent := w.parent
 	selfCb := w.onLayoutDirty
@@ -107,9 +104,16 @@ func invalidateLayoutUpward(w Widget) func() {
 func (w *WidgetBase) InvalidateLayoutCache() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.clearLayoutCache()
+}
+
+// clearLayoutCache forgets all results. The caller holds w.mu.
+func (w *WidgetBase) clearLayoutCache() {
 	w.layoutCacheValid = false
 	w.lastConstraints = geometry.Constraints{}
 	w.lastSize = geometry.Size{}
+	w.measured = measurement{}
+	w.flex = [2]Flex{}
 }
 
 // SetOnLayoutDirty sets the callback invoked once when a layout invalidation
@@ -154,6 +158,9 @@ func (w *WidgetBase) layoutCacheLookup(c geometry.Constraints) (geometry.Size, b
 func (w *WidgetBase) layoutCacheStore(c geometry.Constraints, size geometry.Size) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.layoutCacheValid && w.lastConstraints != c {
+		w.measured = measurement{true, w.lastConstraints, w.lastSize}
+	}
 	w.lastConstraints = c
 	w.lastSize = size
 	w.layoutCacheValid = true
@@ -189,4 +196,52 @@ func invalidateLayoutSubtree(w Widget) {
 	for _, child := range w.Children() {
 		invalidateLayoutSubtree(child)
 	}
+}
+
+// measurement is the size a widget had in the layout before its last one,
+// for other constraints.
+type measurement struct {
+	valid       bool
+	constraints geometry.Constraints
+	size        geometry.Size
+}
+
+// measureLookup returns the size for the constraints if it is known, and
+// whether the widget's last layout used them.
+func (w *WidgetBase) measureLookup(c geometry.Constraints) (size geometry.Size, current, ok bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	switch {
+	case !w.layoutCacheValid:
+	case w.lastConstraints == c:
+		return w.lastSize, true, true
+	case w.measured.valid && w.measured.constraints == c:
+		return w.measured.size, false, true
+	}
+	return geometry.Size{}, false, false
+}
+
+// flexLookup returns the remembered answer of [LayoutFlexOf].
+func (w *WidgetBase) flexLookup(horizontal bool) (Flex, bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	f := w.flex[axisIndex(horizontal)]
+	return f - 1, f != 0
+}
+
+// flexStore remembers an answer, but only while there is a layout: it is
+// the layout that a change to the widget invalidates, and the answer with it.
+func (w *WidgetBase) flexStore(horizontal bool, f Flex) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.layoutCacheValid {
+		w.flex[axisIndex(horizontal)] = f + 1
+	}
+}
+
+func axisIndex(horizontal bool) int {
+	if horizontal {
+		return 1
+	}
+	return 0
 }

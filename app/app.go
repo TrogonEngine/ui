@@ -1,11 +1,14 @@
 package app
 
 import (
+	"time"
+
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/widget"
 )
 
 // App is the main entry point for the UI framework.
@@ -31,6 +34,8 @@ type appConfig struct {
 	es         gpucontext.EventSource
 	theme      *theme.Theme
 	renderMode RenderMode
+	clock      func() time.Time
+	text       primitives.TextSettings
 }
 
 // WithWindowProvider sets the window provider for the App.
@@ -71,6 +76,13 @@ func WithEventSource(es gpucontext.EventSource) Option {
 func WithTheme(t *theme.Theme) Option {
 	return func(c *appConfig) {
 		c.theme = t
+	}
+}
+
+// WithTextSettings sets how texts look at first. See [App.SetTextSettings].
+func WithTextSettings(s primitives.TextSettings) Option {
+	return func(c *appConfig) {
+		c.text = s
 	}
 }
 
@@ -122,13 +134,17 @@ func New(opts ...Option) *App {
 				setter.SetNeedsRedraw(true)
 			}
 		}
-		if a.window != nil && a.window.wp != nil {
-			a.window.wp.RequestRedraw()
+		if a.window != nil {
+			a.window.requestRedraw()
 		}
 	})
 
 	// Create the window.
 	a.window = newWindow(cfg.wp, cfg.pp, a.scheduler, t, cfg.renderMode)
+	if cfg.clock != nil {
+		a.window.SetClock(cfg.clock)
+	}
+	primitives.SetTextSettings(a.window.ctx, cfg.text)
 
 	// Attach event bridge if event source is provided.
 	if cfg.es != nil {
@@ -166,6 +182,17 @@ func (a *App) SetTheme(t *theme.Theme) {
 	a.window.setTheme(t)
 }
 
+// TextSettings returns how texts look.
+func (a *App) TextSettings() primitives.TextSettings {
+	return a.window.TextSettings()
+}
+
+// SetTextSettings changes how texts look, such as after a change in the options
+// of a game. See [Window.SetTextSettings].
+func (a *App) SetTextSettings(s primitives.TextSettings) {
+	a.window.SetTextSettings(s)
+}
+
 // Scheduler returns the App's state scheduler.
 func (a *App) Scheduler() *state.Scheduler {
 	return a.scheduler
@@ -191,7 +218,8 @@ func (a *App) Frame() {
 // HandleEvent dispatches a single event to the widget tree.
 //
 // This method is an alternative to using an EventSource. It allows
-// the host application to push events manually.
-func (a *App) HandleEvent(e event.Event) {
-	a.window.HandleEvent(e)
+// the host application to push events manually. It reports whether the UI
+// consumed the event; see [Window.HandleEvent].
+func (a *App) HandleEvent(e event.Event) bool {
+	return a.window.HandleEvent(e)
 }

@@ -1,9 +1,9 @@
 package devtools
 
 import (
-	"github.com/gogpu/ui/core/linechart"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/linechart"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // LineChartPainter renders line charts using DevTools design tokens.

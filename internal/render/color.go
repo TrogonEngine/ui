@@ -4,8 +4,8 @@ import (
 	"image"
 	"image/draw"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ToGGColor converts a widget.Color to gg.RGBA.

@@ -1,8 +1,9 @@
 package button
 
 import (
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // config holds the button's configuration, set at construction time via options.
@@ -23,6 +24,12 @@ type config struct {
 	background *widget.Color
 	rounded    *float32
 	painter    Painter
+
+	effects               []textfx.Effect
+	readonlyEffectsSignal state.ReadonlySignal[[]textfx.Effect]
+
+	antialias               *textfx.Antialias // nil is that of the window
+	readonlyAntialiasSignal state.ReadonlySignal[textfx.Antialias]
 }
 
 // ResolvedText returns the current display text.

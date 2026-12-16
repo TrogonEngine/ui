@@ -2,12 +2,15 @@ package offscreen
 
 import (
 	"image"
+	"slices"
+	"time"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/ui/geometry"
-	internalRender "github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/render"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/ui/geometry"
+	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 // A default text color should not pull every widget painter into a host.
@@ -34,6 +37,9 @@ type Renderer struct {
 	fitSize    bool
 	maxWidth   int
 	maxHeight  int
+	now        time.Time
+	text       primitives.TextSettings
+	animated   bool
 }
 
 // Option configures a [Renderer].
@@ -47,7 +53,8 @@ func WithTheme(tp widget.ThemeProvider) Option {
 }
 
 // WithScale sets the display scale factor for HiDPI rendering.
-// The default is 1.0. A value of 2.0 renders at Retina density.
+// The default is 1.0. A value of 2.0 renders at Retina density: the widget is
+// laid out at the size of the renderer, and the image is twice as large.
 func WithScale(s float32) Option {
 	return func(r *Renderer) {
 		if s > 0 {
@@ -61,6 +68,22 @@ func WithScale(s float32) Option {
 func WithBackground(c widget.Color) Option {
 	return func(r *Renderer) {
 		r.background = c
+	}
+}
+
+// WithNow sets the time that animations see, which is the current one without
+// it. A widget that is drawn again with a later time shows how it looks then.
+func WithNow(t time.Time) Option {
+	return func(r *Renderer) {
+		r.now = t
+	}
+}
+
+// WithTextSettings sets how texts look, as app.App.SetTextSettings does in a
+// window.
+func WithTextSettings(s primitives.TextSettings) Option {
+	return func(r *Renderer) {
+		r.text = s
 	}
 }
 
@@ -123,6 +146,12 @@ func (r *Renderer) Render(w widget.Widget) {
 	ctx := widget.NewContext()
 	ctx.SetThemeProvider(r.theme)
 	ctx.SetScale(r.scale)
+	primitives.SetTextSettings(ctx, r.text)
+	if !r.now.IsZero() {
+		ctx.SetNow(r.now)
+	}
+	r.animated = false
+	ctx.SetOnScheduleAnimation(func() { r.animated = true })
 
 	width, height := r.width, r.height
 
@@ -142,14 +171,31 @@ func (r *Renderer) Render(w widget.Widget) {
 	constraints := geometry.Loose(geometry.Sz(float32(width), float32(height)))
 	w.Layout(ctx, constraints)
 
-	dc := gg.NewContext(width, height)
+	dc := gg.NewContext(width, height, gg.WithDeviceScale(float64(r.scale)))
 	canvas := render.NewCanvas(dc, width, height)
 	canvas.Clear(r.background)
 
+	// What asks for another drawing during this one is animated.
+	widget.ClearRedrawInTree(w)
+	ctx.ClearInvalidation()
 	widget.DrawTree(w, ctx, canvas)
+	r.animated = r.animated || ctx.IsInvalidated() || asksForRedraw(w)
 
+	// In a program that draws on the GPU, shapes and texts wait for this.
+	_ = dc.FlushGPU() // without a GPU there is nothing to wait for
 	r.img = internalRender.ToRGBA(dc.Image())
 	_ = dc.Close()
+}
+
+// asksForRedraw reports whether a visible widget in w wants to be drawn again.
+func asksForRedraw(w widget.Widget) bool {
+	if v, ok := w.(interface{ IsVisible() bool }); w == nil || ok && !v.IsVisible() {
+		return false
+	}
+	if n, ok := w.(interface{ NeedsRedraw() bool }); ok && n.NeedsRedraw() {
+		return true
+	}
+	return slices.ContainsFunc(w.Children(), asksForRedraw)
 }
 
 // measure performs a layout pass with expanded constraints to determine
@@ -185,3 +231,6 @@ func (r *Renderer) measure(w widget.Widget, ctx *widget.ContextImpl) (int, int) 
 func (r *Renderer) Image() *image.RGBA {
 	return r.img
 }
+
+// Animated reports whether what was drawn last looks different later on.
+func (r *Renderer) Animated() bool { return r.animated }

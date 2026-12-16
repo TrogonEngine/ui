@@ -4,21 +4,23 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gogpu/gpucontext"
-	ui "github.com/gogpu/ui"
-	"github.com/gogpu/ui/dnd"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/internal/dirty"
-	ifocus "github.com/gogpu/ui/internal/focus"
-	internalRender "github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/widget"
+	ui "github.com/trogonengine/ui"
+	"github.com/trogonengine/ui/dnd"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/dirty"
+	ifocus "github.com/trogonengine/ui/internal/focus"
+	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/widget"
 )
 
 // dirtyBoundaryEntry tracks a RepaintBoundary that has been marked dirty
@@ -87,6 +89,14 @@ type Window struct {
 	// skip rendering entirely because the previous frame's output
 	// is still valid in the GPU framebuffer.
 	needsRedraw bool
+
+	// signaled is set by the scheduler, from any goroutine, when a signal
+	// changes. The next Frame turns it into needsRedraw.
+	signaled atomic.Bool
+
+	// flushing is whether Frame applies changed signals, and layingOut is
+	// whether it lays out. The same frame then draws what they change.
+	flushing, layingOut atomic.Bool
 
 	// needsFullRepaint forces a complete redraw of the entire widget tree
 	// on the next DrawTo call. Set on first frame, resize, theme change,
@@ -173,9 +183,17 @@ type Window struct {
 	// window is the Flutter pattern (GestureBinding.gestureArena).
 	gestureArena *gesture.Arena
 
+	// gesturePointers holds the pointers a gesture recognizer took on
+	// PointerDown, until their PointerUp or PointerCancel. HandlePointerEvent
+	// reports those events as consumed.
+	gesturePointers map[int]bool
+
 	// ime keeps the platform input method in step with the focused widget
 	// (ime_bridge.go).
 	ime imeBridge
+
+	// clock is the source of UI time (clock.go); nil means time.Now.
+	clock func() time.Time
 }
 
 // newWindow creates a Window with the given providers.
@@ -249,9 +267,7 @@ func newWindow(
 				lm.InvalidateLayoutCache()
 			}
 		}
-		if w.wp != nil {
-			w.wp.RequestRedraw()
-		}
+		w.requestLayout()
 	})
 
 	// Wire partial invalidation callback.
@@ -260,9 +276,7 @@ func newWindow(
 	// affect layout of other widgets.
 	ctx.SetOnInvalidateRect(func(_ geometry.Rect) {
 		w.needsRedraw = true
-		if w.wp != nil {
-			w.wp.RequestRedraw()
-		}
+		w.requestRedraw()
 	})
 
 	// Wire animation frame scheduling (Flutter scheduleFrame pattern).
@@ -299,9 +313,7 @@ func newWindow(
 		// Wake the render loop WITHOUT setting needsRedraw (which would
 		// force root re-recording). HasDirtyBoundaries is sufficient for
 		// frame skip. RequestRedraw only wakes the loop.
-		if w.wp != nil {
-			w.wp.RequestRedraw()
-		}
+		w.requestRedraw()
 	})
 
 	// Wire scheduler to wake render loop when signals change.
@@ -310,7 +322,7 @@ func newWindow(
 	// Widgets that need relayout after signal change call ctx.Invalidate().
 	if wp != nil {
 		scheduler.SetOnDirty(func() {
-			w.needsRedraw = true
+			w.signaled.Store(true)
 			if w.wp != nil {
 				w.wp.RequestRedraw()
 			}
@@ -360,9 +372,7 @@ func (w *Window) SetRoot(root widget.Widget) {
 	if lw, ok := root.(layoutDirtyWirer); ok {
 		lw.SetOnLayoutDirty(func() {
 			w.needsLayout = true
-			if w.wp != nil {
-				w.wp.RequestRedraw()
-			}
+			w.requestLayout()
 		})
 	}
 
@@ -408,13 +418,60 @@ func (w *Window) Theme() *theme.Theme {
 
 // setTheme updates the window's theme and marks layout as dirty.
 func (w *Window) setTheme(t *theme.Theme) {
+	fonts := widget.TextFontsOf(w.ctx)
 	w.theme = t
 	w.ctx.SetThemeProvider(t)
+	if !widget.TextFontsOf(w.ctx).Equal(fonts) {
+		w.invalidateText()
+	}
 	w.needsLayout = true
 	w.needsRedraw = true
 	w.needsFullRepaint = true
 	if w.root != nil {
 		widget.MarkRedrawInTree(w.root)
+	}
+}
+
+// TextSettings returns how texts look.
+func (w *Window) TextSettings() primitives.TextSettings {
+	return primitives.TextSettingsOf(w.ctx)
+}
+
+// SetTextSettings changes how all texts of the window and its overlays look,
+// and draws them again in the next frame. The layout stays as it is. Use it
+// from the goroutine of the user interface.
+func (w *Window) SetTextSettings(s primitives.TextSettings) {
+	if s == w.TextSettings() {
+		return
+	}
+	primitives.SetTextSettings(w.ctx, s)
+	for _, root := range append([]widget.Widget{w.root}, w.OverlayContentWidgets()...) {
+		invalidateScenesInTree(root)
+		widget.MarkRedrawInTree(root)
+	}
+	w.needsRedraw = true
+	w.needsFullRepaint = true
+	w.requestRedraw()
+}
+
+// invalidateText discards every cached size and recorded scene, because text
+// is measured and painted in other fonts from now on.
+func (w *Window) invalidateText() {
+	overlays := w.overlays.List()
+	roots := make([]widget.Widget, 0, 1+len(overlays))
+	roots = append(roots, w.root)
+	for _, o := range overlays {
+		roots = append(roots, o)
+	}
+	for _, root := range roots {
+		if root == nil {
+			continue
+		}
+		if lc, ok := root.(interface{ InvalidateLayoutCache() }); ok {
+			lc.InvalidateLayoutCache()
+		}
+		widget.InvalidateLayoutTree(root)
+		invalidateScenesInTree(root)
 	}
 }
 
@@ -425,18 +482,25 @@ func (w *Window) setTheme(t *theme.Theme) {
 // key events are offered to the focus manager for Tab/Shift+Tab navigation
 // and registered shortcuts. Finally, unconsumed events are propagated to
 // the root widget.
-func (w *Window) HandleEvent(e event.Event) {
+//
+// HandleEvent reports whether the UI consumed the event: an overlay, the
+// focus manager or a widget handled it, or a modal overlay blocked it. A
+// host that shares input with other consumers (a game, an editor
+// viewport) passes on the events the UI did not consume. For keys that is
+// not enough on its own: a focused text field takes its text from
+// character and IME events, not from the key presses, so a host should
+// also hold back its shortcuts while [Window.TextInputFocused] is true.
+func (w *Window) HandleEvent(e event.Event) bool {
 	if w.root == nil || e == nil {
-		return
+		return false
 	}
 	if ie, ok := e.(*event.IMEEvent); ok {
-		w.HandleIMEEvent(ie)
-		return
+		return w.HandleIMEEvent(ie)
 	}
 	defer w.syncIME()
 
 	// Update context time for event processing.
-	w.ctx.SetNow(time.Now())
+	w.ctx.SetNow(w.now())
 
 	// Drop stale capture/hover references to widgets removed from the tree.
 	w.clearStalePointerRefs()
@@ -445,7 +509,7 @@ func (w *Window) HandleEvent(e event.Event) {
 
 	// Overlays get priority.
 	if w.overlays.HandleEvent(w.ctx, e) {
-		return
+		return true
 	}
 
 	// Let focus manager intercept Tab/Shift+Tab and shortcuts.
@@ -454,27 +518,12 @@ func (w *Window) HandleEvent(e event.Event) {
 
 		if w.focusMgr.HandleKeyEvent(ke) {
 			w.syncManagerFocusToContext()
-			return
+			return true
 		}
 	}
 
-	// ADR-031: Pointer capture — deliver mouse events directly to the
-	// captured widget, bypassing tree hit-testing. This enables drag
-	// operations (slider, splitview, scrollbar, text selection) to work
-	// when the mouse moves outside the widget's bounds.
-	// Auto-releases on MouseRelease when all buttons are up.
-	if me, ok := e.(*event.MouseEvent); ok && w.capturedWidget != nil {
-		switch me.MouseType {
-		case event.MouseMove, event.MouseRelease, event.MousePress:
-			consumed := w.capturedWidget.Event(w.ctx, me)
-			// Auto-release when all mouse buttons are up (drag ended).
-			if me.MouseType == event.MouseRelease && me.Buttons == 0 {
-				w.capturedWidget = nil
-			}
-			if consumed {
-				return
-			}
-		}
+	if w.handleCaptured(e) {
+		return true
 	}
 
 	// Track widget-level hover for MouseEnter/MouseLeave dispatch.
@@ -494,7 +543,7 @@ func (w *Window) HandleEvent(e event.Event) {
 	}
 
 	// Dispatch event to root widget.
-	_ = w.root.Event(w.ctx, e)
+	consumed := w.root.Event(w.ctx, e)
 
 	// Sync cursor immediately after event dispatch so hover cursor
 	// changes are visible without waiting for the next Frame() tick.
@@ -502,12 +551,50 @@ func (w *Window) HandleEvent(e event.Event) {
 		w.syncCursor()
 	}
 
+	// Arrow keys no widget consumed move focus between widgets.
+	w.handleDirectionalKey(e, consumed)
+
 	// After widget tree processes a mouse press, a widget may have called
 	// ctx.RequestFocus. Sync that to the focus manager so subsequent
 	// Tab navigation starts from the correct position.
 	if me, ok := e.(*event.MouseEvent); ok && me.MouseType == event.MousePress {
 		w.syncContextFocusToManager()
 	}
+
+	return consumed || e.Handled()
+}
+
+// handleCaptured delivers a mouse event directly to the widget that has
+// captured the pointer, bypassing tree hit-testing (ADR-031). This enables
+// drag operations (slider, splitview, scrollbar, text selection) to work when
+// the mouse moves outside the widget's bounds. The capture ends when all
+// buttons are up. It reports whether the widget consumed the event.
+func (w *Window) handleCaptured(e event.Event) bool {
+	me, ok := e.(*event.MouseEvent)
+	if !ok || w.capturedWidget == nil {
+		return false
+	}
+	switch me.MouseType {
+	case event.MouseMove, event.MouseRelease, event.MousePress:
+		consumed := w.capturedWidget.Event(w.ctx, me)
+		if me.MouseType == event.MouseRelease && me.Buttons == 0 {
+			w.capturedWidget = nil
+		}
+		return consumed
+	}
+	return false
+}
+
+// handleDirectionalKey offers an arrow key the widget tree did not consume
+// to the focus manager, which moves focus with it if directional navigation
+// is on (it is off by default). A key that moved focus is marked handled.
+func (w *Window) handleDirectionalKey(e event.Event, consumed bool) {
+	ke, ok := e.(*event.KeyEvent)
+	if !ok || consumed || ke.Handled() || !w.focusMgr.HandleDirectionalKey(ke) {
+		return
+	}
+	ke.SetHandled()
+	w.syncManagerFocusToContext()
 }
 
 // trackMouseButtonOwnership records button state before any dispatch path can
@@ -669,6 +756,33 @@ func (w *Window) cancelPointerState() {
 	}
 }
 
+// requestRedraw asks for a frame, except for what the current one draws.
+func (w *Window) requestRedraw() {
+	if !w.layingOut.Load() {
+		w.requestLayout()
+	}
+}
+
+// requestLayout asks for a frame with a layout. One that is asked for during
+// a layout, as by an animation, is for the next frame.
+func (w *Window) requestLayout() {
+	if w.wp != nil && !w.flushing.Load() {
+		w.wp.RequestRedraw()
+	}
+}
+
+// during does a part of a frame that only changes what the frame then draws,
+// which is no reason to keep the animation timer running.
+func (w *Window) during(part *atomic.Bool, do func()) {
+	before := w.ctx.IsInvalidated() || !w.ctx.InvalidatedRect().IsEmpty()
+	part.Store(true)
+	do()
+	part.Store(false)
+	if !before && (part == &w.flushing || !w.ctx.IsInvalidated()) {
+		w.ctx.ClearInvalidation()
+	}
+}
+
 // Frame performs one complete frame cycle.
 //
 // The frame cycle consists of:
@@ -688,23 +802,33 @@ func (w *Window) Frame() {
 	frameStart := time.Now()
 	didLayout := w.needsLayout
 
-	// Begin frame timing. DeltaTime = time since last BeginFrame.
-	w.ctx.BeginFrame(frameStart)
+	// Begin frame timing on the window's clock. DeltaTime = time since
+	// last BeginFrame. frameStart stays on the wall clock: it measures
+	// the frame's cost for FrameStats, not UI time.
+	w.ctx.BeginFrame(w.now())
 
 	// Cursor is managed in Event handlers (updateHover resets on target
 	// change, widgets set Pointer in MouseEnter/Default in MouseLeave).
 	// No ResetCursor here — Frame runs after Event and would overwrite
 	// the cursor set by the widget, causing flash on next syncCursor.
 
+	// Before the flush, so that a signal that changes after it wakes the
+	// window for another frame.
+	if w.signaled.Swap(false) {
+		w.needsRedraw = true
+	}
+
 	// Flush pending signal changes (may trigger new dirty marks).
 	// The scheduler's flushFn sets persistent needsRedraw flags on widgets.
 	const maxReflushes = 2
-	for i := 0; i <= maxReflushes; i++ {
-		w.scheduler.Flush()
-		if w.scheduler.PendingCount() == 0 {
-			break
+	w.during(&w.flushing, func() {
+		for i := 0; i <= maxReflushes; i++ {
+			w.scheduler.Flush()
+			if w.scheduler.PendingCount() == 0 {
+				break
+			}
 		}
-	}
+	})
 
 	// ADR-032 GAP-3: Tick layout-affecting animations BEFORE layout.
 	// Flutter pattern: handleBeginFrame (Animate) → handleDrawFrame (Layout).
@@ -729,7 +853,7 @@ func (w *Window) Frame() {
 		// can re-set it during layout (animation ticks). The respective
 		// callbacks (onInvalidate, onLayoutDirty) set w.needsLayout = true.
 		w.needsLayout = false
-		w.layout()
+		w.during(&w.layingOut, w.layout)
 		layoutDur = time.Since(layoutStart)
 		// Layout completed — widgets with changed positions need redraw.
 		// ADR-028: do NOT MarkRedrawInTree(root) — that marks ALL widgets
@@ -815,7 +939,7 @@ func (w *Window) NeedsLayout() bool {
 // ADR-028 Phase C: removed O(n) NeedsRedrawInTreeNonBoundary fallback.
 // All dirty propagation paths now set this flag or populate dirtyBoundaries.
 func (w *Window) NeedsRedraw() bool {
-	return w.needsRedraw
+	return w.needsRedraw || w.signaled.Load()
 }
 
 // LastDrawStats returns the per-widget statistics from the most recent
@@ -1340,9 +1464,14 @@ func (w *Window) DndManager() *dnd.Manager {
 //
 // This replaces the previous dual-dispatch architecture where legacy mouse
 // callbacks and pointer events were dispatched independently.
-func (w *Window) HandlePointerEvent(ev *gesture.PointerEvent) {
+//
+// HandlePointerEvent reports whether the UI consumed the event: a gesture
+// recognizer took the pointer when it went down (the report holds for the
+// rest of that press, through PointerUp or PointerCancel), or the derived
+// mouse event was consumed as described in [Window.HandleEvent].
+func (w *Window) HandlePointerEvent(ev *gesture.PointerEvent) bool {
 	if w.root == nil || ev == nil {
-		return
+		return false
 	}
 
 	// Lazy arena creation.
@@ -1356,28 +1485,50 @@ func (w *Window) HandlePointerEvent(ev *gesture.PointerEvent) {
 		// Hit-test: find all GestureAware widgets under the pointer.
 		// Collect their recognizers and add them to the arena.
 		recognizers := w.hitTestGestureAware(ev.GlobalPosition)
+		tracked := false
 		for _, rec := range recognizers {
-			rec.AddPointer(ev, w.gestureArena)
+			if rec.AddPointer(ev, w.gestureArena) {
+				tracked = true
+			}
 		}
 		// Close the arena for this pointer — no more members can join.
 		w.gestureArena.Close(ev.PointerID)
+		w.setGesturePointer(ev.PointerID, tracked)
 
 	case gesture.PointerMove, gesture.PointerUp, gesture.PointerCancel:
 		// Route to all recognizers tracking this pointer.
 		w.gestureArena.Route(ev)
 	}
+	consumed := w.gesturePointers[ev.PointerID]
 
 	// Sweep after PointerUp: if no recognizer has claimed victory,
 	// the first remaining member wins by default.
 	if ev.EventType == gesture.PointerUp {
 		w.gestureArena.Sweep(ev.PointerID)
 	}
+	if ev.EventType == gesture.PointerUp || ev.EventType == gesture.PointerCancel {
+		w.setGesturePointer(ev.PointerID, false)
+	}
 
 	// --- Part 2: Derive MouseEvent for existing widget dispatch ---
 	derived := deriveMouseEvent(ev)
-	if derived != nil {
-		w.HandleEvent(derived)
+	if derived != nil && w.HandleEvent(derived) {
+		consumed = true
 	}
+	return consumed
+}
+
+// setGesturePointer records whether a gesture recognizer tracks the pointer
+// since it went down.
+func (w *Window) setGesturePointer(pointerID int, tracked bool) {
+	if !tracked {
+		delete(w.gesturePointers, pointerID)
+		return
+	}
+	if w.gesturePointers == nil {
+		w.gesturePointers = make(map[int]bool)
+	}
+	w.gesturePointers[pointerID] = true
 }
 
 // deriveMouseEvent synthesizes a legacy MouseEvent from a gesture.PointerEvent
@@ -2024,7 +2175,7 @@ func (w *Window) DrawOverlayScrim(canvas widget.Canvas) {
 // needed: either dirty boundaries from upward propagation or full-frame
 // redraw flags (needsRedraw, needsFullRepaint).
 func (w *Window) HasDirtyBoundariesOrNeedsRedraw() bool {
-	return w.HasDirtyBoundaries() || w.needsRedraw || w.needsFullRepaint
+	return w.HasDirtyBoundaries() || w.NeedsRedraw() || w.needsFullRepaint
 }
 
 // animPumper pumps frames at a configurable rate for smooth animation.
@@ -2034,6 +2185,7 @@ func (w *Window) HasDirtyBoundariesOrNeedsRedraw() bool {
 // Stopped when animation completes (3 consecutive idle frames).
 type animPumper struct {
 	stop chan struct{}
+	once sync.Once
 }
 
 // defaultAnimPumpInterval controls the animation frame pump rate.
@@ -2063,9 +2215,4 @@ func newAnimPumperWithInterval(wp gpucontext.WindowProvider, interval time.Durat
 	return p
 }
 
-func (p *animPumper) Stop() {
-	select {
-	case p.stop <- struct{}{}:
-	default:
-	}
-}
+func (p *animPumper) Stop() { p.once.Do(func() { close(p.stop) }) }

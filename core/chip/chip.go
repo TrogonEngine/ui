@@ -1,11 +1,12 @@
 package chip
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // interactionState represents the current user interaction state.
@@ -93,10 +94,7 @@ const (
 	defaultChipRadius float32 = 8
 	defaultFontSize   float32 = 14
 	labelPaddingX     float32 = 12
-	// charWidthRatio approximates character width as a fraction of font size
-	// for layout estimation.
-	charWidthRatio float32 = 0.55
-	minChipWidth   float32 = 32
+	minChipWidth      float32 = 32
 )
 
 // IsFocusable reports whether the chip can currently receive focus.
@@ -139,7 +137,7 @@ func (w *Widget) applySelected(sel bool) {
 }
 
 // Layout calculates the chip's preferred size within the given constraints.
-func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	// Query LayoutMetrics from painter (type assert with default fallback).
 	lm := resolveChipLayoutMetrics(w.painter)
 
@@ -147,8 +145,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	minW := lm.ChipMinWidth()
 	padX := lm.ChipPadding()
 
-	text := w.cfg.ResolvedLabel()
-	textWidth := float32(len(text)) * fontSize * charWidthRatio
+	textWidth := render.TextWidth(ctx, w.cfg.ResolvedLabel(), fontSize, false)
 
 	contentW := textWidth + padX*2
 	if contentW < minW {
@@ -160,6 +157,11 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 		defaultChipHeight+w.padding*2,
 	)
 	return constraints.Constrain(preferred)
+}
+
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
 }
 
 // Draw renders the chip to the canvas.

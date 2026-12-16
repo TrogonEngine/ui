@@ -3,10 +3,10 @@ package listview_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/listview"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/listview"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 func newBenchListView(itemCount int) *listview.Widget {

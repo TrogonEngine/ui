@@ -1,10 +1,11 @@
 package dialog
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Default layout constants.
@@ -240,10 +241,10 @@ func (w *Widget) computeDialogBounds(ctx widget.Context, windowSize geometry.Siz
 	return geometry.NewRect(x, y, maxW, dialogH)
 }
 
-// computeActionRects pre-computes action button rects using MeasureText for
-// accurate text measurement. This is the preferred path when a canvas is
-// available (during Draw). Buttons are laid out right-to-left.
-func computeActionRects(canvas widget.Canvas, dialogBounds geometry.Rect, actions []Action) []geometry.Rect {
+// computeActionRects returns the action button rects, sized to their labels and
+// laid out right-to-left. Painting and hit testing both use it, so a click
+// lands on the button that was drawn.
+func computeActionRects(ctx widget.Context, dialogBounds geometry.Rect, actions []Action) []geometry.Rect {
 	if len(actions) == 0 {
 		return nil
 	}
@@ -253,28 +254,7 @@ func computeActionRects(canvas widget.Canvas, dialogBounds geometry.Rect, action
 	y := dialogBounds.Max.Y - dialogPadding - actionHeight
 
 	for i := len(actions) - 1; i >= 0; i-- {
-		textW := canvas.MeasureText(actions[i].Label, actionFontSize, false)
-		btnWidth := textW + actionPaddingX*2
-		x -= btnWidth
-		rects[i] = geometry.NewRect(x, y, btnWidth, actionHeight)
-		x -= actionSpacing
-	}
-	return rects
-}
-
-// computeActionRectsLegacy computes action button rects using the character
-// count estimate. Used for hit-testing when no canvas is available.
-func computeActionRectsLegacy(dialogBounds geometry.Rect, actions []Action) []geometry.Rect {
-	if len(actions) == 0 {
-		return nil
-	}
-
-	rects := make([]geometry.Rect, len(actions))
-	x := dialogBounds.Max.X - dialogPadding
-	y := dialogBounds.Max.Y - dialogPadding - actionHeight
-
-	for i := len(actions) - 1; i >= 0; i-- {
-		btnWidth := float32(len(actions[i].Label))*actionCharWidth + actionPaddingX*2
+		btnWidth := render.TextWidth(ctx, actions[i].Label, actionFontSize, false) + actionPaddingX*2
 		x -= btnWidth
 		rects[i] = geometry.NewRect(x, y, btnWidth, actionHeight)
 		x -= actionSpacing
@@ -345,8 +325,8 @@ func (s *surfaceWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	windowSize := ctx.WindowSize()
 	dialogBounds := d.computeDialogBounds(ctx, windowSize)
 
-	// Pre-compute action button rects using MeasureText (ADR-034 Phase 4).
-	actionRects := computeActionRects(canvas, dialogBounds, d.cfg.actions)
+	// Pre-compute action button rects (ADR-034 Phase 4).
+	actionRects := computeActionRects(ctx, dialogBounds, d.cfg.actions)
 
 	// Delegate to painter for the dialog surface.
 	d.painter.PaintDialog(canvas, PaintState{
@@ -474,8 +454,7 @@ func (s *surfaceWidget) handleActionClick(ctx widget.Context, e *event.MouseEven
 	}
 
 	// Use the same pre-computed rects as painting (ADR-034 Phase 4).
-	// Fall back to legacy charWidth estimate if no canvas available.
-	actionRects := computeActionRectsLegacy(dialogBounds, d.cfg.actions)
+	actionRects := computeActionRects(ctx, dialogBounds, d.cfg.actions)
 
 	for i, rect := range actionRects {
 		if rect.Contains(e.Position) {

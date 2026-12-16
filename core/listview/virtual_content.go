@@ -1,9 +1,9 @@
 package listview
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // virtualContent is an internal widget that represents the entire scrollable
@@ -96,7 +96,7 @@ func (vc *virtualContent) Draw(ctx widget.Context, canvas widget.Canvas) {
 			MinHeight: 0,
 			MaxHeight: geometry.Infinity,
 		}
-		actualSize := decorator.Layout(ctx, itemConstraints)
+		actualSize := widget.LayoutChild(decorator, ctx, itemConstraints)
 
 		// Update measured height in lazy mode.
 		lv.heights.setMeasured(i, actualSize.Height)

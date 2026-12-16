@@ -3,7 +3,7 @@ package textfield
 import (
 	"unicode"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // selection tracks cursor position and text selection state.

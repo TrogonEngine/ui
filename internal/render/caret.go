@@ -1,7 +1,7 @@
 package render
 
 import (
-	"github.com/gogpu/gg/text"
+	"github.com/trogonengine/canvas/text"
 )
 
 // caretOffsets returns the caret offset before each rune of s, plus a final
@@ -82,10 +82,9 @@ func logicalOffsets(offsets []float32, glyphs []text.ShapedGlyph) {
 // [Canvas.MeasureText] and [SceneCanvas.MeasureText].
 const approxCharWidthRatio = 0.5
 
-// defaultCaretFace returns the embedded default face at the given size, or nil
-// when the font failed to load. Both canvases resolve text the same way, so
-// they place a caret through one lookup.
-func defaultCaretFace(fontSize float32, bold bool) text.Face {
+// defaultFace returns the embedded default face at the given size, or nil
+// when the font failed to load.
+func defaultFace(fontSize float32, bold bool) text.Face {
 	ensureDefaultFonts()
 
 	source := defaultRegular

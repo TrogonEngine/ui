@@ -1,5 +1,5 @@
 // Package desktop provides a managed render loop for gogpu/ui applications
-// running inside a [github.com/gogpu/gogpu] desktop window.
+// running inside a [github.com/trogonengine/platform] desktop window.
 //
 // Without this package, host applications must manually create a ggcanvas,
 // handle resize, draw the background, call [app.App.Frame], translate the
@@ -34,9 +34,34 @@
 // This mode enables frame skip (zero CPU when idle) and future incremental
 // dirty-region rendering.
 //
+// # Drawing Into a Host's Frame
+//
+// A host that owns the window, the GPU device and the frame loop — a game
+// engine, for example — uses a [Renderer] instead of Run. Once per frame the
+// host calls [Renderer.Draw] with the texture view to draw into: the current
+// swapchain image after its scene pass, or a texture of its own for a widget
+// placed in the world. The UI renders with the host's device and never
+// presents.
+//
+//	uiApp := app.New(app.WithWindowProvider(host)) // size and scale factor
+//	uiApp.SetRoot(buildUI())                       // transparent where the scene shows
+//	ui, err := desktop.NewRenderer(host.GPUContextProvider(), uiApp)
+//	...
+//	// in the host's frame, after its scene pass on view:
+//	err = ui.Draw(desktop.Target{
+//	    View:    gpucontext.NewTextureView(unsafe.Pointer(view)), // *wgpu.TextureView
+//	    Width:   width, // physical pixels
+//	    Height:  height,
+//	    LoadOp:  gputypes.LoadOpLoad, // keep the scene; LoadOpClear fills it first
+//	    Encoder: encoder,             // optional: record into the host's encoder
+//	})
+//
+// The target must be BGRA8Unorm; the UI is blended with premultiplied alpha.
+// [Target] documents each field, including who submits.
+//
 // # GPU Acceleration
 //
-// If [github.com/gogpu/gg/gpu] is imported via blank import, GPU SDF
+// If [github.com/trogonengine/canvas/gpu] is imported via blank import, GPU SDF
 // acceleration is active. desktop.Run configures the surface target for
 // zero-copy GPU-direct rendering when the backend supports it, and falls
 // back to the universal CPU-readback path otherwise.

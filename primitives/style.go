@@ -1,6 +1,11 @@
 package primitives
 
-import "github.com/gogpu/ui/widget"
+import (
+	"math"
+	"slices"
+
+	"github.com/trogonengine/ui/widget"
+)
 
 // unknownStr is the string representation for unknown/unrecognized values.
 const unknownStr = "Unknown"
@@ -116,77 +121,82 @@ func (s Shadow) IsZero() bool {
 	return s.Level <= 0
 }
 
-// shadowLayer describes a single concentric layer in a multi-layer shadow.
-//
-// Multiple layers with decreasing alpha and increasing spread approximate
-// a Gaussian blur without requiring a GPU compute pass.
+// shadowLayer is one rounded rectangle of a shadow.
 type shadowLayer struct {
-	// offsetX is the horizontal offset in logical pixels.
-	offsetX float32
-	// offsetY is the vertical offset in logical pixels.
-	offsetY float32
-	// spread expands the rect by this amount on all sides.
-	spread float32
-	// alpha is the opacity of this layer (0..1).
-	alpha float32
-	// radiusExtra is added to the box corner radius for this layer.
-	radiusExtra float32
+	offsetY float32 // down, in logical pixels
+	spread  float32 // how far it reaches past the box, or inside it if negative
+	radius  float32 // of its corners
+	alpha   float32 // its own opacity (0..1), over the layers before it
 }
 
-// shadowLayers returns the multi-layer shadow definition for a given
-// elevation level. Each level uses progressively more layers with larger
-// offsets and spreads to approximate Gaussian blur.
-//
-// Level 0 returns nil (no shadow). Levels 1-5 return 2-4 layers ordered
-// from outermost (softest, most spread) to innermost (sharpest, least spread).
-func shadowLayers(level int) []shadowLayer {
+// cast is a blurred shadow. blur is twice the standard deviation, as in CSS
+// and Flutter.
+type cast struct{ offsetY, blur, alpha float64 }
+
+// casts are the shadows of levels 1 to 5: a soft ambient one around the box
+// and a key one below it, as from a light above.
+var casts = [maxShadowLevel][2]cast{
+	{{0, 2, .10}, {1, 4, .16}},
+	{{0, 3, .10}, {2, 8, .20}},
+	{{0, 4, .10}, {5, 16, .24}},
+	{{0, 6, .10}, {9, 26, .28}},
+	{{0, 8, .10}, {14, 38, .32}},
+}
+
+// shadowPresets are the layers of each level. Only their radius depends on
+// the box.
+var shadowPresets = func() (all [maxShadowLevel][]shadowLayer) {
+	for i, pair := range casts {
+		for _, c := range pair {
+			all[i] = append(all[i], c.layers()...)
+		}
+	}
+	return all
+}()
+
+// layers cuts the falloff of a blurred edge into steps of opacity. Each
+// step becomes a rectangle whose edge lies where the falloff reaches it, so
+// the rectangles together are as dark as the blur at every distance. Most
+// steps are coarse enough to survive rounding to 8 bits on a dark surface.
+// The first few, far out, are finer: there a light one would show an edge.
+func (c cast) layers() []shadowLayer {
+	const step = .012
+	var out []shadowLayer
+	sigma := c.blur / 2
+	for at, size := 0.0, .003; at < c.alpha-1e-9; size = min(step, size+.0015) {
+		next := min(c.alpha, at+size)
+		if c.alpha-next < step/2 {
+			next = c.alpha
+		}
+		// The blur reaches a share p of its opacity where the normal
+		// distribution does.
+		p := (at + next) / 2 / c.alpha
+		out = append(out, shadowLayer{
+			offsetY: float32(c.offsetY),
+			spread:  float32(-sigma * math.Sqrt2 * math.Erfinv(2*p-1)),
+			radius:  float32(sigma),
+			alpha:   float32((next - at) / (1 - at)),
+		})
+		at = next
+	}
+	return out
+}
+
+// shadowLayers returns the layers of the shadow of a box with the given
+// corner radius, each cast from the largest to the smallest. Levels past the
+// last are the last, and level 0 has none.
+func shadowLayers(level int, radius float32) []shadowLayer {
 	if level <= 0 {
 		return nil
 	}
-	if level > maxShadowLevel {
-		level = maxShadowLevel
+	out := slices.Clone(shadowPresets[min(level, maxShadowLevel)-1])
+	for i := range out {
+		// Blur rounds corners: sharp ones end up round by about 1.5 sigma.
+		l := &out[i]
+		soft := 1.5 * l.radius
+		l.radius = max(0, float32(math.Sqrt(float64(radius*radius+soft*soft)))+l.spread)
 	}
-	return shadowPresets[level-1]
-}
-
-// shadowPresets contains pre-computed shadow layers for levels 1-5.
-// Each preset is ordered outermost-first so that inner (darker) layers
-// paint on top of outer (lighter) ones.
-//
-// The values approximate Material Design elevation shadows using
-// concentric rounded rectangles with varying alpha and spread.
-var shadowPresets = [maxShadowLevel][]shadowLayer{
-	// Level 1: subtle elevation (cards at rest). 2 layers.
-	{
-		{offsetX: 0, offsetY: 0.5, spread: 3, alpha: 0.04, radiusExtra: 3},
-		{offsetX: 0, offsetY: 1, spread: 1, alpha: 0.08, radiusExtra: 1},
-	},
-	// Level 2: medium elevation (hovering buttons, raised cards). 3 layers.
-	{
-		{offsetX: 0, offsetY: 1, spread: 6, alpha: 0.04, radiusExtra: 4},
-		{offsetX: 0, offsetY: 2, spread: 3, alpha: 0.06, radiusExtra: 2},
-		{offsetX: 0, offsetY: 2, spread: 1, alpha: 0.10, radiusExtra: 0},
-	},
-	// Level 3: pronounced elevation (navigation drawers, menus). 3 layers.
-	{
-		{offsetX: 0, offsetY: 2, spread: 10, alpha: 0.04, radiusExtra: 5},
-		{offsetX: 0, offsetY: 4, spread: 5, alpha: 0.06, radiusExtra: 3},
-		{offsetX: 0, offsetY: 4, spread: 2, alpha: 0.12, radiusExtra: 1},
-	},
-	// Level 4: strong elevation (dialogs). 4 layers.
-	{
-		{offsetX: 0, offsetY: 3, spread: 14, alpha: 0.03, radiusExtra: 6},
-		{offsetX: 0, offsetY: 6, spread: 8, alpha: 0.05, radiusExtra: 4},
-		{offsetX: 0, offsetY: 6, spread: 4, alpha: 0.08, radiusExtra: 2},
-		{offsetX: 0, offsetY: 8, spread: 2, alpha: 0.12, radiusExtra: 0},
-	},
-	// Level 5: highest elevation (tooltips, overlays). 4 layers.
-	{
-		{offsetX: 0, offsetY: 4, spread: 18, alpha: 0.03, radiusExtra: 8},
-		{offsetX: 0, offsetY: 8, spread: 10, alpha: 0.05, radiusExtra: 5},
-		{offsetX: 0, offsetY: 10, spread: 5, alpha: 0.08, radiusExtra: 2},
-		{offsetX: 0, offsetY: 12, spread: 2, alpha: 0.14, radiusExtra: 0},
-	},
+	return out
 }
 
 // Direction specifies the layout direction for child widgets within a container.

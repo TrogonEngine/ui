@@ -3,10 +3,10 @@ package primitives_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Construction ---
@@ -370,8 +370,10 @@ type themeRecorderWidget struct {
 }
 
 func (w *themeRecorderWidget) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
-	w.lastTheme = ctx.ThemeProvider()
-	w.lastScale = ctx.Scale()
+	if !widget.IsLayoutVerifying() {
+		w.lastTheme = ctx.ThemeProvider()
+		w.lastScale = ctx.Scale()
+	}
 	size := c.Constrain(geometry.Sz(10, 10))
 	w.SetBounds(geometry.FromPointSize(w.Position(), size))
 	return size

@@ -3,12 +3,12 @@ package collapsible
 import (
 	"time"
 
-	"github.com/gogpu/ui/animation"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/animation"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // interactionState represents the current user interaction on the header.
@@ -203,6 +203,18 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	totalH := headerH + contentH*w.progress
 	preferred := geometry.Sz(constraints.MaxWidth, totalH)
 	return constraints.Constrain(preferred)
+}
+
+// LayoutFlex makes the widget take the width its container has, and the height of
+// its content.
+func (w *Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	if w.cfg.content == nil || widget.LayoutFlexOf(w.cfg.content, false) == widget.FlexRigid {
+		return widget.FlexRigid
+	}
+	return widget.FlexShrink
 }
 
 // Draw renders the collapsible section.

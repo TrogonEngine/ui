@@ -1,6 +1,6 @@
 package theme
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Theme defines the complete visual style for an application.
 //
@@ -324,6 +324,19 @@ func (t *Theme) IsDark() bool {
 // OnSurface color from the theme's color palette.
 func (t *Theme) OnSurface() widget.Color {
 	return t.Colors.OnSurface
+}
+
+// TextFonts returns the font family and fallback families of the theme's
+// typography. It implements [widget.TextFontProvider].
+func (t *Theme) TextFonts() widget.TextFonts {
+	if t == nil {
+		return widget.TextFonts{}
+	}
+	fonts := widget.TextFonts{Family: t.Typography.FontFamily, Fallback: t.Typography.FontFallback}
+	if fonts.Family == defaultFontName {
+		fonts.Family = ""
+	}
+	return fonts
 }
 
 // ScaleTypography returns a copy of the theme with scaled typography.

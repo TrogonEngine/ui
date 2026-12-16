@@ -3,10 +3,10 @@ package transition
 import (
 	"time"
 
-	"github.com/gogpu/ui/animation"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/animation"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Fade animates its child's opacity from transparent to opaque (fade-in)
@@ -192,6 +192,14 @@ func (f *Fade) Layout(ctx widget.Context, constraints geometry.Constraints) geom
 	origin := f.Bounds().Min
 	setChildBounds(f.child, geometry.FromPointSize(origin, size))
 	return size
+}
+
+// LayoutFlex returns what the child does with the space it gets.
+func (f *Fade) LayoutFlex(horizontal bool) widget.Flex {
+	if f.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(f.child, horizontal)
 }
 
 // Draw renders the child with a fade effect based on current opacity.

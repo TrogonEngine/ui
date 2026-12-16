@@ -4,8 +4,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Construction Tests ---

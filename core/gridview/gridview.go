@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/cdk"
-	"github.com/gogpu/ui/core/scrollview"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/cdk"
+	"github.com/trogonengine/ui/core/scrollview"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // SelectionMode defines how cells can be selected in the grid.
@@ -505,6 +505,11 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	widget.LayoutChild(w.scroll, ctx, svConstraints)
 
 	return size
+}
+
+// LayoutFlex makes the widget take the space its container has.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexFill
 }
 
 // Draw renders the grid view to the canvas.
@@ -1194,13 +1199,17 @@ func (w *Widget) drawVisibleCells(ctx widget.Context, canvas widget.Canvas) {
 
 		// Draw cell widget if available.
 		if cellW != nil {
+			// A change inside the cell reaches the window through its parents.
+			if setter, ok := cellW.(interface{ SetParent(widget.Widget) }); ok {
+				setter.SetParent(w.virtual)
+			}
 			cellConstraints := geometry.Constraints{
 				MinWidth:  w.cfg.itemWidth,
 				MaxWidth:  w.cfg.itemWidth,
 				MinHeight: w.cfg.itemHeight,
 				MaxHeight: w.cfg.itemHeight,
 			}
-			cellW.Layout(ctx, cellConstraints)
+			widget.LayoutChild(cellW, ctx, cellConstraints)
 
 			if setter, ok := cellW.(interface{ SetBounds(geometry.Rect) }); ok {
 				setter.SetBounds(cellBounds)

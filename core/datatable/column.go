@@ -1,7 +1,7 @@
 package datatable
 
 import (
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Column describes a single column in the data table.

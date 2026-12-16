@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/core/listview"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	internalRender "github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/core/listview"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/widget"
 )
 
 // itemWidget is a minimal widget used as a ListView item in tests.

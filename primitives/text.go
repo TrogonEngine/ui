@@ -1,23 +1,25 @@
 package primitives
 
 import (
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"math"
+	"slices"
+
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // defaultFontSize is the font size used when none is specified.
 const defaultFontSize float32 = 14
 
-// defaultLineHeight is the default line height multiplier relative to font size.
+// defaultLineHeight is the nominal line height multiplier reported by
+// [TextWidget.Style] until [TextWidget.LineHeight] sets one. Layout uses the
+// font's own line height instead.
 const defaultLineHeight float32 = 1.2
-
-// estimatedCharWidth is a rough ratio of character width to font size for
-// simple text measurement heuristics. Real measurement is provided by the
-// Canvas implementation.
-const estimatedCharWidth float32 = 0.6
 
 // TextStyle holds all visual styling for a [TextWidget].
 type TextStyle struct {
@@ -31,7 +33,8 @@ type TextStyle struct {
 	LineHeight float32
 
 	// FontFamily specifies a custom font family name (e.g., "NotoSansCJK").
-	// When empty (the default), the embedded Inter font is used.
+	// When empty (the default), the theme's family is used, or the embedded
+	// Inter font if the theme chooses none; see [widget.TextFonts].
 	// Custom fonts must be registered via the plugin system or font registry
 	// before they can be referenced here.
 	FontFamily string
@@ -49,6 +52,16 @@ type TextStyle struct {
 // when a ThemeProvider is available on the context. If no theme is set,
 // the fallback is [widget.ColorBlack]. An explicit call to [TextWidget.Color]
 // always takes precedence over the theme default.
+//
+// # Wrapping
+//
+// Text wider than the width its parent offers wraps at spaces, and the widget
+// grows in height. A word too long for a line of its own is split between
+// characters, and a newline always starts a new line. [TextWidget.MaxLines]
+// limits the number of lines, and so does a bounded height: lines that do not
+// fit are not drawn. With a single line allowed, text is never wrapped, so a
+// label in a row of fixed height stays on one line. [TextWidget.Ellipsis]
+// marks text that was cut off.
 type TextWidget struct {
 	widget.WidgetBase
 
@@ -57,6 +70,29 @@ type TextWidget struct {
 	fn            func() string
 	contentSignal state.ReadonlySignal[string]
 	colorExplicit bool // true when Color() was called explicitly
+
+	lineHeightExplicit bool // true when LineHeight() was called explicitly
+
+	laidOut textLayout // result of the last line breaking
+
+	antialias       *textfx.Antialias // nil is that of the window
+	antialiasSignal state.ReadonlySignal[textfx.Antialias]
+
+	effects       []textfx.Effect
+	effectsFn     func() []textfx.Effect
+	effectsSignal state.ReadonlySignal[[]textfx.Effect]
+	painter       render.EffectPainter
+}
+
+// textLayout is text broken into lines, with the inputs that produced them.
+type textLayout struct {
+	text       string
+	style      TextStyle
+	fonts      widget.TextFonts
+	lines      []string
+	lineHeight float32
+	width      float32
+	cut        bool
 }
 
 // Text creates a new text widget with static content.
@@ -114,11 +150,110 @@ func (t *TextWidget) ContentSignal(sig state.ReadonlySignal[string]) *TextWidget
 	return t
 }
 
+// --- Effects ---
+
+// Effects paints the text with effects, the first at the bottom, or plainly if
+// there are none:
+//
+//	title := primitives.Text("GAME OVER").FontSize(96).Effects(
+//	    textfx.Shadow{Y: 6, Blur: 8, Paint: textfx.Solid(widget.RGBA(0, 0, 0, .5))},
+//	    textfx.Outline{Width: 4, Paint: textfx.Solid(widget.Hex(0x2A0500))},
+//	    textfx.Fill{Paint: textfx.Paint{Colors: []widget.Color{top, bottom}, Angle: 90}},
+//	)
+//
+// The letters stand where they would without effects. Only a GPU, which puts
+// the letters of small plain texts on whole pixels, sets those up to a few
+// pixels apart. Effects that reach beyond the letters do not change the layout:
+// give the text room where others must not touch it. A container that clips its
+// content, such as a scroll view, clips them too. Effects that move keep the
+// window drawing as long as the text can be seen.
+//
+// A glyph without an outline, such as a color emoji, is left out, as it is
+// from a plain text. A text of more than 8192 pixels of the display in width or
+// height has no effects but the color of its fill, and neither has one on a
+// canvas that is no [widget.ScaledImageDrawer].
+func (t *TextWidget) Effects(effects ...textfx.Effect) *TextWidget {
+	t.effects = slices.Clone(effects)
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// EffectsFn paints the text with the effects that fn returns. It is called each
+// time the text is drawn, and more often to see how far they reach, so it
+// should be cheap. When fn reads a signal's value, changes to that
+// signal cause a re-draw when the binding is set up externally. fn must not
+// change a list that it has returned.
+func (t *TextWidget) EffectsFn(fn func() []textfx.Effect) *TextWidget {
+	t.effectsFn = fn
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// EffectsSignal binds the effects to a read-only reactive signal. When set, the
+// signal value takes precedence over both [TextWidget.EffectsFn] and
+// [TextWidget.Effects].
+func (t *TextWidget) EffectsSignal(sig state.ReadonlySignal[[]textfx.Effect]) *TextWidget {
+	t.effectsSignal = sig
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// CurrentEffects returns the effects that the text is painted with.
+//
+// Resolution priority: [TextWidget.EffectsSignal] > [TextWidget.EffectsFn] >
+// [TextWidget.Effects].
+func (t *TextWidget) CurrentEffects() []textfx.Effect {
+	if t.effectsSignal != nil {
+		return t.effectsSignal.Get()
+	}
+	if t.effectsFn != nil {
+		return t.effectsFn()
+	}
+	return t.effects
+}
+
+// Antialias sets how smooth the edges of the letters and of their effects are.
+// A text that does not call it has what the window says; see [TextSettings].
+//
+// [textfx.Normal] without effects is drawn as any text. All others are painted
+// on the CPU, once, and take about four times as long with [textfx.High]. The
+// letters stand in the same place with each of them.
+func (t *TextWidget) Antialias(a textfx.Antialias) *TextWidget {
+	t.antialias = &a
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// AntialiasSignal binds the antialiasing to a read-only reactive signal. When
+// set, the signal value takes precedence over [TextWidget.Antialias].
+func (t *TextWidget) AntialiasSignal(sig state.ReadonlySignal[textfx.Antialias]) *TextWidget {
+	t.antialiasSignal = sig
+	t.SetNeedsRedraw(true)
+	return t
+}
+
+// settings returns those of the window, with what the text chooses itself.
+func (t *TextWidget) settings(ctx widget.Context) TextSettings {
+	s := TextSettingsOf(ctx)
+	if t.antialiasSignal != nil {
+		s.Antialias = t.antialiasSignal.Get()
+	} else if t.antialias != nil {
+		s.Antialias = *t.antialias
+	}
+	return s
+}
+
+// PaintOverflow returns how far the effects reach outside the widget.
+// Implements [widget.PaintOverflower].
+func (t *TextWidget) PaintOverflow() geometry.Insets {
+	return t.painter.Overflow(t.CurrentEffects(), t.Bounds().Size())
+}
+
 // --- Fluent style methods ---
 
 // FontSize sets the font size in logical pixels.
 func (t *TextWidget) FontSize(size float32) *TextWidget {
-	t.style.FontSize = size
+	relayout(t, &t.style.FontSize, size)
 	return t
 }
 
@@ -127,27 +262,27 @@ func (t *TextWidget) FontSize(size float32) *TextWidget {
 // An explicit color always takes precedence over the theme's default
 // OnSurface color.
 func (t *TextWidget) Color(c widget.Color) *TextWidget {
-	t.style.Color = c
-	t.colorExplicit = true
+	repaint(t, &t.style.Color, c)
+	repaint(t, &t.colorExplicit, true)
 	return t
 }
 
 // Bold enables bold font weight.
 func (t *TextWidget) Bold() *TextWidget {
-	t.style.Bold = true
+	relayout(t, &t.style.Bold, true)
 	return t
 }
 
 // Italic enables italic font style.
 func (t *TextWidget) Italic() *TextWidget {
-	t.style.Italic = true
+	relayout(t, &t.style.Italic, true)
 	return t
 }
 
 // FontFamily sets a custom font family name.
 //
 // The font must be registered via the plugin system's [plugin.AssetLoader]
-// or directly via the font registry before it can be used. When set, the
+// or [render.RegisterFontFamily] before it can be used. When set, the
 // widget will use [widget.StyledTextDrawer] to render text with the custom
 // font, falling back to the standard [widget.Canvas.DrawText] with Inter
 // if the canvas does not support styled text.
@@ -156,31 +291,40 @@ func (t *TextWidget) Italic() *TextWidget {
 //
 //	label := primitives.Text("CJK").FontFamily("NotoSansCJK").FontSize(18)
 func (t *TextWidget) FontFamily(name string) *TextWidget {
-	t.style.FontFamily = name
+	relayout(t, &t.style.FontFamily, name)
 	return t
 }
 
 // Align sets horizontal text alignment.
 func (t *TextWidget) Align(a TextAlign) *TextWidget {
-	t.style.Align = a
+	relayout(t, &t.style.Align, a)
 	return t
 }
 
 // MaxLines limits the number of displayed lines. Zero means unlimited.
+// MaxLines(1) turns wrapping off.
 func (t *TextWidget) MaxLines(n int) *TextWidget {
-	t.style.MaxLines = n
+	relayout(t, &t.style.MaxLines, n)
 	return t
 }
 
-// Ellipsis enables truncation with "..." when text overflows.
+// Ellipsis enables truncation with "..." when text overflows: the last line
+// that fits ends in "..." if more text follows it.
 func (t *TextWidget) Ellipsis() *TextWidget {
-	t.style.Overflow = TextOverflowEllipsis
+	relayout(t, &t.style.Overflow, TextOverflowEllipsis)
 	return t
 }
 
-// LineHeight sets the line height multiplier. The default is 1.2.
+// LineHeight sets the line height as a multiple of the font size.
+//
+// Until it is called, lines are as tall as the font asks for: its ascent,
+// descent and line gap, which for the default font is about 1.2 times the
+// font size.
 func (t *TextWidget) LineHeight(v float32) *TextWidget {
-	t.style.LineHeight = v
+	// The first call counts even when it repeats the default, which until
+	// then only stands for the font's own line height.
+	relayout(t, &t.style.LineHeight, v)
+	relayout(t, &t.lineHeightExplicit, true)
 	return t
 }
 
@@ -211,14 +355,38 @@ func (t *TextWidget) IsReactive() bool {
 
 // Layout measures the text and returns the constrained size.
 //
-// Text measurement uses a simple character-width heuristic. Real font
-// measurement is delegated to the Canvas implementation in production.
-func (t *TextWidget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+// The size comes from the metrics of the font the text is painted with: glyph
+// advances for the width, and ascent, descent and line gap for the height
+// unless [TextWidget.LineHeight] overrides it. Text wider than a bounded
+// maximum width wraps; see [TextWidget].
+func (t *TextWidget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	text := t.Content()
-	size := t.measureText(text, constraints.MaxWidth)
+	var size geometry.Size
+	if text != "" {
+		t.breakLines(ctx, text, geometry.Sz(constraints.MaxWidth, constraints.MaxHeight))
+		size = geometry.Sz(t.laidOut.width, float32(len(t.laidOut.lines))*t.laidOut.lineHeight)
+	}
 	resultSize := constraints.Constrain(size)
 	t.SetBounds(geometry.FromPointSize(t.Position(), resultSize))
 	return resultSize
+}
+
+// LayoutProblems reports a text that is cut off. [widget.LayoutProblems]
+// collects it.
+func (t *TextWidget) LayoutProblems() []widget.LayoutProblem {
+	if t.Content() == "" || !t.laidOut.cut {
+		return nil
+	}
+	return []widget.LayoutProblem{{Widget: t, Child: t, Kind: widget.ProblemTextCut}}
+}
+
+// LayoutFlex lets the text get narrower, where it wraps, but not lower, unless it may
+// end in "...".
+func (t *TextWidget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal || t.style.Overflow == TextOverflowEllipsis {
+		return widget.FlexShrink
+	}
+	return widget.FlexRigid
 }
 
 // Draw renders the text content.
@@ -231,40 +399,73 @@ func (t *TextWidget) Layout(_ widget.Context, constraints geometry.Constraints) 
 // When a custom [TextWidget.FontFamily] or [TextWidget.Italic] is set
 // and the canvas supports [widget.StyledTextDrawer], the styled text
 // path is used to render with the custom font. Otherwise, the standard
-// [widget.Canvas.DrawText] is used with the default embedded font.
+// [widget.Canvas.DrawText] is used with the canvas's own fonts, which are
+// those of ctx; see [widget.UseTextFonts].
 func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if !t.IsVisible() {
 		return
 	}
 
-	text := t.Content()
-	if text == "" {
+	text, bounds := t.Content(), t.Bounds()
+	if text == "" || bounds.IsEmpty() {
+		t.painter.Plain()
 		return
 	}
 
-	bounds := t.Bounds()
-	if bounds.IsEmpty() {
-		return
+	// Reactive content or styling may have changed since Layout, and some
+	// parents assign bounds without one. Fit the text to what it was given.
+	if t.laidOut.text != text || t.laidOut.style != t.style || !t.laidOut.fonts.Equal(widget.TextFontsOf(ctx)) {
+		t.breakLines(ctx, text, bounds.Size())
 	}
 
-	color := t.resolveColor(ctx)
+	style := t.textStyle()
+	style.Color = t.resolveColor(ctx)
 
-	// Use StyledTextDrawer path when custom font family or italic is set.
-	if t.style.FontFamily != "" || t.style.Italic {
-		if sd, ok := canvas.(widget.StyledTextDrawer); ok {
-			sd.DrawStyledText(text, bounds, widget.TextStyle{
-				FontFamily: t.style.FontFamily,
-				FontSize:   t.style.FontSize,
-				Bold:       t.style.Bold,
-				Italic:     t.style.Italic,
-				Color:      color,
-				Align:      t.style.Align,
-			})
-			return
+	lines := make([]render.TextLine, len(t.laidOut.lines))
+	if len(lines) == 1 {
+		lines[0] = render.TextLine{Text: t.laidOut.lines[0], Bounds: bounds}
+	} else {
+		// Center the block vertically, as the canvas does with a single line.
+		lineH := t.laidOut.lineHeight
+		y := bounds.Min.Y + max(0, (bounds.Height()-float32(len(lines))*lineH)/2)
+		for i, line := range t.laidOut.lines {
+			lines[i] = render.TextLine{Text: line, Bounds: geometry.NewRect(bounds.Min.X, y+float32(i)*lineH, bounds.Width(), lineH)}
 		}
 	}
 
-	canvas.DrawText(text, bounds, t.style.FontSize, color, t.style.Bold, t.style.Align)
+	effects := t.CurrentEffects()
+	if ok, animated := t.painter.Draw(ctx, canvas, bounds, lines, style, effects, render.TextSettings(t.settings(ctx))); ok {
+		if animated {
+			t.animate(ctx)
+		}
+		return
+	}
+	style.Color = render.PlainColor(effects, style.Color)
+	for _, line := range lines {
+		drawTextLine(canvas, line.Text, line.Bounds, style)
+	}
+}
+
+// animate asks for the next frame.
+func (t *TextWidget) animate(ctx widget.Context) {
+	t.SetNeedsRedraw(true)
+	if sched, ok := ctx.(widget.AnimationScheduler); ok {
+		sched.ScheduleAnimationFrame()
+	} else {
+		ctx.InvalidateRect(t.Bounds())
+	}
+}
+
+// drawTextLine draws one line, through [widget.StyledTextDrawer] when the
+// style needs it and the canvas supports it.
+func drawTextLine(canvas widget.Canvas, line string, bounds geometry.Rect, style widget.TextStyle) {
+	if style.FontFamily != "" || style.Italic {
+		if sd, ok := canvas.(widget.StyledTextDrawer); ok {
+			sd.DrawStyledText(line, bounds, style)
+			return
+		}
+	}
+	canvas.DrawText(line, bounds, style.FontSize, style.Color, style.Bold, style.Align)
 }
 
 // resolveColor returns the text color using the priority chain:
@@ -327,62 +528,47 @@ func (t *TextWidget) AccessibilityActions() []a11y.Action {
 
 // --- internal ---
 
-// measureText estimates the size of text using a simple heuristic.
-//
-// It counts runes, applies the character width ratio, and wraps lines
-// when the available width is bounded. MaxLines and Ellipsis are respected.
-func (t *TextWidget) measureText(text string, maxWidth float32) geometry.Size {
-	if text == "" {
-		return geometry.Size{}
-	}
-
+// textStyle returns the style text is measured and painted with. Color is
+// left to the caller.
+func (t *TextWidget) textStyle() widget.TextStyle {
 	fontSize := t.style.FontSize
 	if fontSize <= 0 {
 		fontSize = defaultFontSize
 	}
-	lineH := fontSize * t.style.LineHeight
-	charW := fontSize * estimatedCharWidth
+	return widget.TextStyle{
+		FontFamily: t.style.FontFamily,
+		FontSize:   fontSize,
+		Bold:       t.style.Bold,
+		Italic:     t.style.Italic,
+		Align:      t.style.Align,
+	}
+}
 
-	runes := []rune(text)
-	runeCount := len(runes)
-
-	if !isBoundedWidth(maxWidth) || maxWidth <= 0 {
-		// Unbounded: single line
-		width := float32(runeCount) * charW
-		return geometry.Sz(width, lineH)
+// breakLines breaks text into the lines that fit the available size and
+// stores them in t.laidOut for Draw.
+func (t *TextWidget) breakLines(ctx widget.Context, text string, available geometry.Size) {
+	style := t.textStyle()
+	m := render.NewTextMeasurer(ctx, style)
+	lineH := m.LineHeight()
+	if t.lineHeightExplicit {
+		lineH = style.FontSize * t.style.LineHeight
 	}
 
-	// Calculate characters per line
-	charsPerLine := int(maxWidth / charW)
-	if charsPerLine < 1 {
-		charsPerLine = 1
-	}
-
-	lines := (runeCount + charsPerLine - 1) / charsPerLine
-	if lines < 1 {
-		lines = 1
-	}
-
-	// Apply max lines
-	if t.style.MaxLines > 0 && lines > t.style.MaxLines {
-		lines = t.style.MaxLines
-	}
-
-	width := maxWidth
-	if lines == 1 {
-		singleLineWidth := float32(runeCount) * charW
-		if singleLineWidth < maxWidth {
-			width = singleLineWidth
+	maxLines := t.style.MaxLines
+	// Tolerate half a pixel lost to a parent's rounding. Heights too large for
+	// an int are as good as unbounded.
+	if fit := (available.Height + 0.5) / lineH; lineH > 0 && fit < math.MaxInt32 {
+		if rows := max(1, int(fit)); maxLines <= 0 || rows < maxLines {
+			maxLines = rows
 		}
 	}
 
-	height := float32(lines) * lineH
-	return geometry.Sz(width, height)
-}
-
-// isBoundedWidth returns true if the width value is bounded (not infinity).
-func isBoundedWidth(v float32) bool {
-	return v < geometry.Infinity
+	block := m.Break(text, available.Width, maxLines)
+	if block.Truncated && t.style.Overflow == TextOverflowEllipsis {
+		last := len(block.Lines) - 1
+		block.Lines[last] = m.Ellipsize(block.Lines[last], available.Width)
+	}
+	t.laidOut = textLayout{text: text, style: t.style, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width, cut: block.Truncated && t.style.Overflow != TextOverflowEllipsis}
 }
 
 // Mount creates signal bindings for push-based invalidation.
@@ -393,8 +579,14 @@ func (t *TextWidget) Mount(ctx widget.Context) {
 		return
 	}
 	if t.contentSignal != nil {
-		b := state.BindToScheduler(t.contentSignal, t, sched)
+		b := state.BindToSchedulerLayout(t.contentSignal, t, sched)
 		t.AddBinding(b)
+	}
+	if t.effectsSignal != nil {
+		t.AddBinding(state.BindToScheduler(t.effectsSignal, t, sched))
+	}
+	if t.antialiasSignal != nil {
+		t.AddBinding(state.BindToScheduler(t.antialiasSignal, t, sched))
 	}
 }
 
@@ -402,11 +594,13 @@ func (t *TextWidget) Mount(ctx widget.Context) {
 // Implements [widget.Lifecycle].
 func (t *TextWidget) Unmount() {
 	// Bindings are cleaned up automatically by WidgetBase.CleanupBindings().
+	t.painter = render.EffectPainter{} // its pictures are large
 }
 
 // Compile-time interface checks.
 var (
-	_ widget.Widget    = (*TextWidget)(nil)
-	_ a11y.Accessible  = (*TextWidget)(nil)
-	_ widget.Lifecycle = (*TextWidget)(nil)
+	_ widget.Widget          = (*TextWidget)(nil)
+	_ a11y.Accessible        = (*TextWidget)(nil)
+	_ widget.Lifecycle       = (*TextWidget)(nil)
+	_ widget.PaintOverflower = (*TextWidget)(nil)
 )

@@ -4,11 +4,11 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/core/dropdown"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/dropdown"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Construction Tests ---
@@ -243,6 +243,26 @@ func TestSetSelectedIndex_OutOfRange(t *testing.T) {
 
 	if dd.SelectedIndex() != 1 {
 		t.Errorf("SelectedIndex should remain 1, got %d", dd.SelectedIndex())
+	}
+}
+
+// The dropdown shows what the application sets in the signal later, also right
+// after the user has picked something else.
+func TestSelectedSignal_FollowsTheApplication(t *testing.T) {
+	sig := state.NewSignal(0)
+	d := dropdown.New(dropdown.Items("a", "b", "c"), dropdown.SelectedSignal(sig))
+	sig.Set(2)
+	if d.SelectedIndex() != 2 || d.SelectedValue() != "c" {
+		t.Errorf("shows %d %q, want c", d.SelectedIndex(), d.SelectedValue())
+	}
+	d.SetSelectedIndex(1)
+	sig.Set(2)
+	if d.SelectedValue() != "c" {
+		t.Errorf("shows %q after a pick that was undone", d.SelectedValue())
+	}
+	sig.Set(-1)
+	if d.SelectedIndex() != -1 {
+		t.Errorf("shows %d, want nothing", d.SelectedIndex())
 	}
 }
 

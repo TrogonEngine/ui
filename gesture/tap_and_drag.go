@@ -3,8 +3,8 @@ package gesture
 import (
 	"time"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // tapDragState tracks the state machine of a TapAndDragRecognizer.

@@ -1,6 +1,6 @@
 package material3
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // ColorScheme holds all Material 3 color roles.
 //

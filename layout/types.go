@@ -1,7 +1,7 @@
 package layout
 
 import (
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // NodeID identifies a node in the layout tree.

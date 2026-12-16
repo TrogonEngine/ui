@@ -3,13 +3,14 @@ package desktop
 import (
 	"image"
 	"math"
+	"slices"
 	"testing"
 	"unsafe"
 
-	"github.com/gogpu/gg/scene"
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/compositor"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/compositor"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // dummyScene returns a non-nil scene for isBoundaryClean tests.
@@ -288,6 +289,35 @@ func TestDamageRects_RootDirty_SetsRootTextureChanged(t *testing.T) {
 	}
 	if len(rl.frameDamageRects) != 0 {
 		t.Errorf("frameDamageRects should be empty for root (got %d rects)", len(rl.frameDamageRects))
+	}
+}
+
+// A boundary whose content painted further out in the last frame also changes
+// the pixels there.
+func TestDamageRects_SmallerThanBefore(t *testing.T) {
+	var e boundaryTexEntry
+	large, small := image.Rect(0, 0, 100, 60), image.Rect(20, 20, 80, 40)
+	for i, tt := range []struct {
+		rect image.Rectangle
+		want []image.Rectangle
+	}{
+		{large, []image.Rectangle{large}},
+		{small, []image.Rectangle{small, large}},
+		{small, []image.Rectangle{small}},
+		{large, []image.Rectangle{large}},
+	} {
+		if got := e.show(tt.rect); !slices.Equal(got, tt.want) {
+			t.Errorf("frame %d changes %v, want %v", i, got, tt.want)
+		}
+	}
+}
+
+func TestBlitPosition(t *testing.T) {
+	for _, tt := range []struct{ at, scale, want float64 }{{11.4, 1, 11}, {11, 1.5, 34.0 / 3}, {11, 2, 11}, {11.3, 2, 11.5}, {7, 0, 7}} {
+		x, y := blitPosition(geometry.Pt(float32(tt.at), float32(tt.at)), tt.scale)
+		if math.Abs(x-tt.want) > 1e-5 || x != y {
+			t.Errorf("%v at scale %v goes to %v, want %v", tt.at, tt.scale, x, tt.want)
+		}
 	}
 }
 
@@ -666,5 +696,27 @@ func TestZeroClipRect_Intersects(t *testing.T) {
 					screenRect, got, tt.want)
 			}
 		})
+	}
+}
+
+// A boundary that becomes empty, such as a text that is hidden letter by
+// letter, leaves no texture behind, and the window is drawn again there.
+func TestEmptyBoundary_DropsTexture(t *testing.T) {
+	released := 0
+	rl, _ := newScaleSyncRenderLoop(t, 1.5, &released)
+	rl.boundaryTextures[2].shown = image.Rect(11, 20, 31, 40)
+	pic := compositor.NewPictureLayer()
+	pic.SetBoundaryCacheKey(2)
+	pic.SetSize(20, 20)
+	pic.SetScreenOrigin(geometry.Pt(11, 20))
+	pic.SetPicture(dummyScene())
+	for range 2 {
+		rl.renderSingleBoundaryFromLayer(pic, rl.canvas.Context())
+	}
+	if rl.boundaryTextures[2] != nil || released != 1 {
+		t.Errorf("the texture is still there, or was released %d times", released)
+	}
+	if want := []image.Rectangle{image.Rect(16, 30, 47, 60)}; !slices.Equal(rl.frameDamageRects, want) {
+		t.Errorf("the damage is %v, want %v", rl.frameDamageRects, want)
 	}
 }

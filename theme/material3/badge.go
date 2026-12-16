@@ -1,8 +1,8 @@
 package material3
 
 import (
-	"github.com/gogpu/ui/core/badge"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/badge"
+	"github.com/trogonengine/ui/widget"
 )
 
 // BadgePainter renders badges using Material 3 design tokens.

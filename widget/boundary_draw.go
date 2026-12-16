@@ -1,7 +1,7 @@
 package widget
 
 import (
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // SceneRecorder creates a recording Canvas that writes draw commands into a
@@ -68,7 +68,7 @@ type boundaryWidget interface {
 //
 // This is called from drawTreeRecursive when the widget is a boundary.
 // If no SceneRecorder factory is registered, falls back to normal draw.
-func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) { //nolint:gocyclo,cyclop // boundary recording is inherently complex (cache hit/miss, dirty callback, size change, screen origin, device scale)
+func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) { //nolint:gocyclo,cyclop,funlen // boundary recording is inherently complex (cache hit/miss, dirty callback, size change, screen origin, device scale)
 	bw, ok := w.(boundaryWidget)
 	if !ok || sceneRecorderFactory == nil {
 		// Fallback: draw normally without boundary caching.
@@ -116,7 +116,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 		// correct screen positions. Draw is NOT called on cache hit,
 		// so StampScreenOrigin inside Draw never runs.
 		StampScreenOrigin(w, canvas)
-		canvas.PushTransform(bounds.Min)
+		canvas.PushTransform(bounds.Min.Sub(sceneCorner(w)))
 		if dc, ok2 := canvas.(DamageController); ok2 {
 			dc.SetDamageTracking(false)
 		}
@@ -126,11 +126,8 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 		}
 		canvas.PopTransform()
 
-		// Flutter compositeFrame: even when parent is cache-hit, dirty
-		// child boundaries must still be re-recorded and replayed.
-		// Without this, animated children (spinner) inside a clean
-		// parent boundary would freeze after the first frame.
-		visitDirtyChildBoundaries(w, ctx, canvas, stats)
+		PlaceSkippedBoundaries(w)
+		drawChildBoundaries(w, ctx, canvas, stats, true)
 		return
 	}
 
@@ -141,25 +138,29 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	}
 	cachedScene.Reset()
 
-	recorder, cleanup := sceneRecorderFactory(cachedScene, width, height)
+	scale := float32(1)
+	if ctx != nil {
+		scale = ctx.Scale()
+	}
+	over := UpdateSceneOverflow(w, scale)
+	recorder, cleanup := sceneRecorderFactory(cachedScene, width+int(over.Horizontal()), height+int(over.Vertical()))
 	// Set screen-space base offset so StampScreenOrigin inside Draw computes
 	// correct screen positions for dirty.Collector. Without this, PushTransform
 	// (-bounds.Min) shifts TransformOffset to local coords → ScreenOrigin = (0,0)
 	// → overlay shows dirty regions at wrong positions.
 	// Flutter: PaintingContext carries offset from parent for screen-space mapping.
-	screenBase := canvas.TransformOffset().Add(canvas.ScreenOriginBase()).Add(bounds.Min)
+	screenBase := canvas.TransformOffset().Add(canvas.ScreenOriginBase()).Add(bounds.Min).Sub(over.TopLeft())
 	type screenBaseSetter interface{ SetScreenOriginBase(geometry.Point) }
 	if sbs, ok := recorder.(screenBaseSetter); ok {
 		sbs.SetScreenOriginBase(screenBase)
 	}
 	// Propagate device scale for HiDPI-aware SVG icon rasterization (ADR-026).
-	if ctx != nil {
-		if ds, ok := recorder.(DeviceScaler); ok {
-			ds.SetDeviceScale(ctx.Scale())
-		}
+	if ds, ok := recorder.(DeviceScaler); ok {
+		ds.SetDeviceScale(scale)
 	}
+	UseTextFonts(ctx, recorder)
 	StampScreenOrigin(w, canvas)
-	recorder.PushTransform(geometry.Pt(-bounds.Min.X, -bounds.Min.Y))
+	recorder.PushTransform(over.TopLeft().Sub(bounds.Min))
 
 	// Clear dirty BEFORE Draw so we can detect re-dirtying during Draw.
 	// Animated widgets (spinner) call SetNeedsRedraw(true) inside Draw
@@ -175,7 +176,7 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	if ds, ok := w.(dirtySuppressor); ok {
 		ds.SetSuppressDirtyCallback(true)
 	}
-	w.Draw(ctx, recorder)
+	RecordSkippedBoundaries(w, func() { w.Draw(ctx, recorder) })
 	if ds, ok := w.(dirtySuppressor); ok {
 		ds.SetSuppressDirtyCallback(false)
 	}
@@ -186,36 +187,18 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 	bw.SetCachedScene(cachedScene)
 
 	// Replay the freshly recorded scene into the parent canvas.
-	canvas.PushTransform(bounds.Min)
+	canvas.PushTransform(bounds.Min.Sub(over.TopLeft()))
 	canvas.ReplayScene(cachedScene)
 	canvas.PopTransform()
+	PlaceSkippedBoundaries(w)
+	drawChildBoundaries(w, ctx, canvas, stats, false)
 }
 
-// visitDirtyChildBoundaries walks the subtree looking for child boundaries
-// that are dirty and need re-recording. This is called after a parent
-// boundary cache-hit to ensure animated children (spinner) still update.
-//
-// Flutter compositeFrame walks the layer tree; clean layers use addRetained
-// while dirty layers re-compose. This function provides the same guarantee
-// at the DrawTree level: clean parent + dirty child = child still draws.
-func visitDirtyChildBoundaries(w Widget, ctx Context, canvas Canvas, stats *DrawStats) {
-	for _, child := range w.Children() {
-		if child == nil {
-			continue
-		}
-
-		if bw, ok := child.(boundaryWidget); ok && bw.IsRepaintBoundary() {
-			if bw.IsSceneDirty() || bw.CachedScene() == nil {
-				drawBoundaryWidget(child, ctx, canvas, stats)
-			} else {
-				// Child boundary is clean — still check ITS children
-				// for deeper dirty boundaries.
-				visitDirtyChildBoundaries(child, ctx, canvas, stats)
-			}
-			continue
-		}
-
-		// Non-boundary child: recurse looking for boundaries deeper.
-		visitDirtyChildBoundaries(child, ctx, canvas, stats)
+// sceneCorner returns how far the scene of a boundary begins before its
+// bounds.
+func sceneCorner(w Widget) geometry.Point {
+	if b, ok := w.(interface{ SceneOverflow() geometry.Insets }); ok {
+		return b.SceneOverflow().TopLeft()
 	}
+	return geometry.Point{}
 }

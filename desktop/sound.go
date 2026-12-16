@@ -1,8 +1,8 @@
 package desktop
 
 import (
-	"github.com/gogpu/gogpu/sound"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/platform/sound"
+	"github.com/trogonengine/ui/widget"
 )
 
 func init() {

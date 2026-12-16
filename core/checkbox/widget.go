@@ -1,11 +1,12 @@
 package checkbox
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // interactionState represents the current user interaction state.
@@ -101,7 +102,7 @@ func (w *Widget) IsFocusable() bool {
 }
 
 // Layout calculates the checkbox's preferred size within the given constraints.
-func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	// Query LayoutMetrics from painter (type assert with default fallback).
 	lm := resolveCheckboxLayoutMetrics(w.painter)
 
@@ -115,8 +116,7 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 
 	label := w.cfg.ResolvedLabel()
 	if label != "" {
-		textWidth := float32(len(label)) * fontSize * charWidthRatio
-		totalWidth += gap + textWidth
+		totalWidth += gap + render.TextWidth(ctx, label, fontSize, false)
 	}
 
 	// Ensure minimum height.
@@ -128,9 +128,10 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	return constraints.Constrain(preferred)
 }
 
-// charWidthRatio is an approximate ratio of character width to font size
-// for text width estimation in layout.
-const charWidthRatio float32 = 0.55
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
 
 // minHeight is the minimum checkbox height for comfortable touch targets.
 const minHeight float32 = 24

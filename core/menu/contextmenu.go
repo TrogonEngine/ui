@@ -1,9 +1,9 @@
 package menu
 
 import (
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ContextMenu is a floating popup menu shown at a specific position,
@@ -54,7 +54,7 @@ func (cm *ContextMenu) Show(ctx widget.Context, position geometry.Point) {
 
 	cm.open = true
 
-	panel := newMenuPanel(cm.items, cm.painter, func(item *MenuItem) {
+	panel := newMenuPanel(ctx, cm.items, cm.painter, func(item *MenuItem) {
 		cm.Hide(ctx)
 		if item != nil && item.OnAction != nil {
 			item.OnAction()
@@ -64,7 +64,7 @@ func (cm *ContextMenu) Show(ctx widget.Context, position geometry.Point) {
 	})
 
 	// Position at the given point, clamping to viewport.
-	menuSz := menuSize(cm.items)
+	menuSz := menuSize(ctx, cm.items)
 	windowSize := ctx.WindowSize()
 
 	// Create a zero-size anchor at the click position.

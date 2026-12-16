@@ -40,6 +40,11 @@
 //
 //	label := primitives.Text("Hello").FontSize(16).Bold()
 //
+// Text wraps to the width its parent offers and grows in height. Limit it with
+// [TextWidget.MaxLines], and mark cut-off text with [TextWidget.Ellipsis].
+//
+//	summary := primitives.Text(description).MaxLines(3).Ellipsis()
+//
 //	counter := state.NewSignal(0)
 //	dynamic := primitives.TextFn(func() string {
 //	    return fmt.Sprintf("Count: %d", counter.Get())

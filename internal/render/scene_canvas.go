@@ -5,12 +5,10 @@ import (
 	"image/draw"
 	"math"
 
-	"github.com/gogpu/gg"
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/gg/text"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/theme/font"
-	"github.com/gogpu/ui/widget"
+	gg "github.com/trogonengine/canvas"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // SceneCanvas implements [widget.Canvas] by recording drawing commands into
@@ -33,6 +31,9 @@ type SceneCanvas struct {
 	clipStack []geometry.Rect
 	// Current clip bounds (intersection of all pushed clips).
 	currentClip geometry.Rect
+	// Those of the pushed clips alone, without the edge of the scene.
+	pushedStack []geometry.Rect
+	pushedClip  geometry.Rect
 
 	// Transform stack: stores cumulative offsets for each PushTransform.
 	transformStack []geometry.Point
@@ -51,6 +52,9 @@ type SceneCanvas struct {
 	// Follows the Qt6/Chromium/IntelliJ pattern (ADR-026).
 	// A value <= 0 is treated as 1.0.
 	deviceScale float32
+
+	// Fonts of text that names none, and fallback for all text.
+	textFonts widget.TextFonts
 }
 
 // NewSceneCanvas creates a new SceneCanvas that records drawing commands
@@ -308,84 +312,25 @@ func (c *SceneCanvas) DrawLine(from, to geometry.Point, color widget.Color, stro
 	c.sc.Stroke(style, scene.IdentityAffine(), brush, shape)
 }
 
-// DrawText draws text within the given bounding rectangle using vector paths.
-//
-// Text is rendered via scene.DrawText which converts glyph outlines to vector
-// Fill paths in the scene — scalable, resolution-independent, and enterprise-
-// quality. No bitmap capture or temporary gg.Context needed.
-//
-// Alignment is handled by measuring the text advance and computing the x offset
-// before calling scene.DrawText with the final position.
+// SetTextFonts implements [widget.TextFontSetter].
+func (c *SceneCanvas) SetTextFonts(fonts widget.TextFonts) { c.textFonts = fonts }
+
+// TextFonts implements [widget.TextFontSetter].
+func (c *SceneCanvas) TextFonts() widget.TextFonts { return c.textFonts }
+
+// DrawText draws text within the given bounding rectangle, in the family and
+// with the fallback of [SceneCanvas.TextFonts]. See [SceneCanvas.DrawStyledText].
 func (c *SceneCanvas) DrawText(s string, bounds geometry.Rect, fontSize float32, color widget.Color, bold bool, align widget.TextAlign) {
-	if s == "" {
-		return
-	}
-
-	bounds = c.applyTransform(bounds)
-	if !c.isVisible(bounds) {
-		return
-	}
-
-	if bounds.Width() <= 0 || bounds.Height() <= 0 {
-		return
-	}
-
-	// Resolve font face.
-	ensureDefaultFonts()
-	source := defaultRegular
-	if bold {
-		source = defaultBold
-	}
-	if source == nil {
-		return
-	}
-
-	face := source.Face(float64(fontSize))
-
-	// Calculate baseline Y by centering text vertically within bounds.
-	// Same logic as Canvas.DrawText (canvas.go) for visual consistency.
-	metrics := face.Metrics()
-	textHeight := metrics.Ascent + metrics.Descent
-	baselineY := math.Round(float64(bounds.Min.Y) + (float64(bounds.Height())-textHeight)/2 + metrics.Ascent)
-
-	// Calculate x position based on alignment using text.Measure for
-	// standalone measurement (no gg.Context needed).
-	tw, _ := text.Measure(s, face)
-	available := float64(bounds.Width())
-	x := float64(bounds.Min.X)
-	if tw < available {
-		x += (available - tw) * align.Float64()
-	}
-	x = math.Round(x)
-
-	// Record text as vector glyph outlines into the scene.
-	brush := scene.SolidBrush(ToGGColor(color))
-	_ = c.sc.DrawText(s, face, float32(x), float32(baselineY), brush)
+	c.DrawStyledText(s, bounds, widget.TextStyle{FontSize: fontSize, Bold: bold, Color: color, Align: align})
 }
 
 // MeasureText returns the width in pixels of the given text string
 // when rendered at the specified font size and weight.
 //
-// Uses text.Measure from the gg text package for accurate, standalone
-// measurement — no gg.Context required.
+// The result is the advance of the shaped run, which is what
+// [SceneCanvas.DrawText] records.
 func (c *SceneCanvas) MeasureText(s string, fontSize float32, bold bool) float32 {
-	if s == "" {
-		return 0
-	}
-
-	ensureDefaultFonts()
-	source := defaultRegular
-	if bold {
-		source = defaultBold
-	}
-	if source != nil {
-		face := source.Face(float64(fontSize))
-		w, _ := text.Measure(s, face)
-		return float32(w)
-	}
-
-	// Fallback: approximate with average character width.
-	return float32(len([]rune(s))) * fontSize * 0.5
+	return c.MeasureStyledText(s, widget.TextStyle{FontSize: fontSize, Bold: bold})
 }
 
 // CaretOffsets implements [widget.TextCaretPositioner]. It returns the caret
@@ -393,14 +338,18 @@ func (c *SceneCanvas) MeasureText(s string, fontSize float32, bold bool) float32
 // from the shaped form of the whole string — the same [text.Shape] run
 // [scene.Scene.DrawText] positions the recorded glyphs from.
 func (c *SceneCanvas) CaretOffsets(s string, fontSize float32, bold bool) []float32 {
-	return caretOffsets(defaultCaretFace(fontSize, bold), s, fontSize)
+	return resolveTextFaces(widget.TextStyle{FontSize: fontSize, Bold: bold}, c.textFonts).caretOffsets(s)
 }
 
 // DrawStyledText draws text within the given bounding rectangle using
-// a font resolved from the global [FontRegistry]. This enables rendering
+// fonts resolved from the global [FontRegistry]. This enables rendering
 // with custom fonts (CJK, icon fonts, etc.) loaded via the plugin system.
 //
-// If the FontFamily is empty or not found, the default Inter font is used.
+// An empty FontFamily means the one in [SceneCanvas.TextFonts]. If no family is
+// chosen or it is not registered, the default Inter font is used.
+//
+// The scene holds the shaped glyphs of each single-font run, which renderers
+// resolve to pixels at playback, so the text stays sharp at any scale.
 func (c *SceneCanvas) DrawStyledText(s string, bounds geometry.Rect, style widget.TextStyle) {
 	if s == "" {
 		return
@@ -415,72 +364,44 @@ func (c *SceneCanvas) DrawStyledText(s string, bounds geometry.Rect, style widge
 		return
 	}
 
-	source := resolveStyledFontSource(style)
-	if source == nil {
+	faces := resolveTextFaces(style, c.textFonts)
+	if faces.face == nil {
 		return
 	}
+	runs := faces.runs(s)
+	x, baseline := faces.origin(float64(bounds.Min.X), float64(bounds.Min.Y),
+		float64(bounds.Width()), float64(bounds.Height()), shapedWidth(runs), style.Align)
 
-	face := source.Face(float64(style.FontSize))
-
-	// Calculate baseline Y by centering text vertically within bounds.
-	metrics := face.Metrics()
-	textHeight := metrics.Ascent + metrics.Descent
-	baselineY := math.Round(float64(bounds.Min.Y) + (float64(bounds.Height())-textHeight)/2 + metrics.Ascent)
-
-	// Calculate x position based on alignment.
-	tw, _ := text.Measure(s, face)
-	available := float64(bounds.Width())
-	x := float64(bounds.Min.X)
-	if tw < available {
-		x += (available - tw) * style.Align.Float64()
-	}
-	x = math.Round(x)
-
-	// Record text as vector glyph outlines into the scene.
 	brush := scene.SolidBrush(ToGGColor(style.Color))
-	_ = c.sc.DrawText(s, face, float32(x), float32(baselineY), brush)
+	for i, run := range runs {
+		_ = c.sc.DrawText(run.text, run.face, float32(x), float32(baseline), brush)
+		if i < len(runs)-1 {
+			x += run.shapedWidth()
+		}
+	}
+}
+
+// shapedWidth returns the width [SceneCanvas] records the runs with.
+func shapedWidth(runs []textRun) float64 {
+	var w float64
+	for _, run := range runs {
+		w += run.shapedWidth()
+	}
+	return w
 }
 
 // MeasureStyledText returns the width in pixels of the given text string
-// when rendered with the specified [widget.TextStyle]. The font is resolved
-// from the global [FontRegistry].
+// when rendered with the specified [widget.TextStyle]. Fonts are resolved as
+// [SceneCanvas.DrawStyledText] does.
 func (c *SceneCanvas) MeasureStyledText(s string, style widget.TextStyle) float32 {
 	if s == "" {
 		return 0
 	}
-
-	source := resolveStyledFontSource(style)
-	if source != nil {
-		face := source.Face(float64(style.FontSize))
-		w, _ := text.Measure(s, face)
-		return float32(w)
+	faces := resolveTextFaces(style, c.textFonts)
+	if faces.face == nil {
+		return float32(len([]rune(s))) * style.FontSize * approxCharWidthRatio
 	}
-
-	// Fallback: approximate with average character width.
-	return float32(len([]rune(s))) * style.FontSize * 0.5
-}
-
-// resolveStyledFontSource resolves a [text.FontSource] from a [widget.TextStyle]
-// using the global [FontRegistry]. Shared by Canvas and SceneCanvas.
-func resolveStyledFontSource(style widget.TextStyle) *text.FontSource {
-	reg := GlobalFontRegistry()
-
-	family := style.FontFamily
-	if family == "" {
-		family = defaultFontFamily
-	}
-
-	weight := font.Regular
-	if style.Bold {
-		weight = font.Bold
-	}
-
-	fontStyle := font.Normal
-	if style.Italic {
-		fontStyle = font.Italic
-	}
-
-	return reg.Resolve(family, weight, fontStyle)
+	return float32(shapedWidth(faces.runs(s)))
 }
 
 // DrawImage draws an image at the specified position.
@@ -499,12 +420,29 @@ func (c *SceneCanvas) DrawImage(img image.Image, at geometry.Point) {
 		return
 	}
 
-	w := imgBounds.Dx()
-	h := imgBounds.Dy()
-	rgba := imageToRGBA(img)
-	scImg := scene.NewImage(w, h)
-	scImg.Data = rgba.Pix
-	c.sc.DrawImage(scImg, scene.TranslateAffine(at.X, at.Y))
+	c.sc.DrawImage(sceneImage(img), scene.TranslateAffine(at.X, at.Y))
+}
+
+// DrawScaledImage draws an image with scale pixels for each point, its corner
+// on the pixel of the display nearest to at. The scene shares the pixels of an
+// *image.RGBA.
+func (c *SceneCanvas) DrawScaledImage(img image.Image, at geometry.Point, scale float32) {
+	if img == nil || scale <= 0 {
+		return
+	}
+	r := scaledImageRect(img, at.Add(c.currentOffset), scale, c.DeviceScale())
+	if !c.isVisible(r) {
+		return
+	}
+	c.sc.DrawImage(sceneImage(img), scene.NewAffine(1/scale, 0, r.Min.X, 0, 1/scale, r.Min.Y))
+}
+
+// sceneImage returns an image as a scene holds it, without a copy if it can.
+func sceneImage(img image.Image) *scene.Image {
+	b := img.Bounds()
+	s := scene.NewImage(b.Dx(), b.Dy())
+	s.Data = imageToRGBA(img).Pix
+	return s
 }
 
 // PushClip pushes a clipping rectangle onto the clip stack.
@@ -512,6 +450,12 @@ func (c *SceneCanvas) PushClip(r geometry.Rect) {
 	r = c.applyTransform(r)
 	c.clipStack = append(c.clipStack, c.currentClip)
 	c.currentClip = c.currentClip.Intersection(r)
+	c.pushedStack = append(c.pushedStack, c.pushedClip)
+	if len(c.pushedStack) == 1 {
+		c.pushedClip = r
+	} else {
+		c.pushedClip = c.pushedClip.Intersection(r)
+	}
 
 	clipShape := scene.NewRectShape(r.Min.X, r.Min.Y, r.Width(), r.Height())
 	c.sc.PushClip(clipShape)
@@ -536,6 +480,8 @@ func (c *SceneCanvas) PopClip() {
 	lastIdx := len(c.clipStack) - 1
 	c.currentClip = c.clipStack[lastIdx]
 	c.clipStack = c.clipStack[:lastIdx]
+	c.pushedClip = c.pushedStack[lastIdx]
+	c.pushedStack = c.pushedStack[:lastIdx]
 
 	c.sc.PopClip()
 }
@@ -590,6 +536,13 @@ func (c *SceneCanvas) ClipBounds() geometry.Rect {
 	return c.currentClip
 }
 
+// PushedClip returns the intersection of the pushed clips, which unlike
+// [SceneCanvas.ClipBounds] can be larger than the scene. It returns false if
+// there are none.
+func (c *SceneCanvas) PushedClip() (geometry.Rect, bool) {
+	return c.pushedClip, len(c.pushedStack) > 0
+}
+
 // ReplayScene merges a child scene into this canvas's parent scene
 // with translation offset. This is the scene-concatenation path (ADR-007)
 // used when a RepaintBoundary replays its cached display list inside
@@ -606,7 +559,26 @@ func (c *SceneCanvas) ReplayScene(s widget.SceneCache) {
 	if !ok || sc.IsEmpty() {
 		return
 	}
-	c.sc.AppendWithTranslation(sc, c.currentOffset.X, c.currentOffset.Y)
+	// On whole pixels of the display, or pictures in the scene would blur.
+	dx, dy := float32(snapTo(c.currentOffset.X, c.DeviceScale())), float32(snapTo(c.currentOffset.Y, c.DeviceScale()))
+	before := len(c.sc.Encoding().Transforms())
+	c.sc.AppendWithTranslation(sc, dx, dy)
+
+	// gg moves everything but images.
+	moved := c.sc.Encoding().Transforms()[before:]
+	for _, tag := range sc.Encoding().Tags() {
+		if tag != scene.TagImage && tag != scene.TagTransform {
+			continue
+		}
+		if len(moved) == 0 {
+			return
+		}
+		if tag == scene.TagImage {
+			moved[0].C += dx
+			moved[0].F += dy
+		}
+		moved = moved[1:]
+	}
 }
 
 // --- Internal helpers ---
@@ -657,10 +629,10 @@ func (c *SceneCanvas) isVisible(r geometry.Rect) bool {
 // imageToRGBA converts an image.Image to *image.RGBA.
 // If the image is already *image.RGBA, it is returned directly.
 func imageToRGBA(img image.Image) *image.RGBA {
-	if rgba, ok := img.(*image.RGBA); ok {
+	bounds := img.Bounds()
+	if rgba, ok := img.(*image.RGBA); ok && rgba.Stride == 4*bounds.Dx() {
 		return rgba
 	}
-	bounds := img.Bounds()
 	rgba := image.NewRGBA(bounds)
 	draw.Draw(rgba, bounds, img, bounds.Min, draw.Src)
 	return rgba
@@ -825,3 +797,6 @@ var _ widget.SVGRenderer = (*SceneCanvas)(nil)
 
 // Verify SceneCanvas implements widget.StyledTextDrawer.
 var _ widget.StyledTextDrawer = (*SceneCanvas)(nil)
+
+// Verify SceneCanvas implements widget.TextFontSetter.
+var _ widget.TextFontSetter = (*SceneCanvas)(nil)

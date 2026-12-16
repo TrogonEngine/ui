@@ -4,9 +4,9 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/core/scrollview"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/scrollview"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestScrollbarPainter_NilTheme(t *testing.T) {

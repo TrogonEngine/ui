@@ -3,11 +3,11 @@ package splitview
 import (
 	"time"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Orientation controls how the two panels are arranged.
@@ -312,6 +312,11 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	w.layoutChild(ctx, w.cfg.second, secondRect)
 
 	return size
+}
+
+// LayoutFlex makes the widget take the space its container has.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexFill
 }
 
 // Default viewport dimensions used as fallback.

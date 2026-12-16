@@ -5,7 +5,7 @@
 // compositors (e.g. [github.com/gogpu/compose]), PDF/image export, and CI
 // pipelines.
 //
-// The renderer uses CPU-only rasterization via [github.com/gogpu/gg].
+// The renderer uses CPU-only rasterization via [github.com/trogonengine/canvas].
 // The default theme provides dark text for light surfaces. Pass [WithTheme]
 // to select a design system explicitly.
 //

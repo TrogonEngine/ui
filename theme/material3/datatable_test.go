@@ -4,9 +4,9 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/core/datatable"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/datatable"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestDataTablePainter_CompileTimeCheck(t *testing.T) {

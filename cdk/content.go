@@ -1,6 +1,6 @@
 package cdk
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Content renders user-supplied content given a context of type C.
 // The context provides information from the host widget (selection state,

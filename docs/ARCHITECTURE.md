@@ -173,7 +173,10 @@
 | `registry/` | Widget registry | `Registry`, `Category`, widget/context/canvas type aliases |
 | `plugin/` | Plugin system | `Plugin`, `Manager`, `PluginContext`, `Dependency`, `AssetLoader` |
 | `render/` | Public Canvas factory | `NewCanvas` (wraps internal/render) |
-| `offscreen/` | Headless widget rendering (no GPU/window) | `Renderer`, `NewRenderer`, `WithTheme`, `WithScale`, `WithBackground` |
+| `offscreen/` | Headless widget rendering (no GPU/window) | `Renderer`, `NewRenderer`, `Window`, `WithTheme`, `WithScale`, `WithBackground` |
+| `screen/` | Layouts in `.screen` files, reloaded on save ([guide](SCREENS.md)) | `Screen`, `Open`, `Options`, `Data`, `Library`, `Look` |
+| `screen/designer/` | Visual editor for screen files | `Editor`, `Designer` |
+| `screen/game/` | Menus, HUD and forms over a game | `UI`, `Options`, `Files` |
 
 ### Internal Packages
 
@@ -340,7 +343,25 @@ type StyledTextDrawer interface {
 
 Both `Canvas` and `SceneCanvas` implement `StyledTextDrawer`. Widgets use type assertion (`if sd, ok := canvas.(widget.StyledTextDrawer); ok { ... }`), consistent with `ArcStroker`, `SVGFiller`, `DeviceScaler`, and `TextModeController`.
 
-Font resolution uses a global `FontRegistry` (process-singleton, RWMutex) with CSS weight matching and Inter fallback. Plugins register fonts via `ctx.Assets.LoadFont("name", data)` which auto-registers in the global registry. This follows the universal pattern from Flutter (`FontCollection`), Qt6 (`QFontDatabase`), and Iced (`FontSystem`).
+Font resolution uses a global `FontRegistry` (process-singleton, RWMutex) with CSS weight matching and Inter fallback. Plugins register fonts via `ctx.Assets.LoadFont("name", data)` which auto-registers in the global registry. This follows the universal pattern from Flutter (`FontCollection`), Qt6 (`QFontDatabase`), and Iced (`FontSystem`). An app registers the weights and styles of a family with `render.RegisterFontFamily`.
+
+Which registered fonts text uses is up to the theme, so it can differ between apps in one process:
+
+```go
+th := theme.DefaultDark()
+th.Typography.FontFamily = "Editor Sans"
+th.Typography.FontFallback = []string{"Noto Sans Arabic", "Noto Sans CJK"}
+uiApp := app.New(app.WithTheme(th))
+```
+
+`widget.TextFontsOf(ctx)` returns that choice, with any `ThemeScope` applied. Layout measures with it. Painters only see a `Canvas`, so `DrawTree`, boundary recording and `ThemeScope` set it on the canvas through `TextFontSetter`. Both sides split text into single-font runs in `internal/render/textfaces.go`: each grapheme cluster takes the first family that has its glyphs.
+
+| State | Scope |
+|-------|-------|
+| Registered families (`FontRegistry`) | Process |
+| Shaper (`text.SetShaper`) | Process |
+| `Typography.FontFamily`, `Typography.FontFallback` | Theme: app, window or `ThemeScope` |
+| `TextWidget.FontFamily` | Widget |
 
 ### Focusable Interface
 
@@ -564,8 +585,8 @@ Colors flow through a 4-level priority chain:
 ### Construction with Functional Options
 
 ```go
-import "github.com/gogpu/ui/core/button"
-import "github.com/gogpu/ui/theme/material3"
+import "github.com/trogonengine/ui/core/button"
+import "github.com/trogonengine/ui/theme/material3"
 
 // Generic button with M3 styling
 m3 := material3.New(widget.Hex(0x6750A4))
@@ -1536,10 +1557,10 @@ The `registry/` package provides a global registry for widget factories:
 
 | Dependency | Purpose | Version |
 |------------|---------|---------|
-| `github.com/gogpu/gg` | 2D graphics + vector icons + unified draw queue | v0.52.6 |
+| `github.com/trogonengine/canvas` | 2D graphics + vector icons + unified draw queue | v0.52.6 |
 | `github.com/gogpu/gpucontext` | Shared GPU interfaces (opaque struct tokens) | v0.31.3 |
-| `github.com/gogpu/gogpu` | Application framework, windowing, Browser/WASM (`desktop/` and examples) | v0.54.1 |
-| `github.com/gogpu/wgpu`, `github.com/gogpu/gputypes` | Software device for `desktop/` tests only | v0.34.9, v0.8.2 |
+| `github.com/trogonengine/platform` | Application framework, windowing, Browser/WASM (`desktop/` and examples) | v0.54.1 |
+| `github.com/trogonengine/gpu`, `github.com/gogpu/gputypes` | Software device for `desktop/` tests only | v0.34.9, v0.8.2 |
 | `github.com/coregx/signals` | Reactive state management | v0.1.1 |
 
 **Indirect:** gogpu/naga v0.21.4, golang.org/x/image v0.45.0, golang.org/x/text v0.41.0. `go.mod` is the source of truth.

@@ -1,11 +1,11 @@
 package titlebar
 
 import (
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/widget"
 )
 
 // WindowChrome provides window management operations.
@@ -270,6 +270,14 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 
 	w.SetBounds(geometry.FromPointSize(w.Position(), size))
 	return size
+}
+
+// LayoutFlex makes the widget take the width its container has.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
 }
 
 // layoutChildren calculates bounds for leading, center, and control button zones.

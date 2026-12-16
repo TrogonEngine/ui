@@ -4,11 +4,11 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/icon"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/icon"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Item Tests ---
@@ -1051,14 +1051,14 @@ func TestButtonItemWidth(t *testing.T) {
 
 	t.Run("icon only", func(t *testing.T) {
 		item := IconButton("A", icon.Add, nil)
-		if got := tb.buttonItemWidth(item); got != buttonItemSize {
+		if got := tb.buttonItemWidth(nil, item); got != buttonItemSize {
 			t.Errorf("width = %v, want %v", got, buttonItemSize)
 		}
 	})
 
 	t.Run("with label", func(t *testing.T) {
 		item := TextIconButton("Open File", icon.Menu, nil)
-		width := tb.buttonItemWidth(item)
+		width := tb.buttonItemWidth(nil, item)
 		if width <= buttonItemSize {
 			t.Errorf("width = %v, should be > %v for text+icon", width, buttonItemSize)
 		}
@@ -1066,7 +1066,7 @@ func TestButtonItemWidth(t *testing.T) {
 
 	t.Run("short label enforces min width", func(t *testing.T) {
 		item := TextIconButton("X", icon.Add, nil)
-		width := tb.buttonItemWidth(item)
+		width := tb.buttonItemWidth(nil, item)
 		if width < textButtonMinWidth {
 			t.Errorf("width = %v, should be >= %v", width, textButtonMinWidth)
 		}
@@ -1431,3 +1431,15 @@ func (c *mockCanvas) TransformOffset() geometry.Point              { return geom
 func (c *mockCanvas) ScreenOriginBase() geometry.Point             { return geometry.Point{} }
 func (c *mockCanvas) ClipBounds() geometry.Rect                    { return geometry.NewRect(0, 0, 10000, 10000) }
 func (c *mockCanvas) ReplayScene(_ widget.SceneCache)              {}
+
+func TestLayout_MeasuresLabel(t *testing.T) {
+	width := func(label string) float32 {
+		tb := New(Items(TextIconButton(label, icon.Menu, nil)))
+		tb.Layout(widget.NewContext(), geometry.Loose(geometry.Sz(1000, 40)))
+		return tb.itemStates[0].bounds.Width()
+	}
+	narrow, wide := width("iiiiiiiiiiii"), width("WWWWWWWWWWWW")
+	if wide < narrow+60 {
+		t.Errorf("wide label = %v, narrow label = %v: want glyph advances, not a per-rune estimate", wide, narrow)
+	}
+}

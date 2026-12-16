@@ -1,11 +1,11 @@
 package stripe
 
 import (
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/widget"
 )
 
 // interactionState represents the current user interaction state for a button.
@@ -154,6 +154,14 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	w.layoutButtons(size)
 	w.SetBounds(geometry.FromPointSize(w.Position(), size))
 	return size
+}
+
+// LayoutFlex makes the widget take the height its container has.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexRigid
+	}
+	return widget.FlexFill
 }
 
 // layoutButtons calculates bounds for all buttons in local coordinates.

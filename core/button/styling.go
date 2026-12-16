@@ -1,6 +1,6 @@
 package button
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Padding sets equal horizontal and vertical padding.
 // Returns the widget for method chaining.

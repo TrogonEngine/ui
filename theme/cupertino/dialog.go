@@ -1,9 +1,9 @@
 package cupertino
 
 import (
-	"github.com/gogpu/ui/core/dialog"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/dialog"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // DialogPainter renders dialogs using Apple HIG design tokens.
@@ -87,7 +87,7 @@ func (p DialogPainter) paintActions(canvas widget.Canvas, ps dialog.PaintState, 
 
 	for i := len(ps.Actions) - 1; i >= 0; i-- {
 		label := ps.Actions[i].Label
-		btnWidth := float32(len(label))*cupDlgActionCharWidth + cupDlgActionPaddingX*2
+		btnWidth := canvas.MeasureText(label, cupDlgActionFontSize, false) + cupDlgActionPaddingX*2
 		x -= btnWidth
 
 		btnBounds := geometry.NewRect(x, y, btnWidth, cupDlgActionHeight)
@@ -117,7 +117,6 @@ const (
 	cupDlgTitleFontSize   float32 = 17
 	cupDlgActionHeight    float32 = 44
 	cupDlgActionFontSize  float32 = 17
-	cupDlgActionCharWidth float32 = 9
 	cupDlgActionPaddingX  float32 = 12
 	cupDlgActionSpacing   float32 = 8
 	cupDlgTextAlignCenter         = widget.TextAlignCenter

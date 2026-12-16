@@ -3,12 +3,12 @@ package chip_test
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/chip"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/uitest"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/chip"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/uitest"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Construction & defaults ---
@@ -661,5 +661,14 @@ func TestKeyboard_RepeatEventIgnored(t *testing.T) {
 	repeat := event.NewKeyEvent(event.KeyRepeat, event.KeyEnter, 0, event.ModNone)
 	if c.Event(uitest.NewMockContext(), repeat) {
 		t.Error("key repeat event should not be consumed")
+	}
+}
+
+func TestLayout_MeasuresLabel(t *testing.T) {
+	width := func(label string) float32 {
+		return uitest.LayoutWidget(chip.New(chip.Label(label)), 1000, 100).Width
+	}
+	if narrow, wide := width("iiiiii"), width("WWWWWW"); wide < narrow+40 {
+		t.Errorf("WWWWWW = %v, iiiiii = %v: want glyph advances, not a per-rune estimate", wide, narrow)
 	}
 }

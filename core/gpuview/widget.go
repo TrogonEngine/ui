@@ -2,10 +2,10 @@ package gpuview
 
 import (
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Widget provides a GPU-rendered view for external content: 3D scenes, video,
@@ -16,6 +16,10 @@ import (
 // The widget is a RepaintBoundary for compositor isolation — re-rendering
 // the external content does not invalidate sibling widgets.
 //
+// The texture follows the laid-out size and the window scale factor; see
+// the package documentation for the contract between the widget and the
+// producer that renders into it.
+//
 // Widget implements [widget.Lifecycle] for GPU resource cleanup on unmount.
 type Widget struct {
 	widget.WidgetBase
@@ -25,10 +29,14 @@ type Widget struct {
 	release func()
 	dirty   bool
 
-	// initialized tracks whether the GPU texture has been created.
-	// Texture creation is deferred until the first Draw call when the
-	// Context's GPUTextureProvider is available.
-	initialized bool
+	// texWidth and texHeight are the texture size in physical pixels.
+	// Texture creation is deferred until Draw, when the Context's
+	// GPUTextureProvider and scale factor are available.
+	texWidth, texHeight int
+
+	// laidOut reports whether Layout has run, so ViewportSize can tell
+	// "not laid out yet" from "laid out to zero".
+	laidOut bool
 }
 
 // Verify interface compliance at compile time.
@@ -54,26 +62,28 @@ func New(opts ...Option) *Widget {
 	return w
 }
 
-// Layout returns the configured view size, constrained by the parent.
+// Layout returns the preferred [Size], constrained by the parent. A new
+// size invalidates the view so the next Draw resizes the texture.
 func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
 	preferred := geometry.Sz(float32(w.cfg.width), float32(w.cfg.height))
-	return constraints.Constrain(preferred)
+	size := constraints.Constrain(preferred)
+	w.laidOut = true
+	if size != w.Bounds().Size() {
+		w.Invalidate()
+	}
+	return size
 }
 
-// Draw renders the view content. On the first call, the GPU texture is
-// allocated via the Context's [widget.GPUTextureProvider]. On subsequent
-// calls, the OnRender callback is invoked only when the view is dirty
-// or in continuous mode.
+// Draw renders the view content. The GPU texture is allocated via the
+// Context's [widget.GPUTextureProvider] on the first call, and again
+// whenever the laid-out size or the scale factor changes. The OnRender
+// callback is invoked only when the view is dirty or in continuous mode.
 func (w *Widget) Draw(ctx widget.Context, _ widget.Canvas) {
 	if !w.IsVisible() {
 		return
 	}
 
-	// Deferred texture initialization: create GPU texture on first draw
-	// when the GPUTextureProvider is available via the Context.
-	if !w.initialized {
-		w.initTexture(ctx)
-	}
+	w.syncTexture(ctx)
 
 	// Skip rendering if texture was not created (headless, no GPU).
 	if w.texture.IsNil() {
@@ -132,9 +142,22 @@ func (w *Widget) Texture() gpucontext.TextureView {
 	return w.texture
 }
 
-// ViewportSize returns the configured view dimensions.
+// ViewportSize returns the size the texture is composited at, in logical
+// pixels: the laid-out size, or the preferred [Size] before the first
+// layout. Fractions of a pixel are dropped, as for every boundary.
 func (w *Widget) ViewportSize() (width, height int) {
-	return w.cfg.width, w.cfg.height
+	size := w.Bounds().Size()
+	if !w.laidOut && size.IsEmpty() {
+		return w.cfg.width, w.cfg.height
+	}
+	return int(size.Width), int(size.Height)
+}
+
+// TextureSize returns the size of the current texture in physical pixels:
+// [Widget.ViewportSize] times the window scale factor, rounded to the
+// nearest pixel. It returns 0, 0 while no texture is allocated.
+func (w *Widget) TextureSize() (width, height int) {
+	return w.texWidth, w.texHeight
 }
 
 // IsContinuous reports whether the view renders every frame.
@@ -158,7 +181,7 @@ func (w *Widget) Release() {
 		w.release = nil
 	}
 	w.texture = gpucontext.TextureView{}
-	w.initialized = false
+	w.texWidth, w.texHeight = 0, 0
 }
 
 // Accessible returns accessibility information for the view.
@@ -166,21 +189,29 @@ func (w *Widget) Accessible() a11y.Accessible {
 	return &viewAccessible{}
 }
 
-// initTexture creates the GPU texture via the Context's GPUTextureProvider.
-func (w *Widget) initTexture(ctx widget.Context) {
+// syncTexture makes the texture match the viewport size times the scale
+// factor, allocating it via the Context's GPUTextureProvider. A new texture
+// is reported through OnResize and marks the view dirty. Allocation is
+// retried on the next Draw if the provider is missing or fails.
+func (w *Widget) syncTexture(ctx widget.Context) {
+	vw, vh := w.ViewportSize()
+	pw, ph := physicalSize(vw, vh, contextScale(ctx))
+	if !w.texture.IsNil() && pw == w.texWidth && ph == w.texHeight {
+		return
+	}
+	w.Release()
+	if pw <= 0 || ph <= 0 {
+		return
+	}
+
 	provider, ok := ctx.(widget.GPUTextureProvider)
 	if !ok {
 		return
 	}
-
-	texAny, release := provider.CreateGPUTexture(w.cfg.width, w.cfg.height)
-	if texAny == nil {
-		return
-	}
-
+	texAny, release := provider.CreateGPUTexture(pw, ph)
 	tex, ok := texAny.(gpucontext.TextureView)
-	if !ok {
-		// Unexpected type — release if possible and bail.
+	if !ok || tex.IsNil() {
+		// No GPU, or an unexpected type: release if possible and bail.
 		if release != nil {
 			release()
 		}
@@ -189,7 +220,28 @@ func (w *Widget) initTexture(ctx widget.Context) {
 
 	w.texture = tex
 	w.release = release
-	w.initialized = true
+	w.texWidth, w.texHeight = pw, ph
+	w.dirty = true
+	if w.cfg.onResize != nil {
+		w.cfg.onResize(pw, ph)
+	}
+}
+
+// contextScale returns the context's scale factor, or 1 without one.
+func contextScale(ctx widget.Context) float64 {
+	if ctx == nil {
+		return 1
+	}
+	if s := float64(ctx.Scale()); s > 0 {
+		return s
+	}
+	return 1
+}
+
+// physicalSize converts a logical size to physical pixels, rounding to the
+// nearest pixel the same way the render loop sizes boundary textures.
+func physicalSize(w, h int, scale float64) (int, int) {
+	return int(float64(w)*scale + 0.5), int(float64(h)*scale + 0.5)
 }
 
 // viewAccessible provides accessibility info for the GPU view widget.

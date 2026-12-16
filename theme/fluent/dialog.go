@@ -1,9 +1,9 @@
 package fluent
 
 import (
-	"github.com/gogpu/ui/core/dialog"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/dialog"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // DialogPainter renders dialogs using Fluent Design tokens.
@@ -86,7 +86,7 @@ func (p DialogPainter) paintActions(canvas widget.Canvas, ps dialog.PaintState, 
 
 	for i := len(ps.Actions) - 1; i >= 0; i-- {
 		label := ps.Actions[i].Label
-		btnWidth := float32(len(label))*flDialogActionCharWidth + flDialogActionPaddingX*2
+		btnWidth := canvas.MeasureText(label, flDialogActionFontSize, false) + flDialogActionPaddingX*2
 		x -= btnWidth
 
 		btnBounds := geometry.NewRect(x, y, btnWidth, flDialogActionHeight)
@@ -105,7 +105,6 @@ const (
 	flDialogTitleFontSize   float32 = 20
 	flDialogActionHeight    float32 = 32
 	flDialogActionFontSize  float32 = 14
-	flDialogActionCharWidth float32 = 8
 	flDialogActionPaddingX  float32 = 12
 	flDialogActionSpacing   float32 = 8
 	flDialogMaxWidth        float32 = 560

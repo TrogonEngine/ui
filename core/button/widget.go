@@ -1,11 +1,13 @@
 package button
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/textfx"
+	"github.com/trogonengine/ui/widget"
 )
 
 // interactionState represents the current user interaction state.
@@ -35,13 +37,16 @@ type Widget struct {
 	cfg     config
 	state   interactionState
 	painter Painter
+	label   render.EffectPainter // of a label with effects
 
 	// Gesture recognizer for click handling (ADR-049).
 	clickRec *gesture.ClickRecognizer
 
 	// Styling overrides set via fluent methods.
-	paddingX float32
-	paddingY float32
+	paddingX           float32
+	paddingY           float32
+	textNeeds, textHas float32 // widths of the label and the button, of the last layout
+
 	minWidth float32
 	maxWidth float32
 }
@@ -111,7 +116,7 @@ func (w *Widget) IsFocusable() bool {
 }
 
 // Layout calculates the button's preferred size within the given constraints.
-func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	// Query LayoutMetrics from painter (type assert with default fallback).
 	lm := resolveButtonLayoutMetrics(w.painter)
 
@@ -119,9 +124,8 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	fontSize := lm.ButtonFontSize(w.cfg.size)
 	padX, padY := lm.ButtonPadding(w.cfg.size)
 
-	// Estimate text width: approximate at ~7px per character for medium font.
-	text := w.cfg.ResolvedText()
-	textWidth := float32(len(text)) * fontSize * charWidthRatio
+	// Some painters draw filled buttons in bold, the wider weight.
+	textWidth := render.TextWidth(ctx, w.cfg.ResolvedText(), fontSize, w.cfg.variant == Filled)
 
 	totalWidth := textWidth + padX*2
 	totalHeight := height
@@ -139,16 +143,33 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 		totalHeight = padY * 2
 	}
 
-	preferred := geometry.Sz(totalWidth, totalHeight)
-	return constraints.Constrain(preferred)
+	size := constraints.Constrain(geometry.Sz(totalWidth, totalHeight))
+	w.textNeeds, w.textHas = textWidth, size.Width
+	return size
 }
 
-// charWidthRatio is an approximate ratio of character width to font size
-// for text width estimation in layout.
-const charWidthRatio float32 = 0.55
+// LayoutProblems reports a label that is wider than the button.
+// [widget.LayoutProblems] collects it.
+func (w *Widget) LayoutProblems() []widget.LayoutProblem {
+	if w.textNeeds <= w.textHas+.5 {
+		return nil
+	}
+	return []widget.LayoutProblem{{Widget: w, Child: w, Kind: widget.ProblemTextCut, Horizontal: true, Need: w.textNeeds, Have: w.textHas}}
+}
+
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
 
 // Draw renders the button to the canvas.
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
+	var label *labelCanvas
+	effects, settings := w.cfg.ResolvedEffects(), w.cfg.textSettings(ctx)
+	if len(effects) > 0 || settings.Antialias != textfx.Normal {
+		label = &labelCanvas{w: w, ctx: ctx, effects: effects, settings: settings, Canvas: canvas}
+		canvas = label
+	}
 	w.painter.PaintButton(canvas, PaintState{
 		Text:       w.cfg.ResolvedText(),
 		Variant:    w.cfg.variant,
@@ -161,6 +182,9 @@ func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 		Background: w.cfg.background,
 		Radius:     w.cfg.rounded,
 	})
+	if label == nil || !label.drawn {
+		w.label.Plain()
+	}
 }
 
 // Event handles an input event and returns true if consumed.
@@ -194,6 +218,12 @@ func (w *Widget) Mount(ctx widget.Context) {
 		b := state.BindToScheduler(w.cfg.disabledSignal, w, sched)
 		w.AddBinding(b)
 	}
+	if w.cfg.readonlyEffectsSignal != nil {
+		w.AddBinding(state.BindToScheduler(w.cfg.readonlyEffectsSignal, w, sched))
+	}
+	if w.cfg.readonlyAntialiasSignal != nil {
+		w.AddBinding(state.BindToScheduler(w.cfg.readonlyAntialiasSignal, w, sched))
+	}
 }
 
 // Unmount is called when the button is removed from the widget tree.
@@ -202,6 +232,7 @@ func (w *Widget) Unmount() {
 	if w.clickRec != nil {
 		w.clickRec.Dispose()
 	}
+	w.label = render.EffectPainter{} // its pictures are large
 	// Bindings are cleaned up automatically by WidgetBase.CleanupBindings().
 }
 
@@ -218,8 +249,9 @@ func (w *Widget) GestureHitTest(_ geometry.Point) []gesture.Recognizer {
 
 // Verify Widget implements required interfaces at compile time.
 var (
-	_ widget.Widget        = (*Widget)(nil)
-	_ widget.Focusable     = (*Widget)(nil)
-	_ widget.Lifecycle     = (*Widget)(nil)
-	_ gesture.GestureAware = (*Widget)(nil)
+	_ widget.Widget          = (*Widget)(nil)
+	_ widget.Focusable       = (*Widget)(nil)
+	_ widget.Lifecycle       = (*Widget)(nil)
+	_ widget.PaintOverflower = (*Widget)(nil)
+	_ gesture.GestureAware   = (*Widget)(nil)
 )

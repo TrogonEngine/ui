@@ -1,6 +1,6 @@
 package dnd
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // DragVisual describes how to render drag feedback.
 //

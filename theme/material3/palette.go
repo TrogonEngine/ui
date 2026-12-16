@@ -1,6 +1,6 @@
 package material3
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // tonalPalette holds a set of tones for a single hue+chroma pair.
 //

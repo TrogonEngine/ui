@@ -3,7 +3,7 @@ package focus
 import (
 	"testing"
 
-	"github.com/gogpu/ui/event"
+	"github.com/trogonengine/ui/event"
 )
 
 // zGrabber claims Z the way a focused text field does for its own undo.

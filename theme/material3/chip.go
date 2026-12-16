@@ -1,8 +1,8 @@
 package material3
 
 import (
-	"github.com/gogpu/ui/core/chip"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/chip"
+	"github.com/trogonengine/ui/widget"
 )
 
 // ChipPainter renders chips using Material 3 design tokens.

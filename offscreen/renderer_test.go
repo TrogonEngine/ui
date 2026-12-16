@@ -6,11 +6,13 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/gogpu/ui/offscreen"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/theme/material3"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/offscreen"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/transition"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestNewRenderer(t *testing.T) {
@@ -87,7 +89,7 @@ func TestRendererDependencies(t *testing.T) {
 		t.Fatalf("go list failed: %v\n%s", err, out)
 	}
 	for _, path := range strings.Fields(string(out)) {
-		pkg, ok := strings.CutPrefix(path, "github.com/gogpu/ui/")
+		pkg, ok := strings.CutPrefix(path, "github.com/trogonengine/ui/")
 		if !ok || pkg == "theme/font" {
 			continue
 		}
@@ -290,4 +292,72 @@ func isBlank(img *image.RGBA) bool {
 		}
 	}
 	return true
+}
+
+// inkBounds returns the smallest rectangle holding every painted pixel.
+func inkBounds(img *image.RGBA) image.Rectangle {
+	var ink image.Rectangle
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if img.RGBAAt(x, y).A != 0 {
+				ink = ink.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return ink
+}
+
+// The size a label reports must be the size of the text it paints.
+func TestRenderText_PaintsWithinItsMeasuredSize(t *testing.T) {
+	for _, s := range []string{"Hello, World!", "WWWWWWWW", "illicit", "AV Wave To Ty", "Größe"} {
+		label := primitives.Text(s).FontSize(24)
+		r := offscreen.NewRenderer(400, 60)
+		r.Render(label)
+
+		size, ink := label.Bounds().Size(), inkBounds(r.Image())
+		if over := float32(ink.Max.X) - size.Width; over > 1 {
+			t.Errorf("%q: ink reaches x=%d, measured width %v", s, ink.Max.X, size.Width)
+		}
+		if slack := size.Width - float32(ink.Max.X); slack > 10 {
+			t.Errorf("%q: ink ends at x=%d, %v px short of the measured width", s, ink.Max.X, slack)
+		}
+		if float32(ink.Max.Y) > size.Height {
+			t.Errorf("%q: ink reaches y=%d, measured height %v", s, ink.Max.Y, size.Height)
+		}
+	}
+}
+
+// The picture has the pixels of the scale, and the layout does not change.
+func TestWithScaleDrawsMorePixels(t *testing.T) {
+	r := offscreen.NewRenderer(40, 20, offscreen.WithScale(2))
+	r.Render(primitives.Box().Width(10).Height(10).Background(widget.Hex(0xFF0000)))
+	img := r.Image()
+	if size := img.Bounds().Size(); size.X != 80 || size.Y != 40 {
+		t.Fatalf("the image is %v, want 80×40", size)
+	}
+	if img.RGBAAt(18, 18).R != 255 || img.RGBAAt(22, 18).A != 0 {
+		t.Error("the box is not 20 pixels wide")
+	}
+}
+
+// Without WithNow, animations follow the clock.
+func TestRender_Fade(t *testing.T) {
+	box := primitives.Box().Width(50).Height(50).Background(widget.ColorBlack)
+	fade := transition.NewFade(box, transition.FadeDuration(20*time.Millisecond))
+	fade.FadeIn()
+	r := offscreen.NewRenderer(50, 50, offscreen.WithBackground(widget.ColorWhite))
+	r.Render(fade)
+	if !r.Animated() {
+		t.Error("a fade that began is not animated")
+	}
+	time.Sleep(30 * time.Millisecond)
+	r.Render(fade)
+	if got := r.Image().RGBAAt(25, 25).R; got != 0 {
+		t.Errorf("after the fade the box is %d, want 0", got)
+	}
+	r.Render(fade)
+	if r.Animated() {
+		t.Error("a fade that is over is still animated")
+	}
 }

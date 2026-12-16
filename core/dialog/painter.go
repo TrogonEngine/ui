@@ -1,8 +1,8 @@
 package dialog
 
 import (
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Painter draws the visual representation of a dialog.
@@ -24,9 +24,9 @@ type PaintState struct {
 	ColorScheme DialogColorScheme
 
 	// ActionRects holds pre-computed button positions (one per action).
-	// The widget computes these using canvas.MeasureText for accurate layout.
+	// The widget sizes them to the measured labels.
 	// Painters should draw action buttons at these positions rather than
-	// computing button widths from character count estimates.
+	// measuring the labels themselves.
 	ActionRects []geometry.Rect
 }
 
@@ -132,13 +132,13 @@ func (p DefaultPainter) paintActions(canvas widget.Canvas, ps PaintState, hasSch
 		return
 	}
 
-	// Legacy fallback: compute button layout from character count estimate.
+	// Fallback for a PaintState without ActionRects: measure the labels here.
 	x := ps.Bounds.Max.X - dialogPadding
 	y := ps.Bounds.Max.Y - dialogPadding - actionHeight
 
 	for i := len(ps.Actions) - 1; i >= 0; i-- {
 		label := ps.Actions[i].Label
-		btnWidth := float32(len(label))*actionCharWidth + actionPaddingX*2
+		btnWidth := canvas.MeasureText(label, actionFontSize, false) + actionPaddingX*2
 		x -= btnWidth
 
 		btnBounds := geometry.NewRect(x, y, btnWidth, actionHeight)
@@ -178,7 +178,6 @@ const (
 	titleFontSize        float32 = 18
 	actionHeight         float32 = 36
 	actionFontSize       float32 = 14
-	actionCharWidth      float32 = 8
 	actionPaddingX       float32 = 12
 	actionSpacing        float32 = 8
 	textAlignLeft                = widget.TextAlignLeft

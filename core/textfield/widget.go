@@ -1,12 +1,12 @@
 package textfield
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/internal/textmetrics"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/textmetrics"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Widget implements a full-featured text input field with validation,
@@ -137,6 +137,14 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 		width = minFieldWidth
 	}
 	return constraints.Constrain(geometry.Sz(width, defaultFieldHeight))
+}
+
+// LayoutFlex makes the widget take the width its container has.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
 }
 
 // Draw renders the text field to the canvas.

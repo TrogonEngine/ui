@@ -1,6 +1,6 @@
 package dnd
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // Session represents an active drag operation.
 //

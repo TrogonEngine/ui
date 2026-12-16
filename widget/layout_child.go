@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // layoutDebugEnabled turns on the layout-cache verifier (ADR-032 Phase 1c).
@@ -79,7 +79,34 @@ func LayoutChild(child Widget, ctx Context, constraints geometry.Constraints) ge
 	if r, ok := child.(interface{ SetNeedsRedraw(bool) }); ok {
 		r.SetNeedsRedraw(true)
 	}
+	// MarkNeedsLayout has already set the redraw flag of the widget it was
+	// called on, and SetNeedsRedraw does nothing for a flagged widget, so a
+	// boundary would keep the recording it made before the change.
+	if b, ok := child.(interface{ InvalidateScene() }); ok {
+		b.InvalidateScene()
+	}
 	return size
+}
+
+// MeasureChild returns the size a child has for the constraints, for
+// containers that try one size before they settle on another. Unlike the
+// hits of [LayoutChild], a size from an earlier layout may be returned while
+// the child is laid out for other constraints; current tells whether it is
+// laid out for these. If not, or if the container chooses other constraints,
+// it must call [LayoutChild] before it is done.
+//
+// With the last two results remembered, a child that did not change is not laid out
+// again, however often its container is.
+func MeasureChild(child Widget, ctx Context, constraints geometry.Constraints) (size geometry.Size, current bool) {
+	m, ok := child.(interface {
+		measureLookup(geometry.Constraints) (size geometry.Size, current, ok bool)
+	})
+	if ok {
+		if size, current, hit := m.measureLookup(constraints); hit && (!current || !layoutDebugEnabled) {
+			return size, current
+		}
+	}
+	return LayoutChild(child, ctx, constraints), true
 }
 
 // verifyLayoutCacheHit re-runs the child's Layout and asserts the result

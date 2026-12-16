@@ -1,11 +1,12 @@
 package menu
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/overlay"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/overlay"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Bar is a horizontal menu bar widget displayed at the top of a window.
@@ -77,7 +78,7 @@ func (b *Bar) IsFocusable() bool {
 
 // Layout calculates the menu bar's preferred size.
 // The bar occupies the full available width and a fixed height.
-func (b *Bar) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (b *Bar) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	preferred := geometry.Sz(constraints.MaxWidth, dfltBarHeight)
 	if preferred.Width >= geometry.Infinity {
 		preferred.Width = 400 // reasonable fallback
@@ -85,16 +86,24 @@ func (b *Bar) Layout(_ widget.Context, constraints geometry.Constraints) geometr
 	size := constraints.Constrain(preferred)
 
 	// Compute label rectangles.
-	b.computeMenuRects(size)
+	b.computeMenuRects(ctx, size)
 	return size
 }
 
+// LayoutFlex makes the bar take the width its container has.
+func (*Bar) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexRigid
+}
+
 // computeMenuRects calculates the bounding rectangle for each top-level menu label.
-func (b *Bar) computeMenuRects(barSize geometry.Size) {
+func (b *Bar) computeMenuRects(ctx widget.Context, barSize geometry.Size) {
 	b.menuRects = make([]geometry.Rect, len(b.menus))
 	x := float32(0)
 	for i, m := range b.menus {
-		labelWidth := estimateTextWidth(m.Label, dfltFontSize) + dfltBarPaddingH*2
+		labelWidth := render.TextWidth(ctx, m.Label, dfltFontSize, false) + dfltBarPaddingH*2
 		if labelWidth < dfltBarMinLabelWidth {
 			labelWidth = dfltBarMinLabelWidth
 		}
@@ -316,7 +325,7 @@ func (b *Bar) openMenu(ctx widget.Context, index int) {
 	topMenu := b.menus[index]
 
 	// Create menu panel.
-	panel := newMenuPanel(topMenu.Items, b.painter, func(item *MenuItem) {
+	panel := newMenuPanel(ctx, topMenu.Items, b.painter, func(item *MenuItem) {
 		b.closeMenu(ctx)
 		if item != nil && item.OnAction != nil {
 			item.OnAction()
@@ -328,7 +337,7 @@ func (b *Bar) openMenu(ctx widget.Context, index int) {
 	// Position below the label.
 	absRects := b.toAbsoluteRects()
 	labelRect := absRects[index]
-	menuSz := menuSize(topMenu.Items)
+	menuSz := menuSize(ctx, topMenu.Items)
 	windowSize := ctx.WindowSize()
 	pos := overlay.Position(overlay.PlacementBelow, labelRect, menuSz, windowSize, 0)
 	panel.SetBounds(geometry.FromPointSize(pos, menuSz))

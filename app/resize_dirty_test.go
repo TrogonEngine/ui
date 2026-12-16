@@ -3,9 +3,9 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 type fixedSizeResizeChild struct {
@@ -22,7 +22,9 @@ func newFixedSizeResizeChild() *fixedSizeResizeChild {
 }
 
 func (c *fixedSizeResizeChild) Layout(_ widget.Context, _ geometry.Constraints) geometry.Size {
-	c.layoutCalls++
+	if !widget.IsLayoutVerifying() {
+		c.layoutCalls++
+	}
 	return geometry.Sz(50, 50)
 }
 
@@ -44,7 +46,9 @@ func newWidthDependentResizeChild() *widthDependentResizeChild {
 }
 
 func (c *widthDependentResizeChild) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
-	c.layoutCalls++
+	if !widget.IsLayoutVerifying() {
+		c.layoutCalls++
+	}
 	return constraints.Constrain(geometry.Sz(50, 50))
 }
 

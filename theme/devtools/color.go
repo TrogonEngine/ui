@@ -1,6 +1,6 @@
 package devtools
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // ColorScheme holds all DevTools design system color roles.
 //

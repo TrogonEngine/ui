@@ -13,7 +13,8 @@ const (
 	fontWeightBlack      = "Black"
 )
 
-// defaultFontName is the default font family used by typography.
+// defaultFontName is the default font family used by typography. It stands for
+// no choice, so that a theme which never set a family does not override one.
 const defaultFontName = "System"
 
 // FontWeight represents the weight (boldness) of a font.
@@ -222,11 +223,24 @@ func (t TextStyle) Italic() TextStyle {
 //
 // The FontFamily field sets the default font for all styles. Individual
 // styles can override this by setting their Font field.
+//
+// FontFamily and FontFallback belong to the theme, so two apps in one process
+// can use different ones. The fonts they name are registered once for the whole
+// process.
 type Typography struct {
 	// FontFamily is the default font family used by all text styles.
 	//
-	// Common values: "Roboto", "Inter", "System", "sans-serif"
+	// Widgets paint with it, in regular or bold and upright or italic, if a
+	// family of that name is registered (see render.RegisterFontFamily).
+	// Otherwise they use the embedded Inter font. "System", the default,
+	// stands for no choice and always means Inter.
 	FontFamily string
+
+	// FontFallback lists the font families to search, in order, for
+	// characters FontFamily has no glyph for. Names that are not registered
+	// are skipped. An editor and a game each set the list they need on their
+	// own theme. See [widget.TextFonts].
+	FontFallback []string
 
 	// Display styles for large, impactful text.
 	//
@@ -319,8 +333,8 @@ func defaultLabelStyles() (large, medium, small TextStyle) {
 
 // DefaultTypography returns a Typography scale following Material 3 guidelines.
 //
-// The default uses "System" as the font family, which maps to the platform's
-// default UI font (Segoe UI on Windows, San Francisco on macOS, Roboto on Linux).
+// The default uses "System" as the font family, which stands for no choice:
+// text is painted with the embedded Inter font.
 //
 // All sizes are in logical pixels (sp). Line heights and letter spacing follow
 // Material 3 recommendations for optimal readability.
@@ -371,6 +385,14 @@ func (t *Typography) WithFontFamily(fontFamily string) Typography {
 	result.LabelLarge.Font = fontFamily
 	result.LabelMedium.Font = fontFamily
 	result.LabelSmall.Font = fontFamily
+	return result
+}
+
+// WithFontFallback returns a copy of the typography that takes characters
+// its font family lacks from the given families, in order.
+func (t *Typography) WithFontFallback(families ...string) Typography {
+	result := *t
+	result.FontFallback = families
 	return result
 }
 

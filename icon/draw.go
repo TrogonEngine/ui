@@ -1,8 +1,8 @@
 package icon
 
 import (
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // defaultStrokeWidth is the base stroke width in viewbox units.

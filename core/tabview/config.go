@@ -1,6 +1,6 @@
 package tabview
 
-import "github.com/gogpu/ui/state"
+import "github.com/trogonengine/ui/state"
 
 // config holds the tabview's configuration, set at construction time via options.
 type config struct {

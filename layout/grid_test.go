@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestGridLayout_Name(t *testing.T) {

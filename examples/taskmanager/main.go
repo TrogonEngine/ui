@@ -24,18 +24,18 @@ import (
 	"math/rand/v2"
 	"time"
 
-	_ "github.com/gogpu/gg/gpu" // enable GPU SDF acceleration
+	_ "github.com/trogonengine/canvas/gpu" // enable GPU SDF acceleration
 
-	"github.com/gogpu/gogpu"
-	"github.com/gogpu/ui/app"
-	"github.com/gogpu/ui/core/collapsible"
-	"github.com/gogpu/ui/core/linechart"
-	"github.com/gogpu/ui/core/progressbar"
-	"github.com/gogpu/ui/desktop"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/theme"
-	"github.com/gogpu/ui/widget"
+	gogpu "github.com/trogonengine/platform"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/collapsible"
+	"github.com/trogonengine/ui/core/linechart"
+	"github.com/trogonengine/ui/core/progressbar"
+	"github.com/trogonengine/ui/desktop"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/theme"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Color palette (dark theme, inspired by Windows Task Manager) ---

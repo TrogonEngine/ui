@@ -1,10 +1,11 @@
 package radio
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 // interactionState represents the current user interaction state of an item.
@@ -88,7 +89,7 @@ func (it *Item) IsFocusable() bool {
 }
 
 // Layout calculates the item's preferred size within the given constraints.
-func (it *Item) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (it *Item) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	// Query LayoutMetrics from painter (type assert with default fallback).
 	lm := resolveRadioLayoutMetrics(it.painter)
 
@@ -101,8 +102,7 @@ func (it *Item) Layout(_ widget.Context, constraints geometry.Constraints) geome
 	totalHeight := radius*2 + pad*2
 
 	if it.label != "" {
-		textWidth := float32(len(it.label)) * fontSize * charWidthRatio
-		totalWidth += gap + textWidth
+		totalWidth += gap + render.TextWidth(ctx, it.label, fontSize, false)
 	}
 
 	if totalHeight < itemMinHeight {
@@ -113,9 +113,10 @@ func (it *Item) Layout(_ widget.Context, constraints geometry.Constraints) geome
 	return constraints.Constrain(preferred)
 }
 
-// charWidthRatio is an approximate ratio of character width to font size
-// for text width estimation in layout.
-const charWidthRatio float32 = 0.55
+// LayoutFlex keeps the item at its own size when space runs short.
+func (*Item) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
+}
 
 // itemPadding is the padding around the radio circle.
 const itemPadding float32 = 4

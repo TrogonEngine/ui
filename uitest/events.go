@@ -1,8 +1,8 @@
 package uitest
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Click creates a left mouse button press event at the given position.

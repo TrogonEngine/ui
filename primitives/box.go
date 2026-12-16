@@ -1,11 +1,11 @@
 package primitives
 
 import (
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // BoxStyle holds all visual styling for a [BoxWidget].
@@ -39,13 +39,15 @@ type BoxStyle struct {
 type CrossAxisAlignment int
 
 const (
-	// CrossAxisStart aligns children to the start (left for VBox, top for HBox).
+	// CrossAxisStart aligns children to the start (left for VBox, top for
+	// HBox).
 	CrossAxisStart CrossAxisAlignment = iota
 	// CrossAxisCenter centers children on the cross axis.
 	CrossAxisCenter
 	// CrossAxisEnd aligns children to the end (right for VBox, bottom for HBox).
 	CrossAxisEnd
-	// CrossAxisStretch stretches children to fill the cross axis (default).
+	// CrossAxisStretch stretches children to fill the cross axis: the width
+	// of a VBox, or the height of an HBox.
 	CrossAxisStretch
 )
 
@@ -62,7 +64,13 @@ type BoxWidget struct {
 	style              BoxStyle
 	direction          Direction
 	directionSignal    state.ReadonlySignal[Direction]
+	mainAlign          MainAxisAlignment
 	crossAlign         CrossAxisAlignment
+	crossAlignSet      bool // a row without it stretches
+	wrap, hug          bool
+	kind               boxKind
+	columns            int                    // of a grid
+	problems           []widget.LayoutProblem // of the last layout
 	accessibilityLabel string
 }
 
@@ -118,55 +126,55 @@ func VBox(children ...widget.Widget) *BoxWidget {
 
 // Padding sets uniform padding on all edges.
 func (b *BoxWidget) Padding(v float32) *BoxWidget {
-	b.style.Padding = geometry.UniformInsets(v)
+	relayout(b, &b.style.Padding, geometry.UniformInsets(v))
 	return b
 }
 
 // PaddingXY sets separate horizontal and vertical padding.
 func (b *BoxWidget) PaddingXY(x, y float32) *BoxWidget {
-	b.style.Padding = geometry.SymmetricInsets(x, y)
+	relayout(b, &b.style.Padding, geometry.SymmetricInsets(x, y))
 	return b
 }
 
 // PaddingTop sets the top padding.
 func (b *BoxWidget) PaddingTop(v float32) *BoxWidget {
-	b.style.Padding.Top = v
+	relayout(b, &b.style.Padding.Top, v)
 	return b
 }
 
 // PaddingRight sets the right padding.
 func (b *BoxWidget) PaddingRight(v float32) *BoxWidget {
-	b.style.Padding.Right = v
+	relayout(b, &b.style.Padding.Right, v)
 	return b
 }
 
 // PaddingBottom sets the bottom padding.
 func (b *BoxWidget) PaddingBottom(v float32) *BoxWidget {
-	b.style.Padding.Bottom = v
+	relayout(b, &b.style.Padding.Bottom, v)
 	return b
 }
 
 // PaddingLeft sets the left padding.
 func (b *BoxWidget) PaddingLeft(v float32) *BoxWidget {
-	b.style.Padding.Left = v
+	relayout(b, &b.style.Padding.Left, v)
 	return b
 }
 
 // Background sets the background color.
 func (b *BoxWidget) Background(c widget.Color) *BoxWidget {
-	b.style.Background = c
+	repaint(b, &b.style.Background, c)
 	return b
 }
 
 // Rounded sets a uniform border radius.
 func (b *BoxWidget) Rounded(r float32) *BoxWidget {
-	b.style.Radius = r
+	repaint(b, &b.style.Radius, r)
 	return b
 }
 
 // BorderStyle sets the border width and color.
 func (b *BoxWidget) BorderStyle(width float32, color widget.Color) *BoxWidget {
-	b.style.Border = Border{Width: width, Color: color}
+	repaint(b, &b.style.Border, Border{Width: width, Color: color})
 	return b
 }
 
@@ -178,27 +186,66 @@ func (b *BoxWidget) ShadowLevel(level int) *BoxWidget {
 	if level > maxShadowLevel {
 		level = maxShadowLevel
 	}
-	b.style.Shadow = Shadow{Level: level}
+	repaint(b, &b.style.Shadow, Shadow{Level: level})
 	return b
 }
 
 // Gap sets the spacing between children. The gap is applied in the layout
 // direction: vertically for [DirectionVertical], horizontally for [DirectionHorizontal].
 func (b *BoxWidget) Gap(v float32) *BoxWidget {
-	b.style.Gap = v
+	relayout(b, &b.style.Gap, v)
 	return b
 }
 
-// CrossAlign sets the cross-axis alignment for child widgets.
-// For VBox: controls horizontal alignment (center, start, end, stretch).
-// For HBox: controls vertical alignment.
-// Default is CrossAxisStart (left-aligned for VBox).
+// CrossAlign sets where children stand across the layout direction:
+// horizontally in a VBox, vertically in an HBox. [CrossAxisStretch] makes
+// them all as large as the largest one, or as the box if its parent sets
+// the size.
+//
+// Until it is called, a VBox aligns children left and leaves them their
+// width, and an HBox aligns them at the top and gives them its height where
+// its parent sets one.
 //
 // Flutter equivalent: CrossAxisAlignment on Column/Row.
 //
 //	primitives.VBox(spinner).CrossAlign(primitives.CrossAxisCenter)
 func (b *BoxWidget) CrossAlign(a CrossAxisAlignment) *BoxWidget {
-	b.crossAlign = a
+	relayout(b, &b.crossAlign, a)
+	relayout(b, &b.crossAlignSet, true)
+	return b
+}
+
+// MainAlign sets how the box shares out space left over in its layout
+// direction. The default is [MainAxisStart].
+//
+//	primitives.HBox(title, closeButton).Width(320).MainAlign(primitives.MainAxisSpaceBetween)
+func (b *BoxWidget) MainAlign(a MainAxisAlignment) *BoxWidget {
+	relayout(b, &b.mainAlign, a)
+	return b
+}
+
+// Wrap lets children that do not fit in the layout direction continue on a
+// new line, [BoxWidget.Gap] after the last one. Children keep their own
+// size, also [Expanded] ones.
+//
+// Flutter equivalent: Wrap.
+func (b *BoxWidget) Wrap(wrap bool) *BoxWidget {
+	relayout(b, &b.wrap, wrap)
+	return b
+}
+
+// Hug keeps the box as small as its content, also if children fill: those
+// take the width or height that the others need. Without it, a filling
+// child makes the box as large as its parent allows.
+//
+// In this menu the row is as wide as the title, and its buttons share that:
+//
+//	primitives.VBox(
+//	    title,
+//	    primitives.HBox(primitives.Expanded(yes), primitives.Expanded(no)),
+//	).Hug(true)
+func (b *BoxWidget) Hug(hug bool) *BoxWidget {
+	relayout(b, &b.hug, hug)
 	return b
 }
 
@@ -206,10 +253,7 @@ func (b *BoxWidget) CrossAlign(a CrossAxisAlignment) *BoxWidget {
 //
 //	primitives.Box(a, b, c).SetDirection(primitives.DirectionHorizontal)
 func (b *BoxWidget) SetDirection(d Direction) *BoxWidget {
-	if b.direction != d {
-		b.direction = d
-		b.SetNeedsRedraw(true)
-	}
+	relayout(b, &b.direction, d)
 	return b
 }
 
@@ -238,37 +282,37 @@ func (b *BoxWidget) ResolvedDirection() Direction {
 
 // Width sets an explicit width.
 func (b *BoxWidget) Width(v float32) *BoxWidget {
-	b.style.ExplicitWidth = v
+	relayout(b, &b.style.ExplicitWidth, v)
 	return b
 }
 
 // Height sets an explicit height.
 func (b *BoxWidget) Height(v float32) *BoxWidget {
-	b.style.ExplicitHeight = v
+	relayout(b, &b.style.ExplicitHeight, v)
 	return b
 }
 
 // MinWidthValue sets the minimum width.
 func (b *BoxWidget) MinWidthValue(v float32) *BoxWidget {
-	b.style.MinWidth = v
+	relayout(b, &b.style.MinWidth, v)
 	return b
 }
 
 // MinHeightValue sets the minimum height.
 func (b *BoxWidget) MinHeightValue(v float32) *BoxWidget {
-	b.style.MinHeight = v
+	relayout(b, &b.style.MinHeight, v)
 	return b
 }
 
 // MaxWidthValue sets the maximum width.
 func (b *BoxWidget) MaxWidthValue(v float32) *BoxWidget {
-	b.style.MaxWidth = v
+	relayout(b, &b.style.MaxWidth, v)
 	return b
 }
 
 // MaxHeightValue sets the maximum height.
 func (b *BoxWidget) MaxHeightValue(v float32) *BoxWidget {
-	b.style.MaxHeight = v
+	relayout(b, &b.style.MaxHeight, v)
 	return b
 }
 
@@ -286,356 +330,16 @@ func (b *BoxWidget) Style() BoxStyle {
 // --- widget.Widget interface ---
 
 // Layout calculates the box size by laying out children in the resolved
-// direction (vertical or horizontal) with padding and gap, then constraining
-// the result.
+// direction (vertical or horizontal) with padding, gap and alignment, then
+// constraining the result.
 func (b *BoxWidget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
-	if b.ResolvedDirection() == DirectionHorizontal {
-		return b.layoutHorizontal(ctx, constraints)
+	switch b.kind {
+	case kindStack:
+		return b.layoutStack(ctx, constraints)
+	case kindGrid:
+		return b.layoutGrid(ctx, constraints)
 	}
-	return b.layoutVertical(ctx, constraints)
-}
-
-// layoutVertical lays out children top-to-bottom.
-//
-// When one or more children are wrapped in [Expanded], a two-pass algorithm
-// is used: fixed children are measured first, then remaining height is divided
-// equally among expanded children. Without any Expanded children, the layout
-// behaves identically to the original sequential algorithm.
-func (b *BoxWidget) layoutVertical(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
-	constraints = b.applyExplicitConstraints(constraints)
-
-	pad := b.style.Padding
-	childConstraints := constraints.Deflate(pad)
-	if childConstraints.MaxWidth < 0 {
-		childConstraints.MaxWidth = 0
-	}
-	if childConstraints.MaxHeight < 0 {
-		childConstraints.MaxHeight = 0
-	}
-
-	// Snapshot the child list once per pass. A child removed from inside its
-	// own Layout must not shift the slice under us (GTK save-next / Flutter
-	// toList equivalent).
-	children := b.Children()
-
-	// Count expanded children to decide between single-pass and two-pass.
-	expandedCount := countExpanded(children)
-
-	if expandedCount == 0 {
-		return b.layoutVerticalSimple(ctx, constraints, pad, childConstraints, children)
-	}
-
-	return b.layoutVerticalTwoPass(ctx, constraints, pad, childConstraints, children, expandedCount)
-}
-
-// layoutVerticalSimple is the original single-pass vertical layout (no Expanded children).
-func (b *BoxWidget) layoutVerticalSimple(
-	ctx widget.Context,
-	constraints geometry.Constraints,
-	pad geometry.Insets,
-	childConstraints geometry.Constraints,
-	children []widget.Widget,
-) geometry.Size {
-	childCount := len(children)
-	var totalHeight float32
-	var maxChildWidth float32
-
-	for i, child := range children {
-		remaining := childConstraints
-		if childConstraints.HasBoundedHeight() {
-			remaining.MaxHeight = childConstraints.MaxHeight - totalHeight
-			if remaining.MaxHeight < 0 {
-				remaining.MaxHeight = 0
-			}
-		}
-		remaining.MinHeight = 0
-
-		// CrossAxisStretch: give child full width. Others: let child choose.
-		if b.crossAlign != CrossAxisStretch {
-			remaining.MinWidth = 0
-		}
-
-		size := widget.LayoutChild(child, ctx, remaining)
-
-		childX := pad.Left
-		childY := pad.Top + totalHeight
-
-		totalHeight += size.Height
-		if i < childCount-1 {
-			totalHeight += b.style.Gap
-		}
-		if size.Width > maxChildWidth {
-			maxChildWidth = size.Width
-		}
-
-		child.(interface{ SetBounds(geometry.Rect) }).SetBounds(
-			geometry.FromPointSize(geometry.Pt(childX, childY), size),
-		)
-	}
-
-	contentWidth := maxChildWidth + pad.Horizontal()
-	contentHeight := totalHeight + pad.Vertical()
-
-	resultSize := constraints.Constrain(geometry.Sz(contentWidth, contentHeight))
-
-	// Second pass: apply cross-axis alignment now that we know total width.
-	if b.crossAlign == CrossAxisCenter || b.crossAlign == CrossAxisEnd {
-		availWidth := resultSize.Width - pad.Horizontal()
-		for _, child := range children {
-			cb := child.(interface{ Bounds() geometry.Rect }).Bounds()
-			cw := cb.Width()
-			ch := cb.Height()
-			var newX float32
-			if b.crossAlign == CrossAxisCenter {
-				newX = pad.Left + (availWidth-cw)/2
-			} else {
-				newX = pad.Left + availWidth - cw
-			}
-			child.(interface{ SetBounds(geometry.Rect) }).SetBounds(
-				geometry.NewRect(newX, cb.Min.Y, cw, ch),
-			)
-		}
-	}
-	b.SetBounds(geometry.FromPointSize(b.Position(), resultSize))
-	return resultSize
-}
-
-// layoutVerticalTwoPass measures fixed children first, then distributes
-// remaining height equally among Expanded children.
-func (b *BoxWidget) layoutVerticalTwoPass(
-	ctx widget.Context,
-	constraints geometry.Constraints,
-	pad geometry.Insets,
-	childConstraints geometry.Constraints,
-	children []widget.Widget,
-	expandedCount int,
-) geometry.Size {
-	childCount := len(children)
-
-	// Pass 1: measure fixed (non-expanded) children.
-	fixedSizes := make([]geometry.Size, childCount)
-	var fixedHeight float32
-	var maxChildWidth float32
-
-	for i, child := range children {
-		if isExpanded(child) {
-			continue
-		}
-		remaining := childConstraints
-		remaining.MinHeight = 0
-		size := widget.LayoutChild(child, ctx, remaining)
-		fixedSizes[i] = size
-		fixedHeight += size.Height
-		if size.Width > maxChildWidth {
-			maxChildWidth = size.Width
-		}
-	}
-
-	// Calculate gap total and remaining height for expanded children.
-	gapTotal := b.style.Gap * float32(childCount-1)
-	var expandedHeight float32
-	if childConstraints.HasBoundedHeight() {
-		expandedHeight = (childConstraints.MaxHeight - fixedHeight - gapTotal) / float32(expandedCount)
-		if expandedHeight < 0 {
-			expandedHeight = 0
-		}
-	}
-
-	// Pass 2: layout expanded children and position all.
-	var totalHeight float32
-	for i, child := range children {
-		var size geometry.Size
-		if isExpanded(child) {
-			ec := geometry.Constraints{
-				MinWidth:  childConstraints.MinWidth,
-				MaxWidth:  childConstraints.MaxWidth,
-				MinHeight: expandedHeight,
-				MaxHeight: expandedHeight,
-			}
-			size = widget.LayoutChild(child, ctx, ec)
-		} else {
-			size = fixedSizes[i]
-		}
-
-		childX := pad.Left
-		childY := pad.Top + totalHeight
-		child.(interface{ SetBounds(geometry.Rect) }).SetBounds(
-			geometry.FromPointSize(geometry.Pt(childX, childY), size),
-		)
-
-		totalHeight += size.Height
-		if i < childCount-1 {
-			totalHeight += b.style.Gap
-		}
-		if size.Width > maxChildWidth {
-			maxChildWidth = size.Width
-		}
-	}
-
-	contentWidth := maxChildWidth + pad.Horizontal()
-	contentHeight := totalHeight + pad.Vertical()
-
-	resultSize := constraints.Constrain(geometry.Sz(contentWidth, contentHeight))
-	b.SetBounds(geometry.FromPointSize(b.Position(), resultSize))
-	return resultSize
-}
-
-// layoutHorizontal lays out children left-to-right.
-//
-// When one or more children are wrapped in [Expanded], a two-pass algorithm
-// is used: fixed children are measured first, then remaining width is divided
-// equally among expanded children. Without any Expanded children, the layout
-// behaves identically to the original sequential algorithm.
-func (b *BoxWidget) layoutHorizontal(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
-	constraints = b.applyExplicitConstraints(constraints)
-
-	pad := b.style.Padding
-	childConstraints := constraints.Deflate(pad)
-	if childConstraints.MaxWidth < 0 {
-		childConstraints.MaxWidth = 0
-	}
-	if childConstraints.MaxHeight < 0 {
-		childConstraints.MaxHeight = 0
-	}
-
-	// Snapshot the child list once per pass (see layoutVertical).
-	children := b.Children()
-
-	// Count expanded children to decide between single-pass and two-pass.
-	expandedCount := countExpanded(children)
-
-	if expandedCount == 0 {
-		return b.layoutHorizontalSimple(ctx, constraints, pad, childConstraints, children)
-	}
-
-	return b.layoutHorizontalTwoPass(ctx, constraints, pad, childConstraints, children, expandedCount)
-}
-
-// layoutHorizontalSimple is the original single-pass horizontal layout (no Expanded children).
-func (b *BoxWidget) layoutHorizontalSimple(
-	ctx widget.Context,
-	constraints geometry.Constraints,
-	pad geometry.Insets,
-	childConstraints geometry.Constraints,
-	children []widget.Widget,
-) geometry.Size {
-	childCount := len(children)
-	var totalWidth float32
-	var maxChildHeight float32
-
-	for i, child := range children {
-		remaining := childConstraints
-		if childConstraints.HasBoundedWidth() {
-			remaining.MaxWidth = childConstraints.MaxWidth - totalWidth
-			if remaining.MaxWidth < 0 {
-				remaining.MaxWidth = 0
-			}
-		}
-		remaining.MinWidth = 0
-
-		size := widget.LayoutChild(child, ctx, remaining)
-
-		childX := pad.Left + totalWidth
-		childY := pad.Top
-		child.(interface{ SetBounds(geometry.Rect) }).SetBounds(
-			geometry.FromPointSize(geometry.Pt(childX, childY), size),
-		)
-
-		totalWidth += size.Width
-		if i < childCount-1 {
-			totalWidth += b.style.Gap
-		}
-		if size.Height > maxChildHeight {
-			maxChildHeight = size.Height
-		}
-	}
-
-	contentWidth := totalWidth + pad.Horizontal()
-	contentHeight := maxChildHeight + pad.Vertical()
-
-	resultSize := constraints.Constrain(geometry.Sz(contentWidth, contentHeight))
-	b.SetBounds(geometry.FromPointSize(b.Position(), resultSize))
-	return resultSize
-}
-
-// layoutHorizontalTwoPass measures fixed children first, then distributes
-// remaining width equally among Expanded children.
-func (b *BoxWidget) layoutHorizontalTwoPass(
-	ctx widget.Context,
-	constraints geometry.Constraints,
-	pad geometry.Insets,
-	childConstraints geometry.Constraints,
-	children []widget.Widget,
-	expandedCount int,
-) geometry.Size {
-	childCount := len(children)
-
-	// Pass 1: measure fixed (non-expanded) children.
-	fixedSizes := make([]geometry.Size, childCount)
-	var fixedWidth float32
-	var maxChildHeight float32
-
-	for i, child := range children {
-		if isExpanded(child) {
-			continue
-		}
-		remaining := childConstraints
-		remaining.MinWidth = 0
-		size := widget.LayoutChild(child, ctx, remaining)
-		fixedSizes[i] = size
-		fixedWidth += size.Width
-		if size.Height > maxChildHeight {
-			maxChildHeight = size.Height
-		}
-	}
-
-	// Calculate gap total and remaining width for expanded children.
-	gapTotal := b.style.Gap * float32(childCount-1)
-	var expandedWidth float32
-	if childConstraints.HasBoundedWidth() {
-		expandedWidth = (childConstraints.MaxWidth - fixedWidth - gapTotal) / float32(expandedCount)
-		if expandedWidth < 0 {
-			expandedWidth = 0
-		}
-	}
-
-	// Pass 2: layout expanded children and position all.
-	var totalWidth float32
-	for i, child := range children {
-		var size geometry.Size
-		if isExpanded(child) {
-			ec := geometry.Constraints{
-				MinWidth:  expandedWidth,
-				MaxWidth:  expandedWidth,
-				MinHeight: childConstraints.MinHeight,
-				MaxHeight: childConstraints.MaxHeight,
-			}
-			size = widget.LayoutChild(child, ctx, ec)
-		} else {
-			size = fixedSizes[i]
-		}
-
-		childX := pad.Left + totalWidth
-		childY := pad.Top
-		child.(interface{ SetBounds(geometry.Rect) }).SetBounds(
-			geometry.FromPointSize(geometry.Pt(childX, childY), size),
-		)
-
-		totalWidth += size.Width
-		if i < childCount-1 {
-			totalWidth += b.style.Gap
-		}
-		if size.Height > maxChildHeight {
-			maxChildHeight = size.Height
-		}
-	}
-
-	contentWidth := totalWidth + pad.Horizontal()
-	contentHeight := maxChildHeight + pad.Vertical()
-
-	resultSize := constraints.Constrain(geometry.Sz(contentWidth, contentHeight))
-	b.SetBounds(geometry.FromPointSize(b.Position(), resultSize))
-	return resultSize
+	return b.layoutFlex(ctx, constraints, axis(b.ResolvedDirection() == DirectionHorizontal))
 }
 
 // Draw renders the box background, border, shadow, and then draws all children.
@@ -702,21 +406,18 @@ func (b *BoxWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 }
 
-// drawShadow renders multi-layer concentric rounded rectangles that
-// approximate a Gaussian blur shadow. Each layer is slightly larger and
-// more offset than the previous one, with decreasing alpha, creating
-// a soft gradient falloff that looks like a real elevation shadow.
+// drawShadow draws the shadow's layers, the largest first. Their alphas
+// add up to the falloff of a blurred box; see [shadowLayers]. Those an opaque
+// box would cover are left out.
 func (b *BoxWidget) drawShadow(canvas widget.Canvas, bounds geometry.Rect) {
-	layers := shadowLayers(b.style.Shadow.Level)
-	for _, layer := range layers {
-		r := bounds.Expand(layer.spread).TranslateXY(layer.offsetX, layer.offsetY)
-		color := widget.RGBA(0, 0, 0, layer.alpha)
-		radius := b.style.Radius + layer.radiusExtra
-		if radius > 0 {
-			canvas.DrawRoundRect(r, color, radius)
-		} else {
-			canvas.DrawRect(r, color)
+	opaque := b.style.Background.A >= 1
+	for _, layer := range shadowLayers(b.style.Shadow.Level, b.style.Radius) {
+		r := bounds.Expand(layer.spread).TranslateXY(0, layer.offsetY)
+		if r.Width() <= 0 || r.Height() <= 0 || opaque && bounds.Union(r) == bounds {
+			continue
 		}
+		radius := min(layer.radius, r.Width()/2, r.Height()/2)
+		canvas.DrawRoundRect(r, widget.RGBA(0, 0, 0, layer.alpha), radius)
 	}
 }
 
@@ -827,17 +528,6 @@ func (b *BoxWidget) AccessibilityActions() []a11y.Action {
 	return nil
 }
 
-// countExpanded returns the number of children that are wrapped in [Expanded].
-func countExpanded(children []widget.Widget) int {
-	var count int
-	for _, child := range children {
-		if isExpanded(child) {
-			count++
-		}
-	}
-	return count
-}
-
 // applyExplicitConstraints integrates explicit dimensions and min/max into
 // the parent constraints.
 func (b *BoxWidget) applyExplicitConstraints(c geometry.Constraints) geometry.Constraints {
@@ -872,7 +562,7 @@ func (b *BoxWidget) Mount(ctx widget.Context) {
 		return
 	}
 	if b.directionSignal != nil {
-		binding := state.BindToScheduler(b.directionSignal, b, sched)
+		binding := state.BindToSchedulerLayout(b.directionSignal, b, sched)
 		b.AddBinding(binding)
 	}
 }

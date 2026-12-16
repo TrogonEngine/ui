@@ -1,6 +1,6 @@
 package button
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // Text sets the button's static display text.
 //

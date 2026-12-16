@@ -5,7 +5,7 @@ import (
 	"unsafe"
 
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 func TestNewExternalTextureLayer(t *testing.T) {

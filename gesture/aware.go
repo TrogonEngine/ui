@@ -1,6 +1,6 @@
 package gesture
 
-import "github.com/gogpu/ui/geometry"
+import "github.com/trogonengine/ui/geometry"
 
 // GestureAware is an optional interface implemented by widgets that
 // participate in the gesture recognition system.

@@ -3,10 +3,11 @@ package popover
 import (
 	"time"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // defaultTooltipDelay is the default hover delay before showing a tooltip.
@@ -77,6 +78,14 @@ func (t *Tooltip) Layout(ctx widget.Context, constraints geometry.Constraints) g
 		return widget.LayoutChild(t.cfg.trigger, ctx, constraints)
 	}
 	return constraints.Constrain(geometry.Sz(0, 0))
+}
+
+// LayoutFlex returns what the trigger does with the space it gets.
+func (t *Tooltip) LayoutFlex(horizontal bool) widget.Flex {
+	if t.cfg.trigger == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(t.cfg.trigger, horizontal)
 }
 
 // Draw renders the trigger widget. The tooltip content is drawn by the
@@ -177,11 +186,10 @@ func (t *Tooltip) show(ctx widget.Context) {
 		t.cfg.visibleSignal.Set(true)
 	}
 
-	// Calculate tooltip size from text.
-	tooltipSize := t.calculateTooltipSize()
+	tooltipSize, lines := t.layoutText(ctx)
 
 	// Create the overlay widget.
-	t.overlayWidget = newTooltipOverlay(t.cfg.tooltipText, t.painter, t.cfg.placement, tooltipSize)
+	t.overlayWidget = newTooltipOverlay(ctx, t.cfg.tooltipText, lines, t.painter, t.cfg.placement, tooltipSize)
 
 	// Position relative to trigger.
 	triggerBounds := triggerBoundsOf(t.cfg.trigger)
@@ -235,19 +243,28 @@ func (t *Tooltip) hide(ctx widget.Context) {
 	t.SetNeedsRedraw(true)
 }
 
-// calculateTooltipSize estimates the tooltip size based on text content.
-func (t *Tooltip) calculateTooltipSize() geometry.Size {
-	// Estimate width: ~7px per character (approximate for default font size).
-	charWidth := t.cfg.tooltipFontSize * tooltipCharWidthRatio
-	textWidth := float32(len(t.cfg.tooltipText)) * charWidth
-	if textWidth > t.cfg.maxWidth {
-		textWidth = t.cfg.maxWidth
+// layoutText breaks the tooltip text into lines no wider than the maximum
+// width. It returns the size of the tooltip around them, and the lines placed
+// relative to its top-left corner, or nil if there is only one.
+func (t *Tooltip) layoutText(ctx widget.Context) (geometry.Size, []TooltipLine) {
+	m := render.NewTextMeasurer(ctx, widget.TextStyle{FontSize: t.cfg.tooltipFontSize})
+	block := m.Break(t.cfg.tooltipText, t.cfg.maxWidth, 0)
+	padH, padV := t.cfg.tooltipPaddingH, t.cfg.tooltipPaddingV
+	size := geometry.Sz(block.Width+padH*2, t.cfg.tooltipFontSize+padV*2)
+	if len(block.Lines) == 1 {
+		return size, nil
 	}
 
-	width := textWidth + t.cfg.tooltipPaddingH*2
-	height := t.cfg.tooltipFontSize + t.cfg.tooltipPaddingV*2
-
-	return geometry.Sz(width, height)
+	lineH := m.LineHeight()
+	lines := make([]TooltipLine, len(block.Lines))
+	for i, line := range block.Lines {
+		lines[i] = TooltipLine{
+			Text:   line,
+			Bounds: geometry.NewRect(padH, padV+float32(i)*lineH, block.Width, lineH),
+		}
+	}
+	size.Height = float32(len(lines))*lineH + padV*2
+	return size, lines
 }
 
 // Mount creates signal bindings for push-based invalidation.
@@ -271,16 +288,20 @@ func (t *Tooltip) Unmount() {
 type tooltipOverlay struct {
 	widget.WidgetBase
 
+	ctx       widget.Context // the text was measured under it
 	text      string
+	lines     []TooltipLine // relative to the bounds; nil for a single line
 	painter   Painter
 	placement Placement
 	size      geometry.Size
 }
 
 // newTooltipOverlay creates a new tooltip overlay widget.
-func newTooltipOverlay(text string, painter Painter, placement Placement, size geometry.Size) *tooltipOverlay {
+func newTooltipOverlay(ctx widget.Context, text string, lines []TooltipLine, painter Painter, placement Placement, size geometry.Size) *tooltipOverlay {
 	to := &tooltipOverlay{
+		ctx:       ctx,
 		text:      text,
+		lines:     lines,
 		painter:   painter,
 		placement: placement,
 		size:      size,
@@ -301,9 +322,17 @@ func (to *tooltipOverlay) Draw(_ widget.Context, canvas widget.Canvas) {
 		return
 	}
 
+	var lines []TooltipLine
+	for _, line := range to.lines {
+		line.Bounds = line.Bounds.Translate(to.Bounds().Min)
+		lines = append(lines, line)
+	}
+
+	defer widget.UseTextFonts(to.ctx, canvas)()
 	to.painter.PaintTooltip(canvas, &TooltipPaintState{
 		Bounds:    to.Bounds(),
 		Text:      to.text,
+		Lines:     lines,
 		Placement: to.placement,
 	})
 }

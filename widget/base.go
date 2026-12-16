@@ -3,7 +3,7 @@ package widget
 import (
 	"sync"
 
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // Unbinder is implemented by signal bindings for cleanup.
@@ -81,8 +81,9 @@ type WidgetBase struct {
 	sceneCacheVersion     uint64     // Monotonic counter (increments on re-record)
 	sceneCacheWidth       int        // Cache dimensions for size-change detection
 	sceneCacheHeight      int        // Cache dimensions for size-change detection
-	onBoundaryDirty       func()     // Callback when boundary transitions to dirty
-	suppressDirtyCallback bool       // Suppressed during Draw recording (animation defers render)
+	sceneOverflow         geometry.Insets
+	onBoundaryDirty       func() // Callback when boundary transitions to dirty
+	suppressDirtyCallback bool   // Suppressed during Draw recording (animation defers render)
 
 	// --- Compositor clip (for per-boundary GPU textures) ---
 	// When this boundary is skipped during parent BoundaryRecording (DrawChild),
@@ -91,6 +92,7 @@ type WidgetBase struct {
 	// (e.g., ListView items scrolled outside ScrollView bounds).
 	compositorClip    geometry.Rect
 	hasCompositorClip bool
+	skipped           skippedBoundaries // below this widget, if it has a recorded scene
 
 	// --- Layout cache (ADR-032 Phase 1) ---
 	// Caches the most recent Layout() result keyed by the input constraints so
@@ -101,7 +103,9 @@ type WidgetBase struct {
 	layoutCacheValid bool
 	lastConstraints  geometry.Constraints
 	lastSize         geometry.Size
-	onLayoutDirty    func() // Fires when layout invalidation reaches this node (root → Window)
+	measured         measurement // see [MeasureChild]
+	flex             [2]Flex     // see [LayoutFlexOf]; plus one, 0 is unknown
+	onLayoutDirty    func()      // Fires when layout invalidation reaches this node (root → Window)
 }
 
 // NewWidgetBase creates a new WidgetBase with default settings.

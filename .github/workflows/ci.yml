@@ -259,9 +259,9 @@ jobs:
 
     - name: Upgrade the gogpu modules
       run: |
-        go get github.com/gogpu/gg@latest github.com/gogpu/gogpu@latest \
+        go get github.com/trogonengine/canvas@latest github.com/trogonengine/platform@latest \
           github.com/gogpu/gpucontext@latest github.com/gogpu/gputypes@latest \
-          github.com/gogpu/wgpu@latest
+          github.com/trogonengine/gpu@latest
         go mod tidy
         git diff go.mod
 

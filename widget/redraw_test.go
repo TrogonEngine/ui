@@ -3,8 +3,8 @@ package widget
 import (
 	"testing"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
 )
 
 // redrawWidget is a mock widget that supports redraw tracking.

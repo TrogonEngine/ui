@@ -1,6 +1,6 @@
 package textfield
 
-import "github.com/gogpu/ui/state"
+import "github.com/trogonengine/ui/state"
 
 // Option configures a text field during construction.
 type Option func(*config)

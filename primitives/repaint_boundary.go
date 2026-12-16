@@ -3,12 +3,12 @@ package primitives
 import (
 	"sync/atomic"
 
-	"github.com/gogpu/gg/scene"
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	internalRender "github.com/gogpu/ui/internal/render"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/canvas/scene"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	internalRender "github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/widget"
 )
 
 // nextCacheKey is a monotonic counter for generating unique cache keys.
@@ -75,6 +75,9 @@ type RepaintBoundary struct {
 	// boundary's cache needs to be re-recorded. Set by upward dirty
 	// propagation (ADR-007) via [MarkBoundaryDirty].
 	boundaryDirty bool
+
+	recording bool            // the child is drawing into the scene
+	over      geometry.Insets // how far the scene reaches beyond the bounds
 
 	// onBoundaryDirty is a callback invoked when this boundary transitions
 	// from clean to dirty. Used by the Window to collect dirty boundaries
@@ -201,7 +204,8 @@ func (rb *RepaintBoundary) MarkBoundaryDirty() {
 	// (cache miss path) to keep MarkBoundaryDirty O(1).
 	rb.consecutiveHits = 0
 
-	if rb.onBoundaryDirty != nil {
+	// While it records, an animated child asks for the next frame by itself.
+	if rb.onBoundaryDirty != nil && !rb.recording {
 		rb.onBoundaryDirty(rb)
 	}
 }
@@ -364,6 +368,14 @@ func (rb *RepaintBoundary) Layout(ctx widget.Context, constraints geometry.Const
 	return size
 }
 
+// LayoutFlex returns what the child does with the space it gets.
+func (rb *RepaintBoundary) LayoutFlex(horizontal bool) widget.Flex {
+	if rb.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(rb.child, horizontal)
+}
+
 // Draw renders the child subtree, using the scene cache when possible.
 //
 // On cache hit (boundary not dirty, cached scene exists): replays the
@@ -397,6 +409,13 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 
+	// Out of view it stays as it is, and what is animated in it does not run.
+	if visible := canvas.ClipBounds().Translate(canvas.TransformOffset().Negate()); !visible.Intersects(bounds) &&
+		!visible.Intersects(bounds.Inset(widget.PaintOverflow(rb.child).Negate())) {
+		return
+	}
+	widget.StampScreenOrigin(rb, canvas)
+
 	// Cache hit: boundary is clean and we have a cached scene.
 	// Suppress damage tracking during replay — cached content hasn't changed,
 	// so it must not inflate the gg-level damage list (ADR-021 false positive).
@@ -404,7 +423,7 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 		rb.recordCacheHit(ctx)
 		rb.consecutiveHits++
 		rb.evaluatePromotion(w, h)
-		canvas.PushTransform(bounds.Min)
+		canvas.PushTransform(bounds.Min.Sub(rb.over.TopLeft()))
 		if dc, ok := canvas.(widget.DamageController); ok {
 			dc.SetDamageTracking(false)
 		}
@@ -413,6 +432,7 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 			dc.SetDamageTracking(true)
 		}
 		canvas.PopTransform()
+		widget.DrawSkippedBoundaries(rb, ctx, canvas, true)
 		return
 	}
 
@@ -426,21 +446,40 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 	rb.cachedScene.Reset()
 
-	recorder := internalRender.NewSceneCanvas(rb.cachedScene.(*scene.Scene), w, h)
-	rb.child.Draw(ctx, recorder)
-	recorder.Close()
+	scale := float32(1)
+	if ctx != nil {
+		scale = ctx.Scale()
+	}
+	rb.over = widget.PaintOverflowAt(rb.child, scale)
+	recorder := internalRender.NewSceneCanvas(rb.cachedScene.(*scene.Scene), w+int(rb.over.Horizontal()), h+int(rb.over.Vertical()))
+	recorder.SetDeviceScale(scale)
+	corner := bounds.Min.Sub(rb.over.TopLeft())
+	recorder.SetScreenOriginBase(rb.ScreenOrigin().Sub(rb.over.TopLeft()))
+	widget.UseTextFonts(ctx, recorder)
 
-	// Clear redraw flags in the child subtree since we just rendered them.
+	// Before the drawing, so that a child that is animated can ask for the
+	// next frame during it.
 	widget.ClearRedrawInTree(rb.child)
-
 	rb.boundaryDirty = false
+	rb.recording = true
+	recorder.PushTransform(rb.over.TopLeft())
+	widget.RecordSkippedBoundaries(rb, func() { rb.child.Draw(ctx, recorder) })
+	recorder.PopTransform()
+	rb.recording = false
+	recorder.Close()
+	if rb.boundaryDirty {
+		// The boundaries around it did not hear of it while it was recording.
+		rb.SetNeedsRedraw(true)
+	}
+
 	rb.cacheVersion++
 	rb.lastSceneVersion = rb.cacheVersion
 
 	// Replay the freshly recorded scene into the parent canvas.
-	canvas.PushTransform(bounds.Min)
+	canvas.PushTransform(corner)
 	canvas.ReplayScene(rb.cachedScene)
 	canvas.PopTransform()
+	widget.DrawSkippedBoundaries(rb, ctx, canvas, false)
 }
 
 // recordCacheHit increments the cache hit counter and records the hit

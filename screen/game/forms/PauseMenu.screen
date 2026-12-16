@@ -1,0 +1,24 @@
+// The menu of a paused game. The game has the actions game.resume and game.quit.
+Stack {
+    property title: "Paused"
+    property resume: "Resume"
+    property settings: "Settings"
+    property quit: "Quit"
+    width: fill
+    height: fill
+    background: "#00000090"
+
+    Column {
+        anchor: center
+        style: panel
+        padding: 28
+        gap: 10
+        align: stretch
+
+        Text { text: title; style: heading; align: center }
+        Spacer { height: 6 }
+        Button { id: resume; text: resume; action: game.resume; width: 280 }
+        Button { id: settings; text: settings; action: open.settings; variant: tonal; width: 280 }
+        Button { id: quit; text: quit; action: game.quit; variant: text; width: 280 }
+    }
+}

@@ -1,6 +1,6 @@
 package theme
 
-import "github.com/gogpu/ui/widget"
+import "github.com/trogonengine/ui/widget"
 
 // ColorPalette defines the semantic colors for a theme.
 //

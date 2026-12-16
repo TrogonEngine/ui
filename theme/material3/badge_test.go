@@ -3,9 +3,9 @@ package material3
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/badge"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/badge"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 func TestBadgePainter_CompileTimeCheck(t *testing.T) {

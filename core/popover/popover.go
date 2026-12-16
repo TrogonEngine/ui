@@ -1,11 +1,11 @@
 package popover
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Popover is a click-triggered floating overlay that displays arbitrary widget
@@ -88,6 +88,14 @@ func (p *Popover) Layout(ctx widget.Context, constraints geometry.Constraints) g
 		return widget.LayoutChild(p.cfg.trigger, ctx, constraints)
 	}
 	return constraints.Constrain(geometry.Sz(0, 0))
+}
+
+// LayoutFlex returns what the trigger does with the space it gets.
+func (p *Popover) LayoutFlex(horizontal bool) widget.Flex {
+	if p.cfg.trigger == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(p.cfg.trigger, horizontal)
 }
 
 // Draw renders the trigger widget. The popover content is drawn by the

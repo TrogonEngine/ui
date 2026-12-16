@@ -1,0 +1,836 @@
+// Package designer is a visual editor for screen files, made of widgets:
+// the screen as it looks, its structure, and the properties of the selected
+// widget. It edits the layout of any program that uses package screen, and
+// needs neither its code nor its data.
+//
+//	ed, err := designer.Open("settings.screen", screen.Options{Files: os.DirFS("ui")})
+//	window.SetRoot(designer.New(ed))
+package designer
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"io/fs"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/offscreen"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/screen"
+	"github.com/trogonengine/ui/widget"
+)
+
+// Editor is a screen file being edited. Every change is one step of undo,
+// and is refused if the file would no longer work. Use it from one
+// goroutine.
+type Editor struct {
+	name    string
+	options screen.Options
+	text    string
+	saved   string
+	file    *screen.File
+	err     error        // of the file, if it was opened with mistakes
+	view    *screen.View // nil as long as err is set
+	root    widget.Widget
+	size    geometry.Size
+	rects   map[*screen.Node]geometry.Rect
+	effects map[string]bool // whether a type is an effect, as far as known
+
+	selected screen.Path // nil is nothing
+	problems []Problem
+	message  string
+
+	undo, redo []step
+	merge      string // what the last step may be merged with
+	clipboard  string
+
+	listeners []func()
+}
+
+type step struct {
+	text     string
+	selected screen.Path
+}
+
+// Problem is something that does not fit on the screen.
+type Problem struct {
+	Node *screen.Node // of [Editor.File]
+	Text string
+}
+
+// Open reads a screen file to edit it. The editor shows names of the
+// program's values in place of those that o.Data lacks. It also opens a
+// file with mistakes, see [Editor.Err], but not one that cannot be read.
+func Open(name string, o screen.Options) (*Editor, error) {
+	if o.Files == nil {
+		return nil, errors.New("designer: no files to open " + name + " from")
+	}
+	src, err := fs.ReadFile(o.Files, name)
+	if err != nil {
+		return nil, err
+	}
+	return NewEditor(name, string(src), o), nil
+}
+
+// NewEditor edits a text that is not read from a file. An empty one starts
+// a new screen.
+func NewEditor(name, text string, o screen.Options) *Editor {
+	o.Data.Preview = true
+	if o.Library == nil {
+		o.Library = screen.NewLibrary()
+	}
+	if o.Look == nil {
+		o.Look = screen.DefaultLook()
+	}
+	e := &Editor{name: name, options: o, size: geometry.Sz(1280, 720), saved: text}
+	if strings.TrimSpace(text) == "" {
+		text = "Column {\n    padding: 24\n    gap: 12\n}\n"
+	}
+	e.load(text)
+	return e
+}
+
+// load shows a text, whether it works or not.
+func (e *Editor) load(text string) {
+	e.text = text
+	e.view, e.file, e.problems, e.effects = nil, nil, nil, nil
+	if e.file, e.err = screen.Parse(e.name, text); e.err == nil {
+		e.view, e.err = screen.Build(e.name, e.file, e.options)
+	}
+	e.shown()
+}
+
+// shown lays the view out after a change.
+func (e *Editor) shown() {
+	e.problems, e.root, e.rects = nil, nil, map[*screen.Node]geometry.Rect{}
+	if e.file == nil || e.file.At(e.selected) == nil {
+		e.selected = nil
+	}
+	if e.view == nil {
+		return
+	}
+	// As in a window: an anchor places the screen, and it fills otherwise.
+	e.root = primitives.Stack(e.view.Root).Width(e.size.Width).Height(e.size.Height)
+	widget.LayoutChild(e.root, widget.NewContext(), geometry.Tight(e.size))
+	e.measure(e.root, geometry.Point{})
+	for _, p := range widget.LayoutProblems(e.root) {
+		n := e.view.NodeOf(p.Child)
+		if n == nil {
+			n = e.view.NodeOf(p.Widget)
+		}
+		text := p.String()
+		if n != nil && !slices.ContainsFunc(e.problems, func(x Problem) bool { return x.Node == n && x.Text == text }) {
+			e.problems = append(e.problems, Problem{n, text})
+		}
+	}
+}
+
+// measure notes where the widgets of the file's nodes are.
+func (e *Editor) measure(w widget.Widget, at geometry.Point) {
+	b, ok := w.(interface{ Bounds() geometry.Rect })
+	if !ok {
+		return
+	}
+	r := b.Bounds().Translate(at)
+	if n := e.view.NodeOf(w); n != nil && e.view.WidgetOf(n) == w {
+		e.rects[n] = r
+	}
+	for _, c := range w.Children() {
+		e.measure(c, r.Min)
+	}
+}
+
+// Rect returns where the widget of a node stands on the screen. For an effect
+// it is the text.
+func (e *Editor) Rect(n *screen.Node) geometry.Rect {
+	for e.isEffect(n) && e.file != nil {
+		parent, _ := e.file.Parent(n)
+		if parent == nil {
+			break
+		}
+		n = parent
+	}
+	return e.rects[n]
+}
+
+// isEffect reports whether a node stands inside a Text.
+func (e *Editor) isEffect(n *screen.Node) bool {
+	if n == nil {
+		return false
+	}
+	if is, known := e.effects[n.Type]; known {
+		return is
+	}
+	if e.effects == nil {
+		e.effects = map[string]bool{}
+	}
+	e.effects[n.Type] = false // if the form contains itself
+	is := false
+	if t := e.typeOf(n.Type); t != nil {
+		is = t.IsEffect()
+	} else if f := e.form(n.Type); f != nil {
+		is = e.isEffect(f.Root)
+	}
+	e.effects[n.Type] = is
+	return is
+}
+
+// typeOf returns a type of the library, or nil for a form. A form wins over a
+// look with its name, but for the file of the form itself.
+func (e *Editor) typeOf(name string) *screen.Type {
+	t := e.options.Library.Type(name)
+	if t == nil || !t.IsLook() || e.options.Files == nil {
+		return t
+	}
+	file := path.Join(path.Dir(e.name), name+screen.Ext)
+	if file == path.Clean(e.name) {
+		return t
+	}
+	if _, err := fs.Stat(e.options.Files, file); err != nil {
+		return t
+	}
+	return nil
+}
+
+// form returns the file that a type stands for, or nil.
+func (e *Editor) form(name string) *screen.File {
+	if e.options.Files == nil {
+		return nil
+	}
+	file := path.Join(path.Dir(e.name), name+screen.Ext)
+	src, err := fs.ReadFile(e.options.Files, file)
+	if err != nil {
+		return nil
+	}
+	f, err := screen.Parse(file, string(src))
+	if err != nil {
+		return nil
+	}
+	return f
+}
+
+// NodeAt returns the node at a point of the screen: the front one, and the
+// innermost.
+func (e *Editor) NodeAt(p geometry.Point) *screen.Node { return e.nodeAtBut(nil, p) }
+
+// nodeAtBut looks through one widget.
+func (e *Editor) nodeAtBut(but *screen.Node, p geometry.Point) *screen.Node {
+	if e.view == nil {
+		return nil
+	}
+	var find func(n *screen.Node) *screen.Node
+	find = func(n *screen.Node) *screen.Node {
+		if n == but {
+			return nil
+		}
+		kids := n.Kids()
+		for i := len(kids) - 1; i >= 0; i-- {
+			if found := find(kids[i]); found != nil {
+				return found
+			}
+		}
+		if e.rects[n].Contains(p) {
+			return n
+		}
+		return nil
+	}
+	return find(e.file.Root)
+}
+
+// OnChange adds a function to call after the text, the selection, the size
+// or the message has changed. The returned function removes it.
+func (e *Editor) OnChange(fn func()) (remove func()) {
+	e.listeners = append(e.listeners, fn)
+	i := len(e.listeners) - 1
+	return func() { e.listeners[i] = nil }
+}
+
+func (e *Editor) notify() {
+	for _, fn := range e.listeners {
+		if fn != nil {
+			fn()
+		}
+	}
+}
+
+// Name returns the name of the file.
+func (e *Editor) Name() string { return e.name }
+
+// Options returns what screens are made with.
+func (e *Editor) Options() screen.Options { return e.options }
+
+// Text returns the file as it is now.
+func (e *Editor) Text() string { return e.text }
+
+// Dirty reports whether the text differs from what was opened or saved last.
+func (e *Editor) Dirty() bool { return e.text != e.saved }
+
+// SavedText returns what was opened or saved last.
+func (e *Editor) SavedText() string { return e.saved }
+
+// Saved tells the editor that a text is now in the file.
+func (e *Editor) Saved(text string) { e.saved = text; e.notify() }
+
+// SetText replaces the file, such as after it changed outside the editor. It
+// can be undone.
+func (e *Editor) SetText(text string) {
+	if text == e.text {
+		return
+	}
+	e.remember("")
+	e.load(text)
+	e.message = ""
+	e.notify()
+}
+
+// Refresh builds the screen again after a form or a picture has changed.
+func (e *Editor) Refresh() { e.load(e.text); e.notify() }
+
+// File returns the parsed file, or nil if it has a syntax error. Do not
+// change it; use the methods of the editor.
+func (e *Editor) File() *screen.File { return e.file }
+
+// Err returns the mistakes in the file. While there are any, nothing is
+// shown, and only [Editor.SetText] and undo can change the file.
+func (e *Editor) Err() error { return e.err }
+
+// Message returns why the last change was refused, or "".
+func (e *Editor) Message() string { return e.message }
+
+// Say shows a message in the status line until the next change.
+func (e *Editor) Say(message string) { e.message = message; e.notify() }
+
+// Problems returns what does not fit at the current size.
+func (e *Editor) Problems() []Problem { return e.problems }
+
+// Picture draws the screen, with scale pixels for each pixel of the layout.
+// It returns nil for a file with mistakes.
+func (e *Editor) Picture(scale float32) *image.RGBA {
+	img, _ := e.PictureAt(scale, time.Now())
+	return img
+}
+
+// PictureAt is like [Editor.Picture] for animations, which start with the
+// first picture after a change. animated is whether a later one differs.
+func (e *Editor) PictureAt(scale float32, now time.Time) (img *image.RGBA, animated bool) {
+	if e.root == nil {
+		return nil, false
+	}
+	background, ok := e.options.Look.Colors["background"]
+	if !ok {
+		background = widget.Hex(0x24282F)
+	}
+	r := offscreen.NewRenderer(int(e.size.Width), int(e.size.Height), offscreen.WithScale(scale), offscreen.WithBackground(background), offscreen.WithNow(now))
+	r.Render(e.root)
+	return r.Image(), r.Animated()
+}
+
+// Size returns the size of the window that the screen is shown in.
+func (e *Editor) Size() geometry.Size { return e.size }
+
+// SetSize shows the screen in a window of another size.
+func (e *Editor) SetSize(s geometry.Size) {
+	if s.Width < 1 || s.Height < 1 || s == e.size {
+		return
+	}
+	e.size = s
+	e.load(e.text)
+	e.notify()
+}
+
+// Selected returns the selected node of [Editor.File], or nil.
+func (e *Editor) Selected() *screen.Node {
+	if e.selected == nil || e.file == nil {
+		return nil
+	}
+	return e.file.At(e.selected)
+}
+
+// Select selects a node of [Editor.File], or nothing if it is nil.
+func (e *Editor) Select(n *screen.Node) {
+	var p screen.Path
+	if n != nil && e.file != nil {
+		p, _ = e.file.PathOf(n)
+	}
+	if (p == nil) == (e.selected == nil) && slices.Equal(p, e.selected) {
+		return
+	}
+	e.selected, e.merge, e.message = p, "", ""
+	e.notify()
+}
+
+// SelectParent selects the widget around the selected one.
+func (e *Editor) SelectParent() {
+	if len(e.selected) > 0 {
+		e.Select(e.file.At(e.selected[:len(e.selected)-1]))
+	} else {
+		e.Select(nil)
+	}
+}
+
+// SelectNext selects the widget that stands by steps further in the file.
+func (e *Editor) SelectNext(by int) {
+	if e.file == nil {
+		return
+	}
+	var all []*screen.Node
+	e.file.Root.Walk(func(n *screen.Node) bool { all = append(all, n); return true })
+	i := slices.Index(all, e.Selected())
+	if i < 0 && by < 0 {
+		i = 0
+	}
+	e.Select(all[((i+by)%len(all)+len(all))%len(all)])
+}
+
+// Change edits the file. fn gets a copy of it and returns the node to
+// select, or nil to select nothing; return the same one to keep it selected.
+// Steps with the same merge, unless it is "", are undone together.
+//
+// If the change would break the file, the editor keeps the old one and
+// returns the error.
+func (e *Editor) Change(merge string, fn func(f *screen.File) *screen.Node) error {
+	err := e.change(merge, fn)
+	e.message = ""
+	if err != nil {
+		e.message = err.Error()
+		if all := screen.Errors(nil); errors.As(err, &all) && len(all) > 0 {
+			e.message = all[0].Msg
+		}
+	}
+	e.notify()
+	return err
+}
+
+func (e *Editor) change(merge string, fn func(f *screen.File) *screen.Node) error {
+	if e.err != nil {
+		return e.err
+	}
+	f, err := screen.Parse(e.name, e.text)
+	if err != nil {
+		return err
+	}
+	var selected screen.Path
+	if n := fn(f); n != nil {
+		selected, _ = f.PathOf(n)
+	}
+	text := screen.Format(f)
+	if text == e.text {
+		e.selected = selected
+		return nil
+	}
+	if f, err = screen.Parse(e.name, text); err != nil {
+		return err
+	}
+	view, err := screen.Build(e.name, f, e.options)
+	if err != nil {
+		return err
+	}
+	e.remember(merge)
+	e.text, e.file, e.view, e.selected = text, f, view, selected
+	e.shown()
+	return nil
+}
+
+// remember adds the current state to the undo history.
+func (e *Editor) remember(merge string) {
+	if merge == "" || merge != e.merge || len(e.undo) == 0 {
+		e.undo = append(e.undo, step{e.text, e.selected})
+	}
+	e.merge, e.redo = merge, nil
+}
+
+// EndMerge makes the next change a step of its own.
+func (e *Editor) EndMerge() { e.merge = "" }
+
+// CanUndo reports whether there is something to undo.
+func (e *Editor) CanUndo() bool { return len(e.undo) > 0 }
+
+// CanRedo reports whether there is something to redo.
+func (e *Editor) CanRedo() bool { return len(e.redo) > 0 }
+
+// Undo takes the last change back.
+func (e *Editor) Undo() { e.travel(&e.undo, &e.redo) }
+
+// Redo makes a change again that was undone.
+func (e *Editor) Redo() { e.travel(&e.redo, &e.undo) }
+
+func (e *Editor) travel(from, to *[]step) {
+	if len(*from) == 0 {
+		return
+	}
+	s := (*from)[len(*from)-1]
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, step{e.text, e.selected})
+	e.selected, e.merge, e.message = s.selected, "", ""
+	e.load(s.text)
+	e.notify()
+}
+
+// edit changes the selected node.
+func (e *Editor) edit(merge string, fn func(f *screen.File, n *screen.Node) *screen.Node) error {
+	if e.Selected() == nil {
+		return errors.New("nothing is selected")
+	}
+	at := e.selected
+	return e.Change(merge, func(f *screen.File) *screen.Node { return fn(f, f.At(at)) })
+}
+
+// Set sets a property of the selected widget. An empty value removes it.
+// Setting the same property again is undone together.
+func (e *Editor) Set(prop string, v screen.Value) error {
+	return e.edit("set "+prop, func(_ *screen.File, n *screen.Node) *screen.Node {
+		set(n, prop, v)
+		return n
+	})
+}
+
+func set(n *screen.Node, prop string, v screen.Value) {
+	if v.Kind == screen.NoValue {
+		n.Unset(prop)
+	} else {
+		n.Set(prop, v)
+	}
+}
+
+// Delete removes the selected widget, and selects the one that was next to
+// it, or else the one around it.
+func (e *Editor) Delete() error {
+	return e.edit("", func(f *screen.File, n *screen.Node) *screen.Node {
+		parent, i := f.Parent(n)
+		if !f.Remove(n) {
+			return n // the outermost one stays
+		}
+		if kids := parent.Kids(); len(kids) > 0 {
+			return kids[min(i, len(kids)-1)]
+		}
+		return parent
+	})
+}
+
+// Duplicate adds a copy after the selected widget, without its ids.
+func (e *Editor) Duplicate() error {
+	return e.edit("", func(f *screen.File, n *screen.Node) *screen.Node {
+		parent, i := f.Parent(n)
+		if parent == nil {
+			return n
+		}
+		c := withoutIDs(n.Clone())
+		parent.Insert(i+1, c)
+		return c
+	})
+}
+
+func withoutIDs(n *screen.Node) *screen.Node {
+	n.Walk(func(x *screen.Node) bool { x.Unset("id"); return true })
+	return n
+}
+
+// Copy puts the selected widget on the editor's clipboard and returns it as
+// text.
+func (e *Editor) Copy() string {
+	if n := e.Selected(); n != nil {
+		e.clipboard = n.String()
+	}
+	return e.clipboard
+}
+
+// Cut copies the selected widget and removes it.
+func (e *Editor) Cut() error { e.Copy(); return e.Delete() }
+
+// Paste adds the widget from the clipboard like [Editor.Add].
+func (e *Editor) Paste() error {
+	if e.clipboard == "" {
+		return nil
+	}
+	return e.Add(e.clipboard)
+}
+
+// Add adds a widget, written as in a screen file: inside the selected one if
+// that takes several, or else after it. The new one is selected. An effect
+// goes into the selected text or button, or after the selected effect.
+func (e *Editor) Add(text string) error {
+	x, err := screen.Parse("", text)
+	if err != nil {
+		return err
+	}
+	if e.file == nil {
+		return e.err
+	}
+	effect := e.isEffect(x.Root)
+	if to, _ := e.place(e.file, effect); effect && to == nil {
+		err := errors.New("an effect goes into a text or a button, select one first")
+		e.Say(err.Error())
+		return err
+	}
+	return e.Change("", func(f *screen.File) *screen.Node {
+		parent, index := e.place(f, effect)
+		if parent == nil { // such as a screen that is a single Text
+			parent, index = wrap(f, "Column"), 1
+		}
+		added := withoutIDs(x.Root)
+		// The id can stay if no other widget has it.
+		if id := idOf(text); id != "" && !hasID(f, id) {
+			added.Set("id", screen.NameValue(id))
+		}
+		parent.Insert(index, added)
+		return added
+	})
+}
+
+func idOf(text string) string {
+	f, err := screen.Parse("", text)
+	if err != nil {
+		return ""
+	}
+	return f.Root.Get("id").Text
+}
+
+func hasID(f *screen.File, id string) bool {
+	return !f.Root.Walk(func(n *screen.Node) bool { return n.Get("id").Text != id })
+}
+
+// place returns where something new would go, or nil.
+func (e *Editor) place(f *screen.File, effect bool) (parent *screen.Node, index int) {
+	parent = f.Root
+	if e.selected != nil {
+		parent = f.At(e.selected)
+	}
+	index = len(parent.Kids())
+	for parent != nil && !e.takes(parent, effect) {
+		parent, index = f.Parent(parent)
+		index++
+	}
+	return parent, index
+}
+
+// takes reports whether a widget, or an effect, may be added to a node.
+func (e *Editor) takes(n *screen.Node, effect bool) bool {
+	t := e.typeOf(n.Type)
+	if t == nil || effect {
+		return t != nil && t.Children == screen.EffectChildren
+	}
+	return (t.Children == screen.ManyChildren || t.Children == screen.OneChild && len(n.Kids()) == 0)
+}
+
+// wrap puts the outermost widget into a new one.
+func wrap(f *screen.File, container string) *screen.Node {
+	c := &screen.Node{Type: container}
+	// Declarations stay outermost.
+	var keep []*screen.Item
+	for _, it := range f.Root.Items {
+		if it.Property {
+			c.Items = append(c.Items, it)
+		} else {
+			keep = append(keep, it)
+		}
+	}
+	f.Root.Items = keep
+	c.Insert(0, f.Root)
+	f.Root = c
+	return c
+}
+
+// Wrap puts the selected widget into a new container, such as a "Row".
+func (e *Editor) Wrap(container string) error {
+	return e.edit("", func(f *screen.File, n *screen.Node) *screen.Node {
+		parent, i := f.Parent(n)
+		if parent == nil {
+			return wrap(f, container)
+		}
+		c := &screen.Node{Type: container}
+		for _, p := range []string{"anchor", "x", "y"} { // the place is the container's now
+			set(c, p, n.Get(p))
+			n.Unset(p)
+		}
+		parent.Insert(i, c)
+		f.Move(n, c, 0)
+		return c
+	})
+}
+
+// Unwrap replaces the selected container by what is in it.
+func (e *Editor) Unwrap() error {
+	return e.edit("", func(f *screen.File, n *screen.Node) *screen.Node {
+		parent, i := f.Parent(n)
+		kids := n.Kids()
+		if parent == nil || len(kids) == 0 {
+			return n
+		}
+		for j, kid := range kids {
+			f.Move(kid, parent, i+1+j)
+		}
+		f.Remove(n)
+		return kids[0]
+	})
+}
+
+// Unfold replaces the selected look by the effects it consists of, so that
+// each can be changed. They keep the size that they have now.
+func (e *Editor) Unfold() error {
+	n := e.Selected()
+	if n == nil {
+		return errors.New("nothing is selected")
+	}
+	if e.view == nil || e.err != nil {
+		return e.err
+	}
+	effects, err := e.view.Unfold(n)
+	if err == nil && len(effects) == 0 {
+		err = fmt.Errorf("%s has no effects now", n.Type)
+	}
+	if err != nil {
+		e.Say(err.Error())
+		return err
+	}
+	return e.edit("", func(f *screen.File, n *screen.Node) *screen.Node {
+		parent, i := f.Parent(n)
+		if parent == nil { // the file is only this look
+			n.Unset("scale")
+			f.Root = &screen.Node{Type: "Effects", Items: n.Items, End: n.End}
+			parent, i = f.Root, 0
+			parent.Insert(0, n)
+		}
+		for _, it := range parent.Items {
+			if it.Child == n {
+				it.Child = effects[0] // with the comments of the look
+			}
+		}
+		for j, fx := range effects[1:] {
+			parent.Insert(i+1+j, fx)
+		}
+		return effects[0]
+	})
+}
+
+// Move moves a widget before the child of to with the given index. Both are
+// nodes of [Editor.File].
+func (e *Editor) Move(n, to *screen.Node, index int) error {
+	if e.file == nil {
+		return e.err
+	}
+	from, ok := e.file.PathOf(n)
+	dest, ok2 := e.file.PathOf(to)
+	if !ok || !ok2 {
+		return errors.New("the widget is not in the file")
+	}
+	stays := to.Type == typeStack || e.isEffect(n)
+	old, _ := e.file.Parent(n)
+	return e.Change("", func(f *screen.File) *screen.Node {
+		n := f.At(from)
+		if f.Move(n, f.At(dest), index) && old != to && !stays {
+			n.Unset("anchor") // means nothing there
+			n.Unset("x")
+			n.Unset("y")
+		}
+		return n
+	})
+}
+
+// Shift moves the selected widget among its siblings.
+func (e *Editor) Shift(by int) error {
+	n := e.Selected()
+	if n == nil {
+		return errors.New("nothing is selected")
+	}
+	parent, i := e.file.Parent(n)
+	if parent == nil || i+by < 0 || i+by >= len(parent.Kids()) {
+		return nil
+	}
+	if by > 0 {
+		by++
+	}
+	return e.Move(n, parent, i+by)
+}
+
+// Item is something that can be added to a screen.
+type Item struct {
+	Name, Doc string
+	Text      string // as in a screen file
+	Form      bool   // whether it is a file of the same folder
+	Effect    bool   // whether it goes into a text
+	Look      bool   // whether it is a ready-made list of effects
+}
+
+// Items returns what can be added: the widgets of the library and the forms
+// in the folder of the file.
+func (e *Editor) Items() []Item {
+	var items []Item
+	for _, t := range e.options.Library.Types() {
+		if e.typeOf(t.Name) == nil {
+			continue // a form takes its place
+		}
+		text := t.Example
+		if text == "" {
+			text = t.Name + " {}"
+		}
+		if t.Name == "Image" {
+			text = e.imageExample()
+			if text == "" {
+				continue
+			}
+		}
+		items = append(items, Item{Name: t.Name, Doc: t.Doc, Text: text, Effect: t.IsEffect(), Look: t.IsLook()})
+	}
+	if e.options.Files == nil {
+		return items
+	}
+	dir := path.Dir(e.name)
+	files, _ := fs.Glob(e.options.Files, path.Join(dir, "*"+screen.Ext))
+	for _, name := range files {
+		form := strings.TrimSuffix(path.Base(name), screen.Ext)
+		src, err := fs.ReadFile(e.options.Files, name)
+		if err != nil || form[0] < 'A' || form[0] > 'Z' || path.Clean(name) == path.Clean(e.name) {
+			continue
+		}
+		f, err := screen.Parse(name, string(src))
+		if err != nil {
+			continue
+		}
+		n := &screen.Node{Type: form, OneLine: true}
+		for _, it := range f.Root.Items {
+			if it.Property && it.Value.Kind == screen.NoValue {
+				n.Set(it.Name, screen.NameValue(it.Name))
+			}
+		}
+		items = append(items, Item{Name: form, Doc: "The form in " + path.Base(name) + ".", Text: n.String(), Form: true, Effect: e.isEffect(n)})
+	}
+	return items
+}
+
+func (e *Editor) imageExample() string {
+	if e.options.Files == nil {
+		return ""
+	}
+	dir := path.Dir(e.name)
+	for _, in := range []string{"", "images", "img", "icons", "assets"} {
+		for _, ext := range []string{"*.png", "*.jpg"} {
+			if all, _ := fs.Glob(e.options.Files, path.Join(dir, in, ext)); len(all) > 0 {
+				return "Image { source: " + screen.StringValue(path.Join(in, path.Base(all[0]))).String() + " }"
+			}
+		}
+	}
+	return ""
+}
+
+// Props returns the properties that a node can have, its own first.
+func (e *Editor) Props(n *screen.Node) (own, common []screen.Prop) {
+	if !e.isEffect(n) {
+		common = screen.Common()
+	}
+	if t := e.typeOf(n.Type); t != nil {
+		return t.Props, common
+	}
+	// A form takes what it declares, and does not say what that is.
+	if f := e.form(n.Type); f != nil {
+		for _, it := range f.Root.Items {
+			if it.Property {
+				own = append(own, screen.Prop{Name: it.Name, Kind: screen.KindAny, Doc: strings.TrimLeft(strings.Join(it.Before, " "), "/ ")})
+			}
+		}
+	}
+	return own, common
+}

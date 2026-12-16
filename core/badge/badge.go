@@ -3,10 +3,11 @@ package badge
 import (
 	"strconv"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/render"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Widget implements a small notification badge displaying a count or a dot.
@@ -67,9 +68,6 @@ const (
 	// labelPaddingX is the inner horizontal padding on each side of the
 	// count label within the pill.
 	labelPaddingX float32 = 5
-	// charWidthRatio approximates digit width as a fraction of the font size
-	// for layout estimation (digits are slightly wider than this average).
-	charWidthRatio float32 = 0.6
 )
 
 // SetCount updates the badge's static count. Negative values are treated as
@@ -117,7 +115,7 @@ func formatCount(count, limit int) string {
 }
 
 // Layout calculates the badge's preferred size within the given constraints.
-func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geometry.Size {
+func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	if w.IsHidden() {
 		return constraints.Constrain(geometry.Sz(0, 0))
 	}
@@ -129,10 +127,9 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	} else {
 		contentH = defaultBadgeHeight
 		text := w.label()
-		textWidth := float32(len(text)) * defaultFontSize * charWidthRatio
-		contentW = textWidth + labelPaddingX*2
-		// Keep a single digit circular by enforcing a minimum width.
-		if contentW < contentH {
+		contentW = render.TextWidth(ctx, text, defaultFontSize, true) + labelPaddingX*2
+		// Keep a single digit circular.
+		if contentW < contentH || len(text) == 1 {
 			contentW = contentH
 		}
 	}
@@ -142,6 +139,11 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 		contentH+w.padding*2,
 	)
 	return constraints.Constrain(preferred)
+}
+
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Widget) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
 }
 
 // Draw renders the badge to the canvas.

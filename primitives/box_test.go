@@ -4,12 +4,12 @@ import (
 	"image"
 	"testing"
 
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/primitives"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Box construction and children ---
@@ -291,37 +291,19 @@ func TestBoxDrawRoundedBackground(t *testing.T) {
 }
 
 func TestBoxDrawShadowMultiLayer(t *testing.T) {
-	// Level 3 has 3 layers. Even without box radius, shadow layers have
-	// radiusExtra > 0, so they use DrawRoundRect.
-	b := primitives.Box().ShadowLevel(3).Width(100).Height(50)
-	ctx := widget.NewContext()
-	canvas := &mockCanvas{}
-	_ = b.Layout(ctx, geometry.Loose(geometry.Sz(200, 200)))
-	b.Draw(ctx, canvas)
-
-	if canvas.drawRoundRectCount < 3 {
-		t.Errorf("level 3 shadow should produce at least 3 DrawRoundRect calls, got %d",
-			canvas.drawRoundRectCount)
+	// Shadow layers are round even when the box is not. A box that shows
+	// what is below it needs them all; an opaque one hides the inner half.
+	count := func(background widget.Color) int {
+		b := primitives.Box().ShadowLevel(3).Background(background).Width(100).Height(50)
+		ctx := widget.NewContext()
+		canvas := &mockCanvas{}
+		_ = b.Layout(ctx, geometry.Loose(geometry.Sz(200, 200)))
+		b.Draw(ctx, canvas)
+		return canvas.drawRoundRectCount
 	}
-}
-
-func TestBoxDrawShadowRoundedMultiLayer(t *testing.T) {
-	// Level 2 with rounded corners and visible background.
-	// Level 2 has 3 shadow layers (DrawRoundRect each) + 1 background = 4.
-	b := primitives.Box().
-		ShadowLevel(2).
-		Rounded(8).
-		Background(widget.ColorWhite).
-		Width(100).Height(50)
-	ctx := widget.NewContext()
-	canvas := &mockCanvas{}
-	_ = b.Layout(ctx, geometry.Loose(geometry.Sz(200, 200)))
-	b.Draw(ctx, canvas)
-
-	// 3 shadow layers (DrawRoundRect) + 1 background (DrawRoundRect) = 4
-	if canvas.drawRoundRectCount != 4 {
-		t.Errorf("level 2 rounded shadow + background should produce 4 DrawRoundRect calls, got %d",
-			canvas.drawRoundRectCount)
+	through, opaque := count(widget.ColorTransparent), count(widget.ColorWhite)
+	if opaque < 8 || through <= opaque {
+		t.Errorf("level 3 shadow: %d layers under a transparent box, %d around an opaque one", through, opaque)
 	}
 }
 

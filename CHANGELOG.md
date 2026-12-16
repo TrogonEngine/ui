@@ -9,12 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Screen files** — `screen` makes widgets from `.screen` files and shows a saved change at once. `screen/designer` is a visual editor for them, `cmd/uiscreen` edits, checks, draws and formats them, and `screen/game` shows them over a game with gamepad focus, a HUD and ready-made forms. See [docs/SCREENS.md](docs/SCREENS.md).
+- **Text effects** — `Effects`, `EffectsFn` and `EffectsSignal` of a `TextWidget` paint its text with the effects of package `textfx`: shadows, outlines, glows, bevels, gradients, moving letters and more. `button.Effects` does it for a button's label. In `.screen` files they are elements inside a `Text` or a `Button`, `Effects { ... }` makes a list of them for other files, and the visual editor adds, orders and edits them. The letters stand where they would without effects, up to the rounding of small plain text on a GPU, an unchanged text is painted once, and an animated one follows the window's clock.
+- **Antialiasing of text** — `TextWidget.Antialias`, `button.Antialias` and `antialias` in `.screen` files choose normal, high or no antialiasing. The letters stand in the same place with each, and plain text with the normal one is drawn as before.
+- **`primitives.TextSettings`** — how the texts of a window look: the antialiasing of those that do not choose their own, and whether they have effects. `App.SetTextSettings`, and that of `screen/game`, change it while the window is open. `offscreen.WithTextSettings` sets it for a picture.
+- **Looks in screen files** — every look of `textfx/looks` is an element inside a `Text` or a `Button`, such as `Gold { }`. The visual editor offers them, and replaces one by its effects. `Library.RegisterLook` adds those of a program.
+- **`widget.ValueProvider`** — a context carries settings of packages that `widget` does not know.
+- **`widget.PaintOverflower`** — a widget that paints outside its bounds says how far, so that repaint boundaries, damage and culling neither cut it off nor leave it behind.
+- **`widget.ScaledImageDrawer`** — an optional Canvas interface that reports the pixels of a point and draws a picture made for them, on whole pixels.
+- **`offscreen.WithNow`** and `Renderer.Animated` — draw a widget as it looks at a time, and tell whether it moves.
+- **`primitives.Extent`** — a widget's width and height are `Fixed`, `Hug` or `Fill` with a weight, each with a least and a most. Rows, columns, stacks and grids share one layout engine, and `widget.LayoutProblems` lists what does not fit.
+- **`offscreen.Window`** — a window that draws into an image, with input, overlays and animations.
 - **`WidgetBase.MoveChild`** ([#243](https://github.com/gogpu/ui/issues/243)) — reorders a child without detaching it, so a moved child keeps its state and its signal bindings.
 - **`widget.IsDetached`** — reports whether a widget was removed from a tree (`UnmountTree` ran on it: `RemoveChild`, a replaced root, a closed overlay) and has not been attached again. It is not "not mounted": a live widget a container added without a mount pass is not detached. Code that keeps references to widgets across frames, as the window does for pointer capture and hover, uses it to drop references to removed ones.
 - **Dropdown items from a signal** ([#243](https://github.com/gogpu/ui/issues/243)) — `dropdown.ItemsSignal`, `ItemsReadonlySignal` and `ItemsFn` set the items at runtime, with the same priority as the other widgets (ReadonlySignal > Signal > Fn > Static). Changing the list clamps the selected index, an empty list clears the selection and shows the placeholder, and the trigger repaints; an open menu picks the new list up on the next open.
 
 ### Fixed
 
+- **A dropdown follows its signal** — an index that the application sets in the signal of `dropdown.SelectedSignal` shows, also after the dropdown was made.
+- **`offscreen.Window` rests after an animation** — it never cleared the wish for another frame, so it drew forever after the first one.
+- **Repaint boundaries in a window in memory** — a clean boundary was missing from its first frame, and at fractional scales boundaries and the pictures in them stood between pixels.
+- **`primitives.RepaintBoundary` at other scales** — its scene now knows the display's scale, and an animation inside it goes on.
+- **Boundaries in boundaries** — one that moves, such as a row of a list, takes those in it along, and a scroll view clips them too. Those in a `primitives.RepaintBoundary` also show in an `offscreen.Renderer`.
+- **Animations in a `primitives.RepaintBoundary`** let the window rest while they are out of view.
+- **A boundary that becomes empty** no longer stays on the screen of a window.
+- **Translucent pictures on the CPU** — they were drawn too dark.
+- **The inspector of the visual editor keeps what is typed** — the start of a color such as `#f` was reset, and the next key crashed, as a `textfield` kept its cursor behind the end of a text that its signal had made shorter.
+- **A changed signal takes one frame** — applying it at the start of a frame asked for another frame and started the animation timer, so every change was drawn two times or more. What a frame changes before it draws no longer asks for the next one.
 - **`datatable.InvalidateData` repaints** — the method promised to "signal that the underlying data has changed", but its body was empty, so a table whose data changed outside an event (a filtered row set, a background load) kept rendering the old cells until an unrelated event forced a frame. It now requests a layout pass and a repaint; the godoc says which path covers a row-count change.
 - **Pointer capture and hover stay on live widgets added at runtime** — the window dropped the capture and hover of any widget that was not mounted, taking "not mounted" to mean "removed". Content added without a mount pass, such as a panel docked with `docking.Host.Dock` after `SetRoot`, lost its capture on the next event, so a slider or scrollbar drag inside it stuck, and its hover restarted on every move. The window now drops only widgets that `widget.UnmountTree` removed (a `RemoveChild`, a replaced root, a closed overlay); the new `widget.IsDetached` reports that state.
 - **Dropdown picks the item the user clicked after the list changed** — the open menu shows the items as they were when it opened, but a click was read as an index into the current list. If a bound items signal changed while the menu was open, `onChange` reported an item the user never saw, and with a shorter list the click was ignored. The clicked item is now looked up in the current list; one that has left the list, or become disabled, cannot be selected and the menu closes.
@@ -23,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Shadows have a soft edge** — `ShadowLevel` follows the falloff of a blurred box instead of two to four visible steps.
 - **deps:** gg v0.52.9, gogpu v0.56.0, wgpu v0.35.6, gputypes v0.9.2, gpucontext v0.32.1, naga v0.22.7. The wgpu v0.35.x line moves the implementation into `internal/` (ADR-070) and gogpu v0.56.0 removes its legacy backend/provider API; ui's own surface is unchanged — the signature golden stays byte-identical in all three build contexts, and ui used none of the removed API. **ui on this stack requires gg v0.52.8 or newer** — earlier gg releases import the `wgpu/core` and `hal` packages that wgpu v0.35.0 moved to `internal/`, so the module graph cannot resolve.
 - **deps:** wgpu v0.34.9 → v0.34.14, gpucontext v0.31.3 → v0.32.0, naga v0.21.4 → v0.21.10. wgpu v0.34.14 ships the public test seam `wgpu/wgputest`.
 - The `desktop` software e2e tests take their device from `wgputest.NewSoftwareDevice` instead of assembling it through `wgpu/hal`, so `ui` imports no part of wgpu's HAL. The three tests that read the software encoder's internal statistics moved to wgpu, which owns that code; the pixel tests that cover the render pipeline stay here. CI sets `UI_REQUIRE=readback`, so a build whose software backend cannot read pixels fails instead of skipping the readback tests.

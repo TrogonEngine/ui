@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gogpu/ui/a11y"
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/a11y"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // --- Construction Tests ---
@@ -1800,6 +1800,26 @@ func TestMount_CreatesBindings(t *testing.T) {
 
 	if dirtyCount == 0 {
 		t.Error("signal change should mark widget dirty after mount")
+	}
+}
+
+// A signal that makes the text shorter leaves the cursor behind its end.
+func TestValueSignal_ShorterWhileEditing(t *testing.T) {
+	sig := state.NewSignal("hello")
+	tf := textfield.New(textfield.ValueSignal(sig))
+	ctx := widget.NewContext()
+	ctx.RequestFocus(tf)
+	key := func(k event.Key, r rune) { tf.Event(ctx, event.NewKeyEvent(event.KeyPress, k, r, 0)) }
+	key(event.KeyEnd, 0)
+	sig.Set("a")
+	key(event.KeyUnknown, 'b')
+	if sig.Get() != "ab" {
+		t.Errorf("got %q", sig.Get())
+	}
+	sig.Set("")
+	key(event.KeyBackspace, 0)
+	if sig.Get() != "" {
+		t.Errorf("got %q", sig.Get())
 	}
 }
 

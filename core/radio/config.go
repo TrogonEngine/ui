@@ -1,7 +1,7 @@
 package radio
 
 import (
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/state"
 )
 
 // groupConfig holds the group's configuration, set at construction time via options.

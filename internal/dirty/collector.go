@@ -5,8 +5,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 func init() {
@@ -176,13 +176,22 @@ func (c *Collector) markClippedDirty(w widget.Widget, vpBounds geometry.Rect) {
 	if !ok {
 		return
 	}
-	bounds := sb.ScreenBounds()
+	bounds := paintedBounds(w, sb.ScreenBounds())
 	if !vpBounds.IsEmpty() {
 		bounds = intersectRect(bounds, vpBounds)
 	}
 	if !bounds.IsEmpty() {
 		c.tracker.MarkDirty(bounds)
 	}
+}
+
+// paintedBounds adds what w paints outside its bounds. The outermost widget
+// fills the window, so there is no need to look at everything in it.
+func paintedBounds(w widget.Widget, bounds geometry.Rect) geometry.Rect {
+	if p, ok := w.(interface{ Parent() widget.Widget }); bounds.IsEmpty() || ok && p.Parent() == nil {
+		return bounds
+	}
+	return bounds.Inset(widget.PaintOverflow(w).Negate())
 }
 
 // hasDirtyChild checks if any immediate child is dirty.
@@ -231,7 +240,7 @@ func (c *Collector) markWidgetDirty(w widget.Widget) {
 	if sb, ok := w.(screenBounder); ok {
 		bounds := sb.ScreenBounds()
 		bounds = c.clipToParentViewport(w, bounds)
-		c.tracker.MarkDirty(bounds)
+		c.tracker.MarkDirty(paintedBounds(w, bounds))
 		return
 	}
 	type bounder interface {

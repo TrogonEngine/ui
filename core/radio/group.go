@@ -3,10 +3,10 @@ package radio
 import (
 	"sync"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Group is a container widget that holds a set of mutually-exclusive radio items.
@@ -220,6 +220,11 @@ func (g *Group) Layout(ctx widget.Context, constraints geometry.Constraints) geo
 	}
 
 	return constraints.Constrain(preferred)
+}
+
+// LayoutFlex keeps the widget at its own size when space runs short.
+func (*Group) LayoutFlex(bool) widget.Flex {
+	return widget.FlexRigid
 }
 
 // layoutVertical positions items from top to bottom and returns the total size.

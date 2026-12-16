@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/gogpu/gpucontext"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
 )
 
 func TestConvertPointerEvent_AllTypes(t *testing.T) {
@@ -211,9 +211,11 @@ func TestConvertPointerButtons(t *testing.T) {
 
 func TestSynthesizePointerEvent_Press(t *testing.T) {
 	pos := geometry.Pt(100, 200)
+	now := time.Unix(1700000000, 250)
 	gev := synthesizePointerEvent(
 		event.MousePress, event.ButtonLeft, event.ButtonStateLeft,
 		pos, event.ModShift,
+		now,
 	)
 
 	if gev.EventType != gesture.PointerDown {
@@ -237,8 +239,8 @@ func TestSynthesizePointerEvent_Press(t *testing.T) {
 	if !gev.Buttons.IsLeftPressed() {
 		t.Error("Buttons should have Left pressed")
 	}
-	if gev.Timestamp == 0 {
-		t.Error("Timestamp should be non-zero for synthesized event")
+	if want := time.Duration(now.UnixNano()); gev.Timestamp != want {
+		t.Errorf("Timestamp = %v, want %v (the given time)", gev.Timestamp, want)
 	}
 	if !gev.Modifiers().IsShift() {
 		t.Error("expected Shift modifier")
@@ -250,6 +252,7 @@ func TestSynthesizePointerEvent_Release(t *testing.T) {
 	gev := synthesizePointerEvent(
 		event.MouseRelease, event.ButtonLeft, 0,
 		pos, event.ModNone,
+		time.Now(),
 	)
 
 	if gev.EventType != gesture.PointerUp {
@@ -265,6 +268,7 @@ func TestSynthesizePointerEvent_Move(t *testing.T) {
 	gev := synthesizePointerEvent(
 		event.MouseMove, event.ButtonNone, 0,
 		pos, event.ModNone,
+		time.Now(),
 	)
 
 	if gev.EventType != gesture.PointerMove {
@@ -277,6 +281,7 @@ func TestSynthesizePointerEvent_Drag(t *testing.T) {
 	gev := synthesizePointerEvent(
 		event.MouseDrag, event.ButtonLeft, event.ButtonStateLeft,
 		pos, event.ModNone,
+		time.Now(),
 	)
 
 	if gev.EventType != gesture.PointerMove {
@@ -292,7 +297,7 @@ func TestSynthesizePointerEvent_NonGestureTypes(t *testing.T) {
 	for _, mt := range []event.MouseEventType{
 		event.MouseEnter, event.MouseLeave, event.MouseDoubleClick,
 	} {
-		gev := synthesizePointerEvent(mt, event.ButtonNone, 0, geometry.Point{}, event.ModNone)
+		gev := synthesizePointerEvent(mt, event.ButtonNone, 0, geometry.Point{}, event.ModNone, time.Now())
 		if gev.EventType != 0 {
 			t.Errorf("synthesizePointerEvent(%v) EventType = %v, want 0", mt, gev.EventType)
 		}
@@ -303,6 +308,7 @@ func TestSynthesizePointerEvent_ContactDefaults(t *testing.T) {
 	gev := synthesizePointerEvent(
 		event.MousePress, event.ButtonLeft, event.ButtonStateLeft,
 		geometry.Pt(10, 10), event.ModNone,
+		time.Now(),
 	)
 
 	if gev.ContactWidth != 1.0 {

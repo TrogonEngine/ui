@@ -1,10 +1,10 @@
 package docking
 
 import (
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/gesture"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/widget"
 )
 
 // HostOption configures a dock host during construction.
@@ -285,6 +285,11 @@ func (h *Host) Layout(ctx widget.Context, constraints geometry.Constraints) geom
 	}
 
 	return totalSize
+}
+
+// LayoutFlex makes the widget take the space its container has.
+func (*Host) LayoutFlex(bool) widget.Flex {
+	return widget.FlexFill
 }
 
 // Draw renders the dock layout to the canvas.

@@ -1,9 +1,9 @@
 package devtools
 
 import (
-	"github.com/gogpu/ui/core/tabview"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/core/tabview"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // TabViewPainter renders tab bars using DevTools design tokens.

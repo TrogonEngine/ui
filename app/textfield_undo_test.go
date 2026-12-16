@@ -3,10 +3,10 @@ package app
 import (
 	"testing"
 
-	"github.com/gogpu/ui/core/textfield"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	ifocus "github.com/gogpu/ui/internal/focus"
+	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	ifocus "github.com/trogonengine/ui/internal/focus"
 )
 
 // With Ctrl+Z registered as a window shortcut (document undo), Ctrl+Z in a

@@ -3,10 +3,10 @@ package transition
 import (
 	"time"
 
-	"github.com/gogpu/ui/animation"
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/animation"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/widget"
 )
 
 // OpacityPusher is an optional Canvas capability for opacity effects.
@@ -196,6 +196,14 @@ func (t *Transition) Layout(ctx widget.Context, constraints geometry.Constraints
 	origin := t.Bounds().Min
 	setChildBounds(t.child, geometry.FromPointSize(origin, size))
 	return size
+}
+
+// LayoutFlex returns what the child does with the space it gets.
+func (t *Transition) LayoutFlex(horizontal bool) widget.Flex {
+	if t.child == nil {
+		return widget.FlexRigid
+	}
+	return widget.LayoutFlexOf(t.child, horizontal)
 }
 
 // Draw renders the child widget with transition effects applied.

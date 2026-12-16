@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
 )
 
 // DragDirection constrains which axis the drag recognizer responds to.

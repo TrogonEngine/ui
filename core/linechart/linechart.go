@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/gogpu/ui/event"
-	"github.com/gogpu/ui/geometry"
-	"github.com/gogpu/ui/state"
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
 )
 
 // DataPoint represents a single data value in a series.
@@ -352,6 +352,15 @@ func (w *Widget) Layout(_ widget.Context, constraints geometry.Constraints) geom
 	}
 	height := defaultHeight + w.padding*2
 	return constraints.Constrain(geometry.Sz(width, height))
+}
+
+// LayoutFlex makes the widget take the width its container has. It has a
+// height of its own, and draws the same chart lower if need be.
+func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
+	if horizontal {
+		return widget.FlexFill
+	}
+	return widget.FlexShrink
 }
 
 // Draw renders the chart to the canvas.

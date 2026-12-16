@@ -3,7 +3,7 @@ package state
 import (
 	"sync"
 
-	"github.com/gogpu/ui/widget"
+	"github.com/trogonengine/ui/widget"
 )
 
 // Scheduler collects widgets that need re-rendering and flushes them in
