@@ -11,6 +11,7 @@ import (
 	"github.com/trogonengine/ui/core/scrollview"
 	"github.com/trogonengine/ui/core/slider"
 	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/glass"
 	"github.com/trogonengine/ui/theme"
 	"github.com/trogonengine/ui/theme/material3"
 	"github.com/trogonengine/ui/widget"
@@ -57,6 +58,10 @@ type BoxStyle struct {
 	Shadow      int // 0 to 5
 	Padding     float32
 	Gap         float32
+	// Glass makes a pane of glass of the container. Background is what shows
+	// where there is nothing behind it. A file that sets a background has that
+	// instead of the glass.
+	Glass *glass.Material
 }
 
 // Color returns the color that a value stands for: a "#rrggbb" or the name
@@ -83,6 +88,7 @@ func ThemeLook(t *theme.Theme) *Look {
 			"surfaceVariant": c.SurfaceVariant, "error": c.Error, "warning": c.Warning, "success": c.Success,
 			"info": c.Info, "onPrimary": c.OnPrimary, "onSecondary": c.OnSecondary, "onSurface": c.OnSurface,
 			"onError": c.OnError, "divider": c.Divider, "outline": c.Outline, //nolint:goconst // names of colors
+			"halo": c.Background.WithAlpha(.63), // around a text that stands on a picture
 		},
 		Text: map[string]TextStyle{
 			"display": text(y.DisplaySmall), "heading": text(y.HeadlineSmall), "title": text(y.TitleLarge),
@@ -92,6 +98,14 @@ func ThemeLook(t *theme.Theme) *Look {
 			"panel": {Background: c.Surface, Radius: t.Radii.L, Padding: 16, Gap: 12, Shadow: 2},
 			"card":  {Background: c.SurfaceVariant, Radius: t.Radii.M, Padding: 12, Gap: 8},
 			"frame": {BorderWidth: 1, BorderColor: c.Outline, Radius: t.Radii.M, Padding: 12, Gap: 8},
+
+			// What stands over a game: a small part, what darkens it, a panel at
+			// the side with the space around that, and the key in a prompt.
+			"plate": {Background: c.Surface.WithAlpha(.78), Radius: t.Radii.M},
+			"scrim": {Background: c.Background.WithAlpha(.6)},
+			"side":  {Background: c.Surface.WithAlpha(.92)},
+			"aside": {},
+			"key":   {Background: c.OnSurface, Radius: t.Radii.S},
 		},
 	}
 }

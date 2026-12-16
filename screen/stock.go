@@ -2,6 +2,7 @@ package screen
 
 import (
 	"image"
+	"image/draw"
 	_ "image/jpeg" // pictures of an Image
 	_ "image/png"
 	"math"
@@ -79,6 +80,8 @@ func NewLibrary() *Library {
 			}},
 		{Name: "Stack", Example: `Stack { width: 200; height: 120 }`, Doc: "Children over each other, the last one on top. Each stands at its anchor.", Children: ManyChildren, Props: boxProps,
 			New: func(a *Args) widget.Widget { return box(a, primitives.Stack(a.Children...)) }},
+		{Name: "GlassPane", Example: `GlassPane { padding: 16; radius: 24; blur: 4 }`, Children: ManyChildren, Props: props(glassProps, boxProps), New: newGlass,
+			Doc: "A Stack on a pane of glass, which blurs and bends what is behind the window. Where a program cannot show that, it has its background."},
 		{Name: "Circle", Example: `Circle { gap: 8 }`, Doc: "Children around a circle, clockwise from the top.", Children: ManyChildren, Props: props(circleProps, boxProps),
 			New: func(a *Args) widget.Widget {
 				return circle(a, box(a, primitives.Box(a.Children...).SetDirection(primitives.DirectionCircle)))
@@ -168,6 +171,7 @@ func NewLibrary() *Library {
 			{Name: "source", Kind: KindText, Live: true, Doc: "The file, from the folder of the screen file."},
 			{Name: "fit", Kind: KindChoice, Choices: []string{"contain", "cover", "fill", "none"}, Doc: "How it fits the widget. The default is contain."},
 			{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
+			{Name: "ink", Kind: KindColor, Doc: "Color for a picture in one white, gray or black, such as an icon. Others stay as they are."},
 			{Name: "alt", Kind: KindText, Doc: "Description for people who cannot see it."},
 		}, New: newImage},
 		{Name: "Slider", Example: `Slider { value: 0.5 }`, Doc: "Changes a number by dragging.", Props: []Prop{
@@ -194,9 +198,10 @@ func NewLibrary() *Library {
 			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
 		}, New: newDropdown},
 		{Name: "Radio", Example: `Radio { items: ["One", "Two"]; selected: "One" }`, Doc: "Chooses one of several items that are all visible.", Props: []Prop{
-			{Name: "items", Kind: KindTexts, Doc: "The items."},
+			{Name: "items", Kind: KindTexts, Live: true, Doc: "The items."},
 			{Name: "selected", Kind: KindText, Live: true, Doc: "The chosen item."},
 			{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal"}, Doc: "The default is vertical."},
+			{Name: "columns", Kind: KindNumber, Doc: "Number of columns, if it is vertical. The default is 1."},
 			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
 		}, New: newRadio},
 		{Name: "ProgressBar", Example: `ProgressBar { value: 0.5 }`, Doc: "Shows how much of something is done.", Props: []Prop{
@@ -243,7 +248,7 @@ func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 	s := a.Look().Box[a.String("style")]
 	background, borderColor := s.Background, s.BorderColor
 	if c, ok := a.Color("background"); ok {
-		background = c
+		background, s.Glass = c, nil
 	}
 	if c, ok := a.Color("borderColor"); ok {
 		borderColor = c
@@ -251,7 +256,7 @@ func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 		borderColor = a.Look().Colors["outline"]
 	}
 	pad := a.Sides("padding", s.Padding)
-	return b.Hug(true).Background(background).Rounded(a.Number("radius", s.Radius)).
+	return b.Hug(true).Glass(s.Glass).Background(background).Rounded(a.Number("radius", s.Radius)).
 		PaddingLeft(pad.Left).PaddingTop(pad.Top).PaddingRight(pad.Right).PaddingBottom(pad.Bottom).
 		Gap(a.Number("gap", s.Gap)).BorderStyle(a.Number("border", s.BorderWidth), borderColor).
 		ShadowLevel(int(a.Number("shadow", float32(s.Shadow))))
@@ -375,6 +380,9 @@ func newImage(a *Args) widget.Widget {
 		if err != nil {
 			return nil, err
 		}
+		if c, ok := a.Color("ink"); ok {
+			img = inked(img, c)
+		}
 		return primitives.Picture(img), nil
 	}
 	show := func(src primitives.ImageSource) *primitives.ImageWidget {
@@ -417,6 +425,47 @@ func newImage(a *Args) widget.Widget {
 		}
 		return []widget.Widget{primitives.Sized(show(src), w, h)}
 	})
+}
+
+// inked returns a picture in another color if it has only one, and that is
+// white, gray or black. It returns others as they are.
+func inked(img image.Image, ink widget.Color) image.Image {
+	const (
+		faint  = 64 // such as the edges of lines, which have rounded colors
+		apart  = 24 // how far colors are apart that count as one
+		gray   = 48 // how far red, green and blue are apart in a gray
+		opaque = 255
+	)
+	b := img.Bounds()
+	out := image.NewNRGBA(b)
+	draw.Draw(out, b, img, b.Min, draw.Src)
+	low, high, solid := [3]uint8{opaque, opaque, opaque}, [3]uint8{}, true
+	for i := 0; i < len(out.Pix); i += 4 {
+		p := out.Pix[i : i+4 : i+4]
+		solid = solid && p[3] == opaque
+		if p[3] < faint {
+			continue
+		}
+		for c := range low {
+			low[c], high[c] = min(low[c], p[c]), max(high[c], p[c])
+		}
+		if max(p[0], p[1], p[2])-min(p[0], p[1], p[2]) > gray {
+			return img
+		}
+	}
+	for c := range low {
+		if high[c] < low[c] || high[c]-low[c] > apart {
+			return img
+		}
+	}
+	if solid { // it has no shape
+		return img
+	}
+	part := func(v float32) uint8 { return uint8(opaque*min(max(v, 0), 1) + .5) }
+	for i := 0; i < len(out.Pix); i += 4 {
+		out.Pix[i], out.Pix[i+1], out.Pix[i+2] = part(ink.R), part(ink.G), part(ink.B)
+	}
+	return out
 }
 
 func readImage(a *Args, name string) (image.Image, error) {
@@ -540,15 +589,15 @@ func newDropdown(a *Args) widget.Widget {
 }
 
 func newRadio(a *Args) widget.Widget {
-	texts := a.LiveTexts("items").Get()
-	items := make([]radio.ItemDef, 0, len(texts))
-	for _, s := range texts {
-		items = append(items, radio.ItemDef{Value: s, Label: s})
-	}
 	o := []radio.GroupOption{
-		radio.Items(items...), radio.SelectedSignal(set(a, "selected", a.LiveText("selected", -1))),
+		radio.SelectedSignal(set(a, "selected", a.LiveText("selected", -1))),
 		radio.DirectionOpt(radio.Direction(a.Choice("direction", 0))),
 	}
+	columns := a.Number("columns", 1)
+	if columns < 1 || columns != float32(int(columns)) {
+		a.Failf("columns", "columns must be a whole number from 1")
+	}
+	o = append(o, radio.Columns(int(columns)))
 	if do := a.Action("onChange"); do != nil {
 		o = append(o, radio.OnChange(func(string) { do() }))
 	}
@@ -558,7 +607,18 @@ func newRadio(a *Args) widget.Widget {
 	if p := a.Look().Radio; p != nil {
 		o = append(o, radio.GroupPainter(p))
 	}
-	return radio.NewGroup(o...)
+	group := func(texts []string) *radio.Group {
+		items := make([]radio.ItemDef, 0, len(texts))
+		for _, s := range texts {
+			items = append(items, radio.ItemDef{Value: s, Label: s})
+		}
+		return radio.NewGroup(append([]radio.GroupOption{radio.Items(items...)}, o...)...)
+	}
+	texts := a.LiveTexts("items")
+	if !a.named("items") {
+		return group(texts.Get())
+	}
+	return follow(primitives.Box(), texts, func(v []string) []widget.Widget { return []widget.Widget{group(v)} })
 }
 
 func newProgressBar(a *Args) widget.Widget {

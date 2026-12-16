@@ -29,6 +29,7 @@ type Option func(*appConfig)
 
 // appConfig holds configuration gathered from Option functions.
 type appConfig struct {
+	glass      bool
 	wp         gpucontext.WindowProvider
 	pp         gpucontext.PlatformProvider
 	es         gpucontext.EventSource
@@ -84,6 +85,12 @@ func WithTextSettings(s primitives.TextSettings) Option {
 	return func(c *appConfig) {
 		c.text = s
 	}
+}
+
+// WithComposedGlass says that the program draws the glass of the window itself,
+// as it has the picture behind it. See [primitives.Panes].
+func WithComposedGlass() Option {
+	return func(c *appConfig) { c.glass = true }
 }
 
 // WithRenderMode sets the rendering mode for the App's window.
@@ -145,6 +152,9 @@ func New(opts ...Option) *App {
 		a.window.SetClock(cfg.clock)
 	}
 	primitives.SetTextSettings(a.window.ctx, cfg.text)
+	if cfg.glass {
+		primitives.ComposeGlass(a.window.ctx)
+	}
 
 	// Attach event bridge if event source is provided.
 	if cfg.es != nil {

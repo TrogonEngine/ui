@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/a11y"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/glass"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -59,6 +60,7 @@ const (
 // Create a BoxWidget with the [Box] constructor. Use [HBox] or [VBox] for
 // convenience constructors with a pre-set direction.
 type BoxWidget struct {
+	glass *glass.Material // see [BoxWidget.Glass]
 	widget.WidgetBase
 
 	style              BoxStyle
@@ -356,13 +358,16 @@ func (b *BoxWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 
 	bounds := b.Bounds()
 
+	// The program draws a pane of glass, with its shadow.
+	pane := b.glass != nil && composesGlass(ctx)
+
 	// Draw shadow layers (outermost first, innermost last).
-	if !b.style.Shadow.IsZero() {
+	if !b.style.Shadow.IsZero() && !pane {
 		b.drawShadow(canvas, bounds)
 	}
 
 	// Draw background
-	if !b.style.Background.IsTransparent() {
+	if !b.style.Background.IsTransparent() && !pane {
 		if b.style.Radius > 0 {
 			canvas.DrawRoundRect(bounds, b.style.Background, b.style.Radius)
 		} else {

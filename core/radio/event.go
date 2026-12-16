@@ -130,8 +130,8 @@ func handleActivationKey(it *Item, ctx widget.Context, e *event.KeyEvent) bool {
 
 // handleNavigationKey processes arrow keys to move focus between radio items.
 func handleNavigationKey(it *Item, ctx widget.Context, e *event.KeyEvent) bool {
-	// Only act on key press, not release.
-	if e.KeyType != event.KeyPress {
+	// Act on a key press and while the key is held, not on release.
+	if e.KeyType == event.KeyRelease {
 		return true // consume release to prevent bubbling
 	}
 

@@ -212,9 +212,9 @@ ui.SetTextSettings(primitives.TextSettings{Antialias: textfx.High, NoEffects: pl
 
 Programs with a window of their own have the same in `app.App`.
 
-It adds these forms, which a file of the game with the same name replaces: `Meter`, `Hotbar`, `Wheel`, `Prompt`, `Subtitles`, `Slot`, `ItemGrid`, `PauseMenu` and `HudMenu`. Use `-game` to have them in `uiscreen`.
+It adds these forms, which a file of the game with the same name replaces: `Meter`, `Hotbar`, `Wheel`, `Prompt`, `Subtitles`, `Slot`, `ItemGrid`, `PauseMenu`, `HudMenu` and `StyleMenu`. Use `-game` to have them in `uiscreen`.
 
-Without a `Look` in the options, a game has `game.Look()`: cream on dark plates that can be read over any scene, with amber only for what has the focus. To start from it, change its colors, text styles or painters:
+Without a `Look` or a [`Style`](#styles-and-glass) in the options, a game has `game.Look()`: cream on dark plates that can be read over any scene, with amber only for what has the focus. To start from it, change its colors, text styles or painters:
 
 ```go
 look := game.Look()
@@ -235,6 +235,87 @@ SafeArea {
     }
 }
 ```
+
+### Styles and glass
+
+A `game.Style` is how everything looks, in a few colors. `Options.Style` names the first one, and the player can choose another while the game runs:
+
+| Style | |
+|---|---|
+| `trogon` | Dark plates. The default |
+| `glass` | Glass that blurs what is behind it and bends it at the edges, with a bright rim |
+| `clear` | The same, almost without blur |
+| `frosted` | Only colors show through |
+| `light` | Bright glass with dark texts |
+| `prism` | Clear and thick, so that the edges split the light into colors |
+| `aurora` | Violet glass with strong colors, and mint for the focus |
+| `ember` | Smoked amber glass |
+| `ice` | A thick block of bright glass, with colors in its edges |
+| `obsidian` | Almost black glass with gold |
+| `blueprint` | Blue plates with thin white lines and sharp corners |
+| `contrast` | Black, white and yellow with thick lines, for those who see little |
+| `neon` | Dark violet with cyan lines, and pink for the focus |
+| `paper` | Bright paper with dark ink |
+| `terminal` | Green on black |
+
+Glass keeps its brightness within limits, so texts on it can be read over any scene.
+
+Icons that are white, gray or black get the color of texts in the forms, so they show in every style. Other pictures stay as they are. `ink: onSurface` does it for any `Image`.
+
+For a style of your own, put a file `sunset.style` next to the screens. It has what is different from its `base`:
+
+```json
+{
+  "base": "prism",
+  "title": "Sunset",
+  "ink": "#fff1e6",
+  "focus": "#ff8fb8",
+  "corner": 12,
+  "glass": { "blur": 2, "tint": "#7a1f4d73", "dispersion": 1 }
+}
+```
+
+| Field | |
+|---|---|
+| `ground`, `raised` | Plates and panels, and what stands on them |
+| `ink` | Texts, and what is full |
+| `focus` | What has the focus |
+| `low`, `good` | What runs out, and what went well |
+| `plate` | How opaque small plates are without glass, from 0 to 1 |
+| `corner` | Radius of the corners |
+| `edge`, `edgeWidth` | Line around plates and panels. A width of 0 is no line |
+| `font` | Family of the texts |
+| `glass` | `blur`, `depth` of the curved edge, `thickness`, `refraction`, `dispersion`, `saturation`, `tint`, `darkest`, `lightest`, `shine`, `light` (where it comes from, in degrees), `shadow`. `null` is no glass |
+
+With `Options.Watch`, a saved style shows at once. `ui.Err()` has the mistakes. `Options.Styles` and `ui.AddStyle` add styles from Go.
+
+`StyleMenu { id: style }` is a ready-made menu for the player: all styles, sliders for the glass, and solid panels for those who read better without anything behind a text. It is made of these:
+
+| Name | |
+|---|---|
+| `styles`, `style` | Values: the titles of all styles, and the chosen one |
+| `style.glass`, `style.sunset` as actions | Choose a style |
+| `style.glass` as a value | Whether the style has glass |
+| `glass.blur`, `.refraction`, `.dispersion`, `.tint` | Values from 0 to 2, which multiply those of the style |
+| `glass.solid` | Value: no glass at all |
+| `glass.reset` | Action: the glass as it was made |
+
+Save `ui.Style()` and `ui.Glass()` with the other settings, and bring them back with `ui.SetStyle` and `ui.SetGlass`.
+
+Glass needs the frame of the game, so `ui.Image()` has plain plates instead. There are two ways to draw it:
+
+```go
+ui.DrawOver(frame) // a frame in memory, an opaque *image.RGBA
+
+for _, layer := range ui.Layers() { // a frame on the graphics card
+	// 1. Draw each of layer.Panes with glass.Shader and pane.Uniforms(width, height, layer.Plain).
+	// 2. Draw layer.Image over it with layer.Opacity. Upload it only if layer.Changed.
+}
+```
+
+`glass.Shader` is WGSL, and its documentation lists the bindings. It needs a copy of the frame, with mipmaps for a wide blur.
+
+In a file, `style: panel` and `style: plate` are glass if the style is, and `GlassPane { preset: prism; blur: 1; radius: 20 }` is a container with a glass of its own. Glass shows the game and the screens below, but not other widgets of its own screen.
 
 ### A HUD that the player arranges
 
