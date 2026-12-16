@@ -7,7 +7,7 @@ Stack {
 
     Shape {
         // a circle
-        path: "M100 4 C153 4 196 47 196 100 C196 153 153 196 100 196 C47 196 4 153 4 100 C4 47 47 4 100 4 Z"
+        path: "M100 4 A96 96 0 0 1 100 196 A96 96 0 0 1 100 4 Z"
         viewBox: [200, 200]
         width: 132
         color: halo

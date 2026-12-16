@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Lines and arcs** — with canvas `d8cbda43`, arcs of SVG paths are round, lines that the graphics card draws have no holes in their corners, and on a scaled screen they are as wide as those drawn by the processor.
 - **Checkboxes in `screen/game`** — the button `Accept` changes them. They took only the space key, so a gamepad could not.
 - **Radio buttons follow a held arrow key**, and not only the first press.
 - **A dark crosshair** has a bright edge, so it shows on a dark scene.

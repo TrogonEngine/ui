@@ -106,8 +106,7 @@ func DrawShape(canvas widget.Canvas, bounds geometry.Rect, s Shape) error {
 func (s *Shape) picture(path *gg.Path, width, height int, bounds geometry.Rect, value float32) (*image.RGBA, error) {
 	dc := gg.NewContextForPixmap(gg.NewPixmap(width, height))
 	defer func() { _ = dc.Close() }()
-	// On the processor: a GPU would have to give the small picture back, and
-	// leaves holes in the corners of lines.
+	// On the processor: a GPU would have to give the small picture back.
 	dc.SetRasterizerMode(gg.RasterizerAnalytic)
 	dc.ClipRect(float64(bounds.Min.X), float64(bounds.Min.Y), float64(bounds.Width()), float64(bounds.Height()))
 	fit := float64(min(bounds.Width()/s.ViewBox.Width, bounds.Height()/s.ViewBox.Height))
