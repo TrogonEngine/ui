@@ -164,9 +164,8 @@ func (b *BoxWidget) PaddingLeft(v float32) *BoxWidget {
 	return b
 }
 
-// Paint draws the background with a function, instead of [BoxWidget.Background]
-// or on top of [BoxWidget.Glass]. What is in the box is drawn over it. nil
-// ends it.
+// Paint draws with a function on top of [BoxWidget.Background] or
+// [BoxWidget.Glass], and below what is in the box. nil ends it.
 func (b *BoxWidget) Paint(draw func(canvas widget.Canvas, bounds geometry.Rect)) *BoxWidget {
 	b.paint = draw
 	b.SetNeedsRedraw(true)
@@ -377,14 +376,15 @@ func (b *BoxWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 
 	// Draw background
-	if b.paint != nil {
-		b.paint(canvas, bounds)
-	} else if !b.style.Background.IsTransparent() && !pane {
+	if !b.style.Background.IsTransparent() && !pane {
 		if b.style.Radius > 0 {
 			canvas.DrawRoundRect(bounds, b.style.Background, b.style.Radius)
 		} else {
 			canvas.DrawRect(bounds, b.style.Background)
 		}
+	}
+	if b.paint != nil {
+		b.paint(canvas, bounds)
 	}
 
 	// Clip children when the box has a border or rounded corners,

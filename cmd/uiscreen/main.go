@@ -6,9 +6,16 @@
 //	uiscreen draw -o out.png menu.screen   draw a screen as a picture
 //	uiscreen fmt ui/*.screen               format files in place
 //	uiscreen docs                          print the reference of the format
+//	uiscreen run ./mygame [arguments]      run a program, and again after a change of its Go files
 //
 // It does not know the program's values, so it shows their names instead.
 // With -game, files can use the forms of package screen/game.
+//
+// A program shows changes of screen files itself, with Watch. For its Go code,
+// run builds it when a Go file of its module is saved, and starts it in place
+// of the old one, which goes on if the new one does not build. A program that
+// wants to be where it was writes what it needs into the file that the
+// environment variable UISCREEN_STATE names, and reads it when it starts.
 package main
 
 import (
@@ -45,7 +52,7 @@ func main() {
 	}
 }
 
-const usage = "usage: uiscreen edit|check|draw|fmt|docs [flags] files"
+const usage = "usage: uiscreen edit|check|draw|fmt|docs|run [flags] files"
 
 func run(args []string, out io.Writer) error {
 	if len(args) == 0 {
@@ -58,6 +65,11 @@ func run(args []string, out io.Writer) error {
 	case "docs":
 		_, err := io.WriteString(out, screen.NewLibrary().Reference())
 		return err
+	case "run":
+		if len(args) < 2 {
+			return errors.New("run needs a package, such as ./mygame")
+		}
+		return runProgram(args[1], args[2:], out)
 	case "fmt":
 		if err := flags.Parse(args[1:]); err != nil {
 			return err

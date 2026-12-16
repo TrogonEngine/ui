@@ -63,9 +63,8 @@ type BoxStyle struct {
 	// where there is nothing behind it. A file that sets a background has that
 	// instead of the glass.
 	Glass *glass.Material
-	// Paint draws the background instead of Background, or on top of Glass,
-	// below what is in the container. A file that sets a background has that
-	// instead.
+	// Paint draws on top of Background or Glass, below what is in the
+	// container. A file that sets a background has that instead.
 	Paint func(canvas widget.Canvas, bounds geometry.Rect)
 }
 

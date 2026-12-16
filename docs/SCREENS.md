@@ -200,6 +200,34 @@ lib.RegisterLook(looks.Look{
 
 `antialias` of a `Text` or a `Button` is `normal`, `high` for finer edges that take about four times as long to paint, or `off` for hard pixels. Without it the window decides: see `TextSettings` below.
 
+## Shapes of your own
+
+`Shape` draws a path in one color, so a gauge, a dial or a frame of your own needs no code. The path is the attribute `d` of a path in an SVG file, which any vector program writes. Put several shapes into a `Stack` for a picture.
+
+```qml
+// Tank.screen
+Stack {
+    property value
+    Shape { path: "M30 10 H50 V25 Q70 30 70 50 V150 H10 V50 Q10 30 30 25 Z"; viewBox: [80, 160]; color: halo }
+    Shape { path: "M30 10 H50 V25 Q70 30 70 50 V150 H10 V50 Q10 30 30 25 Z"; viewBox: [80, 160]; color: primary; value: value; from: bottom; low: 0.2 }
+    Shape { path: "M30 10 H50 V25 Q70 30 70 50 V150 H10 V50 Q10 30 30 25 Z"; viewBox: [80, 160]; color: onSurface; line: 3 }
+}
+```
+
+`Tank { value: player.air }` in another file uses it.
+
+| Property | |
+|---|---|
+| `viewBox` | The space that the numbers in the path are for. With only a `width` or only a `height`, the shape keeps its proportions |
+| `line` | Width of a line along the path, instead of filling it. Its ends are round, unless `flat` |
+| `value`, `from` | How much shows: along the line from its `start`, or from the `left`, `right`, `top` or `bottom` |
+| `low`, `lowColor` | Another color when little is left |
+| `turn` | Degrees clockwise, such as for a needle |
+
+`value`, `turn` and `color` follow the program. A path that cannot be read is a mistake with its line. In Go, `primitives.DrawShape` draws the same.
+
+[examples/hud](../examples/hud) has a whole HUD of such files, with a widget and a style in Go.
+
 ## Widgets that the program draws
 
 A `Type` with `Draw` paints a widget itself, such as a compass, a radar or a map. Everything else is as with the other widgets: the file sets its properties and its place, mistakes have a line and a column, a saved file shows at once, and the visual editor offers it.
@@ -245,6 +273,22 @@ library.Register(screen.Type{
 A widget that takes input or has others inside comes from `New` instead, which returns any `widget.Widget`.
 
 To draw the `Gauge`s and `Crosshair`s of all screens in the style of the program, set `Gauge` and `Crosshair` of the `Look`, as for a button. Their painters get the value, the shape and the color, and can leave a shape to `DefaultPainter`.
+
+## What shows a change at once
+
+| What you change | What happens |
+|---|---|
+| A `.screen` file, also a form with `Shape`s | With `Watch`, the running program shows it |
+| A `.style` file, also one whose `base` is a style in Go | With `game.Options.Watch`, the running game shows it |
+| Go code, such as a `Type` with `Draw` or `Style.Custom` | `uiscreen run` builds the program and starts it again |
+
+```
+go run github.com/trogonengine/ui/cmd/uiscreen run ./mygame -level 3
+```
+
+It does so when a Go file of the program's module is saved. If the code does not build, the mistakes show in the terminal and the old program goes on. The window closes and opens again, so keep in Go what files cannot say, and give it properties for the numbers and colors that you try out.
+
+A program that wants to be where it was writes what it needs into the file that the environment variable `UISCREEN_STATE` names, and reads it when it starts. The file is empty at first. [examples/hud](../examples/hud/main.go) keeps its style, its HUD and the open menu so.
 
 ## Editing
 
@@ -411,7 +455,7 @@ s.Custom = func(l *screen.Look, p game.Skin) {
 	l.Button = visorButton{game.ButtonPainter{Skin: p}}
 
 	plate := l.Box["plate"]
-	plate.Paint = func(c widget.Canvas, b geometry.Rect) { /* draw over the glass */ }
+	plate.Paint = func(c widget.Canvas, b geometry.Rect) { /* draw over the plate or its glass */ }
 	l.Box["plate"] = plate
 
 	l.Box["alarm"] = screen.BoxStyle{Background: p.Low, Padding: 12} // style: alarm

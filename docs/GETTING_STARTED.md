@@ -445,6 +445,7 @@ The `examples/` directory contains working applications:
 |---------|-------------|
 | `examples/hello/` | Widget demo with checkboxes, radio buttons, ListView |
 | `examples/signals/` | Reactive state management patterns |
+| `examples/hud/` | A HUD of your own for a game: shapes in files, a widget and a style in Go |
 | `examples/taskmanager/` | Full task manager with charts, tables, animations |
 | `examples/gallery/` | Widget gallery with all 22 widgets, 3 design systems, theme switching |
 
