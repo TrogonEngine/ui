@@ -296,6 +296,10 @@ func (c *Canvas) anchor(n *screen.Node) (x, y int) {
 // typeStack is the container whose children stand where their x and y say.
 const typeStack = "Stack"
 
+// anchors reports whether children of a container have an anchor, an x and a
+// y. A Hud has too, but its children also stand in an order.
+func anchors(container string) bool { return container == typeStack || container == "Hud" }
+
 // free reports whether a widget stands where its x and y say.
 func (c *Canvas) free(n *screen.Node) bool {
 	parent, _ := c.ed.File().Parent(n)

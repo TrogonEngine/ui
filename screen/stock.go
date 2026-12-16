@@ -28,10 +28,11 @@ import (
 
 var (
 	directions = []string{"vertical", "horizontal"}
-	aligns     = []string{"start", "center", "end", "stretch"}
-	justifies  = []string{"start", "center", "end", "between", "around", "evenly"}
+	aligns     = []string{wordStart, wordCenter, "end", "stretch"}
+	justifies  = []string{wordStart, wordCenter, "end", "between", "around", "evenly"}
 	enabled    = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
-	textProps  = []Prop{
+	//nolint:goconst // a table
+	textProps = []Prop{
 		{Name: "text", Kind: KindText, Live: true, Doc: "The text."},
 		{Name: "textKey", Kind: KindKey, Doc: "Key of the text in the user's language, instead of text."},
 		{Name: "format", Kind: KindText, Doc: `Text around the value, which takes the place of {}, such as "{} gold".`},
@@ -70,7 +71,7 @@ func props(groups ...[]Prop) []Prop {
 //nolint:funlen,goconst // a table
 func NewLibrary() *Library {
 	l := &Library{types: map[string]*Type{}}
-	for _, t := range []Type{
+	for _, t := range []*Type{
 		{Name: "Column", Group: "Layout", Example: `Column { padding: 8; gap: 8 }`, Doc: "Children below each other.", Children: ManyChildren, Props: props(boxProps, lineProps),
 			New: func(a *Args) widget.Widget { return line(a, primitives.VBox(a.Children...)) }},
 		{Name: "Row", Group: "Layout", Example: `Row { padding: 8; gap: 8; align: center }`, Doc: "Children next to each other.", Children: ManyChildren,
@@ -80,6 +81,12 @@ func NewLibrary() *Library {
 			}},
 		{Name: "Stack", Group: "Layout", Example: `Stack { width: 200; height: 120 }`, Doc: "Children over each other, the last one on top. Each stands at its anchor.", Children: ManyChildren, Props: boxProps,
 			New: func(a *Args) widget.Widget { return box(a, primitives.Stack(a.Children...)) }},
+		{Name: "Circle", Group: "Layout", Example: `Circle { gap: 8 }`, Doc: "Children around a circle, clockwise from the top.", Children: ManyChildren, Props: props(circleProps, boxProps),
+			New: func(a *Args) widget.Widget {
+				return circle(a, box(a, primitives.Box(a.Children...).SetDirection(primitives.DirectionCircle)))
+			}},
+		{Name: "Hud", Group: "Layout", Example: `Hud { gap: 8 }`, hud: true, Children: ManyChildren, Props: boxProps, New: newHud,
+			Doc: "The parts of a HUD, each at its anchor. Those at the same one stand in a column, the first one next to the edge, unless they have an x or a y. The user can arrange those with an id."},
 		{Name: "Grid", Group: "Layout", Example: `Grid { columns: 3; padding: 8; gap: 8 }`, Doc: "Children in equal columns, row by row.", Children: ManyChildren,
 			Props: props(boxProps, lineProps[1:2], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
 			New: func(a *Args) widget.Widget {
@@ -92,9 +99,9 @@ func NewLibrary() *Library {
 		{Name: "List", Group: "Layout", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
 			Props: props([]Prop{
 				{Name: "items", Kind: KindItems, Live: true, Doc: "The items. In the widget inside, item.name is a value of one."},
-				{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal"}, Doc: "The default is vertical."},
+				{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "circle"}, Doc: "The default is vertical."},
 				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, for a grid. The default is 1."},
-			}, boxProps, lineProps[1:2]), New: newList},
+			}, circleProps, boxProps, lineProps[1:2]), New: newList},
 		{Name: "SafeArea", Group: "Layout", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
 			Props: []Prop{{Name: "margin", Kind: KindNumber, Doc: "The part of the width and the height that stays free at each edge. The default is 0.05."}},
 			New: func(a *Args) widget.Widget {
@@ -201,11 +208,32 @@ func NewLibrary() *Library {
 			{Name: "label", Kind: KindBool, Doc: "Whether it shows the percentage."},
 			{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
 		}, New: newProgressBar},
+		{Name: "Gauge", Group: "Values", Example: `Gauge { value: 0.5; shape: circle }`, Doc: "Shows a value such as the health as a bar, a circle or an arc. The width and the height are those of its shape, unless they are set.", Props: []Prop{
+			{Name: "value", Kind: KindNumber, Live: true, Doc: "From 0 to 1."},
+			{Name: "shape", Kind: KindChoice, Choices: []string{"bar", "circle", "arc", "column"}, Doc: "The default is bar. An arc is open at the bottom, and a column is a bar that stands."},
+			{Name: "length", Kind: KindNumber, Doc: "How long a bar or a column is. The default is 220."},
+			{Name: "diameter", Kind: KindNumber, Doc: "How large a circle or an arc is. The default is 72."},
+			{Name: "thickness", Kind: KindNumber, Doc: "How thick a bar, or the line of a circle, is. The default is 12."},
+			{Name: "segments", Kind: KindNumber, Doc: "Number of equal parts, with gaps. The default is 1."},
+			{Name: "color", Kind: KindColor, Live: true, Doc: "Color of the value."}, {Name: "track", Kind: KindColor, Doc: "Color of the rest."},
+			{Name: "low", Kind: KindNumber, Doc: "Up to this value it has the lowColor. The default is 0, which is never."},
+			{Name: "lowColor", Kind: KindColor, Doc: "The default is the color error."},
+			{Name: "label", Kind: KindText, Doc: "What it is, for people who cannot see it."},
+		}, New: newGauge},
+		{Name: "Crosshair", Group: "Values", Example: `Crosshair { anchor: center }`, Doc: "Shows where the player aims.", Props: []Prop{
+			{Name: "shape", Kind: KindChoice, Choices: []string{"cross", "crossDot", "dot", "circle", "circleDot", "tee"}, Doc: "The default is cross."},
+			{Name: "color", Kind: KindColor, Live: true, Doc: "The default is white."},
+			{Name: "spread", Kind: KindNumber, Live: true, Doc: "How far it is open, in points. The default is 0."},
+			{Name: "length", Kind: KindNumber, Doc: "How long the lines are. The default is 8."},
+			{Name: "gap", Kind: KindNumber, Doc: "Distance of the lines or the circle from the center. The default is 5."},
+			{Name: "thickness", Kind: KindNumber, Doc: "Width of the lines. The default is 2."},
+			{Name: "outline", Kind: KindNumber, Doc: "Width of the dark edge. The default is 1."},
+		}, New: newCrosshair},
 	} {
-		l.Register(t)
+		l.Register(*t)
 	}
 	for _, t := range effectTypes() {
-		l.Register(t)
+		l.Register(*t)
 	}
 	for _, k := range looks.All() {
 		l.RegisterLook(k)

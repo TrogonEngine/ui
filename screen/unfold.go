@@ -22,7 +22,7 @@ func (v *View) Unfold(look *Node) ([]*Node, error) {
 	}
 	types := map[string]*Type{}
 	for _, t := range effectTypes() {
-		types[t.Name] = &t
+		types[t.Name] = t
 	}
 	var nodes []*Node
 	for _, fx := range effects() {

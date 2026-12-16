@@ -4,11 +4,13 @@ Stack {
     property icon: ""
     property count: ""
     property action
-    width: 96
-    height: 96
+    width: 84
+    height: 84
+    radius: 4
+    background: "#061B2Ac7"
 
     Button { text: ""; action: action; variant: tonal; width: fill; height: fill }
-    Image { source: icon; anchor: center; width: 48; height: 48 }
-    Text { text: name; style: small; anchor: bottom; y: 6; maxLines: 1; ellipsis: true; maxWidth: 84 }
-    Text { text: count; style: label; anchor: topRight; x: 8; y: 6 }
+    Image { source: icon; anchor: center; y: -8; width: 40; height: 40 }
+    Text { text: name; style: small; anchor: bottom; y: 7; maxLines: 1; ellipsis: true; maxWidth: 74 }
+    Text { text: count; style: small; bold: true; anchor: topRight; x: 8; y: 6 }
 }

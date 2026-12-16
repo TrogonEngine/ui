@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/textfx"
 	"github.com/trogonengine/ui/textfx/looks"
 	"github.com/trogonengine/ui/widget"
@@ -89,10 +90,23 @@ type Type struct {
 	// changed, and then [Args.Number] and [Args.Color] return the new one.
 	// Effects have only their own properties, and no children.
 	Effect func(a *Args) textfx.Effect
+	// Draw paints the widget instead of New, such as a compass or a map. The
+	// widget goes through layout, drawing and unmounting as all others do, and
+	// is drawn again when the value of a Live property has changed. In a Hud,
+	// the user can change its size and opacity, the choice of a property
+	// "shape", and the color of a property "color": [Args.Choice] and
+	// [Args.Color] return what the user wants. It has no children and takes no
+	// input; make a widget in New for that.
+	Draw func(p *Painting)
+	// Size returns how large a widget with Draw is, if the file does not say
+	// it. It also runs when the file is loaded, and can report mistakes with
+	// [Args.Failf]. nil is 64 by 64.
+	Size func(a *Args) geometry.Size
 
 	look  *looks.Look // makes several effects for a font size
 	rows  bool        // whether New makes the widgets inside, for each row
 	fills bool        // whether the widget inside fills it
+	hud   bool        // whether the widgets inside are parts of a Hud
 	group bool        // whether it stands for the effects inside
 }
 
@@ -154,7 +168,7 @@ var commonProps = []Prop{
 	{Name: "minHeight", Kind: KindNumber, Doc: "The least height."},
 	{Name: "maxHeight", Kind: KindNumber, Doc: "The greatest height."},
 	{Name: "weight", Kind: KindNumber, Doc: "How large the share of a filling widget is compared with others. The default is 1."},
-	{Name: "anchor", Kind: KindChoice, Choices: anchors, Doc: "Where the widget stands in a Stack, or a whole screen in the window."},
+	{Name: "anchor", Kind: KindChoice, Choices: anchors, Doc: "Where the widget stands in a Stack or a Hud, or a whole screen in the window."},
 	{Name: "x", Kind: KindNumber, Doc: "Distance from the left or right edge the widget is anchored to, or from the center."},
 	{Name: "y", Kind: KindNumber, Doc: "Distance from the top or bottom edge the widget is anchored to, or from the center."},
 	{Name: "visible", Kind: KindBool, Live: true, Doc: "Hidden widgets take no space."},
@@ -168,6 +182,9 @@ type Library struct{ types map[string]*Type }
 func (l *Library) Register(t Type) {
 	if t.Name == "" || t.Name[0] < 'A' || t.Name[0] > 'Z' {
 		panic(fmt.Sprintf("screen: the name of a widget type starts with a capital letter, unlike %q", t.Name))
+	}
+	if t.Draw != nil && (t.New != nil || t.Effect != nil || t.Children != NoChildren) {
+		panic("screen: " + t.Name + " has Draw, and so neither New, Effect nor children")
 	}
 	l.types[t.Name] = &t
 }

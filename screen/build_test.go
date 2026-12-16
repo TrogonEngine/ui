@@ -243,7 +243,7 @@ func TestEveryWidgetDraws(t *testing.T) {
 				src := typ.Name + " { "
 				need := map[string]string{"Icon": `name: "close"`, "Image": `source: "p.png"`}[typ.Name]
 				switch {
-				case p.Name == "columns", p.Name == "seed", p.Name == "count":
+				case p.Name == "columns", p.Name == "seed", p.Name == "count", p.Name == "segments":
 					value = "3"
 				case typ.IsLook() && p.Kind == KindNumber && p.Name != "scale":
 					for _, o := range typ.TextLook().Options {

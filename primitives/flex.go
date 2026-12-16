@@ -659,6 +659,12 @@ func (b *BoxWidget) LayoutFlex(horizontal bool) widget.Flex {
 	if b.extent(horizontal, false).mode == extentFixed {
 		return widget.FlexRigid
 	}
+	if b.kind == kindDock {
+		return widget.FlexFill
+	}
+	if b.kind == kindFlex && b.ResolvedDirection() == DirectionCircle {
+		return widget.FlexRigid
+	}
 	main := b.kind == kindFlex && horizontal == (b.ResolvedDirection() == DirectionHorizontal)
 	if b.wrap && main {
 		return widget.FlexShrink

@@ -149,6 +149,14 @@ type SizedWidget struct {
 	offset        geometry.Point
 	hidden        bool
 	show          state.ReadonlySignal[bool]
+	place         state.ReadonlySignal[Place]
+}
+
+// Place is where a widget stands in a [Stack] or a [Dock]. See
+// [SizedWidget.Anchor] and [SizedWidget.Offset].
+type Place struct {
+	Anchor Anchor
+	Offset geometry.Point
 }
 
 // Sized sets how wide and how high a widget is in its container:
@@ -185,6 +193,16 @@ func (s *SizedWidget) Offset(x, y float32) *SizedWidget {
 	return s
 }
 
+// PlaceSignal makes the anchor and the offset follow a signal.
+func (s *SizedWidget) PlaceSignal(place state.ReadonlySignal[Place]) *SizedWidget {
+	s.place = place
+	return s.put(place.Get())
+}
+
+func (s *SizedWidget) put(p Place) *SizedWidget {
+	return s.Anchor(p.Anchor).Offset(p.Offset.X, p.Offset.Y)
+}
+
 // Show makes the widget appear or disappear. A widget that is not shown
 // takes no space in its container and leaves no gap, unlike one that is only
 // made invisible with SetVisible.
@@ -205,16 +223,27 @@ func (s *SizedWidget) ShowSignal(show state.ReadonlySignal[bool]) *SizedWidget {
 	return s.Show(show.Get())
 }
 
-// Mount follows the signal of [SizedWidget.ShowSignal].
+// Mount follows the signals of [SizedWidget.ShowSignal] and
+// [SizedWidget.PlaceSignal].
 func (s *SizedWidget) Mount(ctx widget.Context) {
-	if s.show == nil {
-		return
+	if s.show != nil {
+		followSignal(s, ctx, s.show, func(show bool) { s.Show(show) })
 	}
-	s.Show(s.show.Get())
+	if s.place != nil {
+		followSignal(s, ctx, s.place, func(p Place) { s.put(p) })
+	}
+}
+
+// followSignal sets the value of a signal, now and whenever it changes.
+func followSignal[T any](w interface {
+	widget.Widget
+	AddBinding(widget.Unbinder)
+}, ctx widget.Context, signal state.ReadonlySignal[T], set func(T)) {
+	set(signal.Get())
 	if sched := ctx.Scheduler(); sched != nil {
-		s.AddBinding(showBinding(s.show.SubscribeForever(func(show bool) {
-			s.Show(show)
-			sched.MarkDirty(s)
+		w.AddBinding(unsubscribe(signal.SubscribeForever(func(v T) {
+			set(v)
+			sched.MarkDirty(w)
 		})))
 	}
 }
@@ -222,9 +251,9 @@ func (s *SizedWidget) Mount(ctx widget.Context) {
 // Unmount ends what Mount started, through the widget's bindings.
 func (s *SizedWidget) Unmount() {}
 
-type showBinding func()
+type unsubscribe func()
 
-func (b showBinding) Unbind() { b() }
+func (u unsubscribe) Unbind() { u() }
 
 // shown returns the children that take part in the layout, and gives the
 // others no size.

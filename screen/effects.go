@@ -361,13 +361,13 @@ var (
 )
 
 // effectTypes are the effects of package textfx.
-func effectTypes() []Type { //nolint:funlen // a table
+func effectTypes() []*Type { //nolint:funlen // a table
 	number := func(name, doc string) Prop { return Prop{Name: name, Kind: KindNumber, Doc: doc} }
 	live := func(name, doc string) Prop { return Prop{Name: name, Kind: KindNumber, Live: true, Doc: doc} }
 	inner := func(doc string) Prop { return Prop{Name: "inner", Kind: KindBool, Doc: doc} }
 	seedProp := number("seed", "Another whole number gives another pattern.")
 	speed := number("speed", "How fast it moves. The default is 1, and 0 stands still.")
-	return []Type{
+	return []*Type{
 		{Name: "Effects", Example: `Effects { Shadow { y: 2; blur: 4; color: "#0008" } }`, Doc: "Several effects, for a file that other files use as one.", Children: EffectChildren, group: true},
 		{Name: "Fill", Example: `Fill { colors: ["#fff3b0", "#ff8a00"]; angle: 90 }`, Doc: "Paints the letters. Text without it has its own color.",
 			Props:  paintProps("angle", "speed"),

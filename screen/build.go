@@ -59,6 +59,7 @@ type View struct {
 	looks   map[*Node]func() []textfx.Effect
 	size    geometry.Size
 	tests   []Test // of the file and its forms
+	parts   []*HudPart
 }
 
 // Widget returns the widget with an id, or nil. One inside a form has the id
@@ -215,8 +216,9 @@ type form struct {
 type scope struct {
 	file  string
 	props map[string]bound
-	node  *Node  // that uses the form, in the screen's own file; nil outside forms
-	ids   string // before the ids in the form
+	node  *Node    // that uses the form, in the screen's own file; nil outside forms
+	part  *hudPart // of a Hud that it is in
+	ids   string   // before the ids in the form
 
 	row   bool           // whether it is a row of a List
 	item  map[string]any // its values
@@ -300,6 +302,7 @@ const (
 	wordFill   = "fill"
 	wordHug    = "hug"
 	wordCenter = "center"
+	wordStart  = "start"
 )
 
 // knows reports whether a name is a word of the property itself. It wins
@@ -383,7 +386,13 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 	}
 	if !t.rows {
 		for _, kid := range a.kids {
-			if w := b.node(kid, s, t.fills); w != nil {
+			in := s
+			if t.hud {
+				part := *s
+				part.part = b.partOf(kid, s)
+				in = &part
+			}
+			if w := b.node(kid, in, t.fills); w != nil {
 				a.Children = append(a.Children, w)
 			}
 		}
@@ -391,8 +400,10 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 	if a.bad || b.fails > before || !t.rows && len(a.Children) != len(a.kids) {
 		return nil
 	}
-	w := t.New(a)
-	return b.finish(n, s, a, w, top)
+	if t.Draw != nil {
+		return b.finish(n, s, a, newDrawn(t, a), top)
+	}
+	return b.finish(n, s, a, t.New(a), top)
 }
 
 // args collects and checks the values of a node.
@@ -480,7 +491,7 @@ func (b *builder) enter(n *Node, s *scope, f *form, t *Type) (inner *scope, a *A
 		return nil, nil
 	}
 	b.depth++
-	inner = &scope{file: f.file, node: s.node, ids: s.ids, row: s.row}
+	inner = &scope{file: f.file, node: s.node, part: s.part, ids: s.ids, row: s.row}
 	if inner.node == nil {
 		inner.node = n
 	}
@@ -586,27 +597,7 @@ func (b *builder) typeNames() []string {
 
 // finish applies the properties that every widget has.
 func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) widget.Widget {
-	width, height := a.extent("width", "minWidth", "maxWidth"), a.extent("height", "minHeight", "maxHeight")
-	anchored := a.Has("anchor")
-	if top && !anchored {
-		if !a.Has("width") {
-			width = primitives.Fill()
-		}
-		if !a.Has("height") {
-			height = primitives.Fill()
-		}
-	}
-	out := w
-	if top || anchored || a.Has("x") || a.Has("y") || a.Has("visible") ||
-		width != (primitives.Extent{}) || height != (primitives.Extent{}) {
-		sized := primitives.Sized(w, width, height).
-			Anchor(choice[primitives.Anchor](a, "anchor")).
-			Offset(a.Number("x", 0), a.Number("y", 0))
-		if a.Has("visible") {
-			sized.ShowSignal(a.LiveBool("visible", true))
-		}
-		out = sized
-	}
+	out := b.place(n, s, a, w, top)
 
 	node := n
 	if s.node != nil {
@@ -627,6 +618,38 @@ func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) 
 		b.view.names[w], b.view.names[out] = name, name
 	}
 	return out
+}
+
+// place gives a widget its size and its place, if it has any of its own.
+func (b *builder) place(n *Node, s *scope, a *Args, w widget.Widget, top bool) widget.Widget {
+	width, height := a.extent("width", "minWidth", "maxWidth"), a.extent("height", "minHeight", "maxHeight")
+	anchored, part := a.Has("anchor"), s.part != nil && s.part.node == n
+	if top && !anchored {
+		if !a.Has("width") {
+			width = primitives.Fill()
+		}
+		if !a.Has("height") {
+			height = primitives.Fill()
+		}
+	}
+	if !part && !top && !anchored && !a.Has("x") && !a.Has("y") && !a.Has("visible") &&
+		width == (primitives.Extent{}) && height == (primitives.Extent{}) {
+		return w
+	}
+	if part && b.Data.Parts != nil {
+		w = b.zoom(s.part, primitives.Sized(w, width, height))
+		width, height = primitives.Extent{}, primitives.Extent{}
+	}
+	sized := primitives.Sized(w, width, height).
+		Anchor(choice[primitives.Anchor](a, "anchor")).
+		Offset(a.Number("x", 0), a.Number("y", 0))
+	if a.Has("visible") {
+		sized.ShowSignal(a.LiveBool("visible", true))
+	}
+	if part {
+		b.arrange(s.part, sized, a)
+	}
+	return sized
 }
 
 // check reports a value that does not fit its property.
@@ -804,6 +827,7 @@ type Args struct {
 
 	effects []effect
 	quiet   bool // whether mistakes were reported already
+	drawn   bool // whether they are those of a Type.Draw
 }
 
 // Look returns the look of the screen.
@@ -848,13 +872,8 @@ func (a *Args) Numbers(prop string) []float32 {
 	return all
 }
 
-// Bool returns true or false.
-func (a *Args) Bool(prop string, def bool) bool {
-	if v := a.values[prop]; v.Kind == Name {
-		return v.Text == wordTrue
-	}
-	return def
-}
+// Bool returns true or false. One that follows the program is as it is now.
+func (a *Args) Bool(prop string, def bool) bool { return a.LiveBool(prop, def).Get() }
 
 // Choice returns the position of the value in the property's choices.
 func (a *Args) Choice(prop string, def int) int {
@@ -863,7 +882,14 @@ func (a *Args) Choice(prop string, def int) int {
 	if t == nil {
 		t = &Type{}
 	}
-	if p := t.prop(prop); p != nil && v.Kind == Name {
+	p := t.prop(prop)
+	if p == nil {
+		return def
+	}
+	if i := a.chosenShape(p); i >= 0 {
+		return i
+	}
+	if v.Kind == Name {
 		return slices.Index(p.Choices, v.Text)
 	}
 	return def
@@ -978,6 +1004,16 @@ func (a *Args) LiveTexts(prop string) state.ReadonlySignal[[]string] {
 	return state.NewSignal(all)
 }
 
+// LiveItems is like [Args.LiveNumber]. There are none without a value of the
+// program.
+func (a *Args) LiveItems(prop string) state.ReadonlySignal[Items] {
+	if d, ok := a.data(prop); ok {
+		s, _ := itemsSignal(d)
+		return s
+	}
+	return state.NewSignal[Items](nil)
+}
+
 // LiveColor is like [Args.LiveNumber]. ok is whether the property is set.
 func (a *Args) LiveColor(prop string) (color state.ReadonlySignal[widget.Color], ok bool) {
 	if !a.Has(prop) {
@@ -1000,6 +1036,11 @@ func (a *Args) LiveColor(prop string) (color state.ReadonlySignal[widget.Color],
 
 // Color returns a color as it is now. ok is whether the property is set.
 func (a *Args) Color(prop string) (c widget.Color, ok bool) {
+	if prop == propColor {
+		if c, ok = parseColor(a.chosen().Color); ok {
+			return c, true
+		}
+	}
 	s, ok := a.LiveColor(prop)
 	if !ok {
 		return widget.Color{}, false
@@ -1043,9 +1084,9 @@ func (a *Args) extent(size, low, high string) primitives.Extent {
 		e = primitives.Fixed(float32(v.Num()))
 	case v.Kind == Percent:
 		e = primitives.Part(float32(v.Num() / 100))
-	case v.Text == "fill":
+	case v.Text == wordFill:
 		e = primitives.Fill().Weight(a.Number("weight", 1))
-	case v.Text == "hug":
+	case v.Text == wordHug:
 		e = primitives.Hug()
 	}
 	if a.Has(low) {

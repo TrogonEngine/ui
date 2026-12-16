@@ -271,7 +271,7 @@ func (e *Editor) applies(n *screen.Node, prop string) bool {
 		return true
 	}
 	parent, _ := e.file.Parent(n)
-	placed := parent == nil || parent.Type == typeStack
+	placed := parent == nil || anchors(parent.Type)
 	switch prop {
 	case "anchor":
 		return placed

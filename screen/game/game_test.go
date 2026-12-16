@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/ui/core/button"
-	"github.com/trogonengine/ui/core/progressbar"
+	"github.com/trogonengine/ui/core/gauge"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/screen"
@@ -117,8 +117,8 @@ func TestMenus(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.shot(t, "hud")
-	bar := all[*progressbar.Widget](w.Screen("hud"))[0].ScreenBounds()
-	if bar.Min.X != 64 || bar.Max.Y != 720-36 {
+	bar := all[*gauge.Widget](w.Screen("hud"))[0].ScreenBounds()
+	if bar.Min.X != 64 || bar.Max.Y > 720-36 || bar.Min.Y < 720-36-24 {
 		t.Errorf("health is at %v", bar)
 	}
 	if w.Top() != "" || w.Button(Accept, true) {

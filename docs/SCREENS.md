@@ -95,7 +95,7 @@ Row {
 }
 ```
 
-`Field { label: "Name"; value: user.name }` uses it. Widgets written in Go join through `Library.Register`.
+`Field { label: "Name"; value: user.name }` uses it. Widgets written in Go join through `Library.Register`; see [Widgets that the program draws](#widgets-that-the-program-draws).
 
 ## Text effects
 
@@ -200,6 +200,52 @@ lib.RegisterLook(looks.Look{
 
 `antialias` of a `Text` or a `Button` is `normal`, `high` for finer edges that take about four times as long to paint, or `off` for hard pixels. Without it the window decides: see `TextSettings` below.
 
+## Widgets that the program draws
+
+A `Type` with `Draw` paints a widget itself, such as a compass, a radar or a map. Everything else is as with the other widgets: the file sets its properties and its place, mistakes have a line and a column, a saved file shows at once, and the visual editor offers it.
+
+```go
+library := screen.NewLibrary()
+library.Register(screen.Type{
+    Name: "Compass", Doc: "Shows where the player looks.", Example: `Compass { heading: 30 }`,
+    Props: []screen.Prop{
+        {Name: "heading", Kind: screen.KindNumber, Live: true, Doc: "In degrees."},
+        {Name: "shape", Kind: screen.KindChoice, Choices: []string{"strip", "circle"}},
+        {Name: "color", Kind: screen.KindColor, Live: true},
+    },
+    Size: func(a *screen.Args) geometry.Size {
+        if a.Choice("shape", 0) == 1 {
+            return geometry.Sz(96, 96)
+        }
+        return geometry.Sz(260, 28)
+    },
+    Draw: func(p *screen.Painting) {
+        color, ok := p.Color("color")
+        if !ok {
+            color = widget.ColorWhite
+        }
+        p.Canvas.StrokeRect(p.Bounds, color, 2)
+        drawNeedle(p.Canvas, p.Bounds, p.Number("heading", 0))
+    },
+})
+```
+
+`Compass { id: compass; heading: player.heading; anchor: top }` uses it, with the library in `screen.Options`.
+
+| When | What happens |
+|---|---|
+| The file is loaded | `Size` runs, and can report mistakes with `Failf` |
+| Layout | `Size` says how large it is, unless the file has a `width` or a `height` |
+| Drawing | `Draw` paints within `p.Bounds`; what is outside is cut off |
+| A `Live` value changes | It is drawn again. There is a new layout only if `Size` returns something else |
+| It leaves the window | It no longer follows the values |
+
+`Number`, `Bool`, `Choice` and `Color` return the values of this moment, and so do `LiveText`, `LiveTexts` and `LiveItems` with `.Get()`. A drawing that asks for `p.Time()` is drawn again in the next frame, so ask only while something moves.
+
+A widget that takes input or has others inside comes from `New` instead, which returns any `widget.Widget`.
+
+To draw the `Gauge`s and `Crosshair`s of all screens in the style of the program, set `Gauge` and `Crosshair` of the `Look`, as for a button. Their painters get the value, the shape and the color, and can leave a shape to `DefaultPainter`.
+
 ## Editing
 
 ```sh
@@ -277,14 +323,70 @@ ui.SetTextSettings(primitives.TextSettings{Antialias: textfx.High, NoEffects: pl
 
 Programs with a window of their own have the same in `app.App`.
 
-It adds these forms, which a file of the game with the same name replaces: `Meter`, `Prompt`, `Subtitles`, `Slot`, `ItemGrid` and `PauseMenu`. Use `-game` to have them in `uiscreen`.
+It adds these forms, which a file of the game with the same name replaces: `Meter`, `Hotbar`, `Wheel`, `Prompt`, `Subtitles`, `Slot`, `ItemGrid`, `PauseMenu` and `HudMenu`. Use `-game` to have them in `uiscreen`.
+
+Without a `Look` in the options, a game has `game.Look()`: cream on dark plates that can be read over any scene, with amber only for what has the focus. To start from it, change its colors, text styles or painters:
+
+```go
+look := game.Look()
+look.Colors["error"] = widget.Hex(0xE0457B)
+ui := game.New(game.Options{Options: screen.Options{Files: files, Data: data, Look: look}})
+```
 
 ```qml
 // hud.screen
 SafeArea {
-    Stack {
-        Meter { label: "Health"; value: player.health; anchor: bottomLeft }
-        Prompt { key: "E"; text: hud.prompt; anchor: bottom; visible: hud.near }
+    Hud {
+        gap: 12
+        Meter { id: health; label: "Health"; value: player.health; low: 0.25; anchor: bottomLeft }
+        Meter { id: air; label: "Air"; value: player.air; shape: circle; anchor: bottomLeft }
+        Crosshair { id: aim; shape: crossDot; spread: weapon.spread; anchor: center }
+        Hotbar { id: hand; items: player.hand; anchor: bottom }
+        Prompt { id: prompt; key: "E"; text: hud.prompt; anchor: bottom; visible: hud.near }
     }
 }
 ```
+
+### A HUD that the player arranges
+
+In a `Hud`, children at the same anchor stand in a column instead of over each other, the first one next to the edge. One with an `x` or a `y` has a place of its own. The player can move each child with an `id` to the top, the bottom or anywhere else, and change its shape:
+
+| Widget | Shapes |
+|---|---|
+| `Gauge`, and so `Meter` | `bar`, `circle`, `arc`, `column` |
+| `Crosshair` | `cross`, `crossDot`, `dot`, `circle`, `circleDot`, `tee` |
+| `List` without columns, and so `Hotbar` | `vertical`, `horizontal`, `circle` |
+| One that the program draws | the choices of its property `shape` |
+
+`ui.EditHUD()`, or a button with `action: hud.edit`, starts it. The pointer drags a part. With a gamepad, `Next` and `Previous` choose one, the directions move it, `Accept` changes its shape and `Back` ends it. Parts that the program hides show meanwhile, those that the player hides are faint, and those that cover each other have a frame in the color `error`. Pause the game while `ui.EditingHUD()`.
+
+| What the player does | Pointer | Button |
+|---|---|---|
+| Change the size of the part | wheel | `Larger`, `Smaller` |
+| Change its color, if it is a `Gauge`, a `Crosshair` or drawn by the program with a property `color` | | `Recolor` |
+| Hide it, or show it again | | `Hide` |
+| Take back a change | | `Undo`, `Redo` |
+
+The game decides which keys these are, and calls `ui.Button` with them. `HudMenu { id: hud }` is a ready-made menu for the rest. It is made of these, which any button or slider can use:
+
+| Name | |
+|---|---|
+| `hud.edit` | Action: the player arranges the parts |
+| `hud.layout.top`, `.bottom`, `.left`, `.right`, `.circle` | Action: arranges all of them at once. `Options.Layouts` adds more |
+| `hud.undo`, `hud.redo`, `hud.reset` | Action: takes back a change, or all |
+| `hud.scale` | Value from 0.5 to 2 |
+| `hud.opacity` | Value from 0.1 to 1 |
+
+`ui.HUD()` returns the result to save as JSON, and `ui.SetHUD` brings it back. A program can change everything there:
+
+```go
+hud := ui.HUD()
+hud.Scale, hud.Opacity = 1.25, 0.8
+hud.Parts["hand"] = screen.Part{Anchor: "top", Shape: "circle", Scale: 1.5, Opacity: 0.6, Show: screen.ShowAlways}
+hud.Parts["aim"] = screen.Part{Color: "#00ff00"}
+err := ui.SetHUD(hud)
+```
+
+The player arranges [widgets that the program draws](#widgets-that-the-program-draws) like the others. `Draw` gets the shape and the color that the player wants from `p.Choice("shape", 0)` and `p.Color("color")`, and the layout `circle` takes the shape of that name. A widget from `New` follows `Args.PartShape` and `Args.PartColor`.
+
+`Circle` puts any widgets around a circle, and `Wheel` is a menu in one.

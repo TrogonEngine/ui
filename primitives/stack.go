@@ -73,6 +73,7 @@ const (
 	kindFlex boxKind = iota
 	kindStack
 	kindGrid
+	kindDock
 )
 
 // inside returns the limits for the content of the box.
