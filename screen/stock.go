@@ -28,9 +28,10 @@ import (
 )
 
 var (
-	aligns    = []string{wordStart, wordCenter, "end", "stretch"}
-	justifies = []string{wordStart, wordCenter, "end", "between", "around", "evenly"}
-	enabled   = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
+	directions = []string{"vertical", "horizontal"} //nolint:goconst // a table
+	aligns     = []string{wordStart, wordCenter, "end", "stretch"}
+	justifies  = []string{wordStart, wordCenter, "end", "between", "around", "evenly"}
+	enabled    = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
 	//nolint:goconst // a table
 	textProps = []Prop{
 		{Name: "text", Kind: KindText, Live: true, Doc: "The text."},
@@ -52,6 +53,7 @@ var (
 		{Name: "shadow", Kind: KindNumber, Doc: "Height above the background, from 0 to 5."},
 	}
 	lineProps = []Prop{
+		{Name: "direction", Kind: KindChoice, Choices: directions, Doc: "Where the next child stands: vertical is below, as in a Column, and horizontal beside, as in a Row."}, //nolint:goconst // a table
 		{Name: "align", Kind: KindChoice, Choices: aligns, Doc: "Where children stand across the direction. stretch makes them as large as the largest."},
 		{Name: "justify", Kind: KindChoice, Choices: justifies, Doc: "Where children stand along the direction, or how the space that is left is shared out."},
 	}
@@ -71,25 +73,25 @@ func props(groups ...[]Prop) []Prop {
 func NewLibrary() *Library {
 	l := &Library{types: map[string]*Type{}}
 	for _, t := range []*Type{
-		{Name: "Column", Example: `Column { padding: 8; gap: 8 }`, Doc: "Children below each other.", Children: ManyChildren, Props: props(boxProps, lineProps),
+		{Name: "Column", Group: "Layout", Example: `Column { padding: 8; gap: 8 }`, Doc: "Children below each other.", Children: ManyChildren, Props: props(boxProps, lineProps),
 			New: func(a *Args) widget.Widget { return line(a, primitives.VBox(a.Children...)) }},
-		{Name: "Row", Example: `Row { padding: 8; gap: 8; align: center }`, Doc: "Children next to each other.", Children: ManyChildren,
+		{Name: "Row", Group: "Layout", Example: `Row { padding: 8; gap: 8; align: center }`, Doc: "Children next to each other.", Children: ManyChildren,
 			Props: props(boxProps, lineProps, []Prop{{Name: "wrap", Kind: KindBool, Doc: "Whether children that do not fit go on a new line."}}),
 			New: func(a *Args) widget.Widget {
 				return line(a, primitives.HBox(a.Children...)).Wrap(a.Bool("wrap", false))
 			}},
-		{Name: "Stack", Example: `Stack { width: 200; height: 120 }`, Doc: "Children over each other, the last one on top. Each stands at its anchor.", Children: ManyChildren, Props: boxProps,
+		{Name: "Stack", Group: "Layout", Example: `Stack { width: 200; height: 120 }`, Doc: "Children over each other, the last one on top. Each stands at its anchor.", Children: ManyChildren, Props: boxProps,
 			New: func(a *Args) widget.Widget { return box(a, primitives.Stack(a.Children...)) }},
-		{Name: "GlassPane", Example: `GlassPane { padding: 16; radius: 24; blur: 4 }`, Children: ManyChildren, Props: props(glassProps, boxProps), New: newGlass,
+		{Name: "GlassPane", Group: "Layout", Example: `GlassPane { padding: 16; radius: 24; blur: 4 }`, Children: ManyChildren, Props: props(glassProps, boxProps), New: newGlass,
 			Doc: "A Stack on a pane of glass, which blurs and bends what is behind the window. Where a program cannot show that, it has its background."},
-		{Name: "Circle", Example: `Circle { gap: 8 }`, Doc: "Children around a circle, clockwise from the top.", Children: ManyChildren, Props: props(circleProps, boxProps),
+		{Name: "Circle", Group: "Layout", Example: `Circle { gap: 8 }`, Doc: "Children around a circle, clockwise from the top.", Children: ManyChildren, Props: props(circleProps, boxProps),
 			New: func(a *Args) widget.Widget {
 				return circle(a, box(a, primitives.Box(a.Children...).SetDirection(primitives.DirectionCircle)))
 			}},
-		{Name: "Hud", Example: `Hud { gap: 8 }`, hud: true, Children: ManyChildren, Props: boxProps, New: newHud,
+		{Name: "Hud", Group: "Layout", Example: `Hud { gap: 8 }`, hud: true, Children: ManyChildren, Props: boxProps, New: newHud,
 			Doc: "The parts of a HUD, each at its anchor. Those at the same one stand in a column, the first one next to the edge, unless they have an x or a y. The user can arrange those with an id."},
-		{Name: "Grid", Example: `Grid { columns: 3; padding: 8; gap: 8 }`, Doc: "Children in equal columns, row by row.", Children: ManyChildren,
-			Props: props(boxProps, lineProps[:1], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
+		{Name: "Grid", Group: "Layout", Example: `Grid { columns: 3; padding: 8; gap: 8 }`, Doc: "Children in equal columns, row by row.", Children: ManyChildren,
+			Props: props(boxProps, lineProps[1:2], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
 			New: func(a *Args) widget.Widget {
 				n := a.Number("columns", 2)
 				if n < 1 || n != float32(int(n)) {
@@ -97,13 +99,13 @@ func NewLibrary() *Library {
 				}
 				return align(a, box(a, primitives.Grid(int(n), a.Children...)))
 			}},
-		{Name: "List", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
+		{Name: "List", Group: "Layout", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
 			Props: props([]Prop{
 				{Name: "items", Kind: KindItems, Live: true, Doc: "The items. In the widget inside, item.name is a value of one."},
 				{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "circle"}, Doc: "The default is vertical."},
 				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, for a grid. The default is 1."},
-			}, circleProps, boxProps, lineProps[:1]), New: newList},
-		{Name: "SafeArea", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
+			}, circleProps, boxProps, lineProps[1:2]), New: newList},
+		{Name: "SafeArea", Group: "Layout", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
 			Props: []Prop{{Name: "margin", Kind: KindNumber, Doc: "The part of the width and the height that stays free at each edge. The default is 0.05."}},
 			New: func(a *Args) widget.Widget {
 				m := a.Number("margin", .05)
@@ -114,7 +116,7 @@ func NewLibrary() *Library {
 				s.SetSelf(s)
 				return s
 			}},
-		{Name: "Scroll", Example: `Scroll { height: 160; Column { gap: 8 } }`, Doc: "One child that can be larger than the space there is.", Children: OneChild,
+		{Name: "Scroll", Group: "Layout", Example: `Scroll { height: 160; Column { gap: 8 } }`, Doc: "One child that can be larger than the space there is.", Children: OneChild,
 			Props: []Prop{{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "both"}, Doc: "The default is vertical."}},
 			New: func(a *Args) widget.Widget {
 				o := []scrollview.Option{scrollview.DirectionOpt(choice[scrollview.ScrollDirection](a, "direction"))}
@@ -123,14 +125,14 @@ func NewLibrary() *Library {
 				}
 				return scrollview.New(a.Children[0], o...)
 			}},
-		{Name: "Spacer", Doc: "Takes the space that is left and pushes its neighbors apart. With a width or height it is a gap of that size.",
+		{Name: "Spacer", Group: "Layout", Doc: "Takes the space that is left and pushes its neighbors apart. With a width or height it is a gap of that size.",
 			New: func(a *Args) widget.Widget {
 				if a.Has("width") || a.Has("height") {
 					return primitives.Box()
 				}
 				return primitives.Spacer()
 			}},
-		{Name: "Divider", Doc: "A thin line across its container.",
+		{Name: "Divider", Group: "Layout", Doc: "A thin line across its container.",
 			Props: []Prop{{Name: "color", Kind: KindColor}, {Name: "vertical", Kind: KindBool, Doc: "For a Row."}},
 			New: func(a *Args) widget.Widget {
 				c, ok := a.Color("color")
@@ -143,10 +145,11 @@ func NewLibrary() *Library {
 				}
 				return primitives.Sized(b.Height(1), primitives.Fill(), primitives.Fixed(1))
 			}},
-		{Name: "Text", Example: `Text { text: "Text" }`, Doc: "Text, or a value of the program. It wraps where its width ends. Effects stand inside it.", Children: EffectChildren,
+		{Name: "Text", Group: "Text and media", Example: `Text { text: "Text" }`, Doc: "Text, or a value of the program. It wraps where its width ends. Effects stand inside it.", Children: EffectChildren,
 			Props: props(textProps, []Prop{
 				{Name: "style", Kind: KindTextStyle, Doc: "A text style of the look, such as title."},
 				{Name: "size", Kind: KindNumber, Doc: "Font size."},
+				{Name: "minSize", Kind: KindNumber, Doc: "How small the font may get before the text is cut off or a word is split. Without it the size stays."},
 				{Name: "color", Kind: KindColor, Doc: "Text color."},
 				{Name: "bold", Kind: KindBool}, {Name: "italic", Kind: KindBool},
 				{Name: "font", Kind: KindText, Doc: "Font family."},
@@ -156,60 +159,61 @@ func NewLibrary() *Library {
 				{Name: "ellipsis", Kind: KindBool, Doc: "Whether text that is cut off ends in three dots."},
 				antialias,
 			}), New: newText},
-		{Name: "Button", Example: `Button { text: "Button" }`, Doc: "Runs an action. Effects inside it are those of its text.", Children: EffectChildren, Props: props(textProps, []Prop{
+		{Name: "Button", Group: "Controls", Example: `Button { text: "Button" }`, Doc: "Runs an action. Effects inside it are those of its text.", Children: EffectChildren, Props: props(textProps, []Prop{
 			{Name: "action", Kind: KindAction, Doc: "What it does."},
 			{Name: "variant", Kind: KindChoice, Choices: []string{"filled", "outlined", "text", "tonal"}, Doc: "How much it stands out. The default is filled."},
 			{Name: "size", Kind: KindChoice, Choices: []string{"small", "medium", "large"}, Doc: "The default is medium."},
 			antialias, enabled,
 		}), New: newButton},
-		{Name: "Icon", Example: `Icon { name: "gear" }`, Doc: "One of the built-in icons.", Props: []Prop{
+		{Name: "Icon", Group: "Text and media", Example: `Icon { name: "gear" }`, Doc: "One of the built-in icons.", Props: []Prop{
 			{Name: "name", Kind: KindText, Doc: `Name of the icon, such as "play" or "settings".`},
 			{Name: "size", Kind: KindNumber, Doc: "The default is 24."},
 			{Name: "color", Kind: KindColor, Live: true},
 		}, New: newIcon},
-		{Name: "Image", Doc: "A picture in a PNG or JPEG file.", Props: []Prop{
+		{Name: "Image", Group: "Text and media", Doc: "A picture in a PNG or JPEG file.", Props: []Prop{
 			{Name: "source", Kind: KindText, Live: true, Doc: "The file, from the folder of the screen file."},
 			{Name: "fit", Kind: KindChoice, Choices: []string{"contain", "cover", "fill", "none"}, Doc: "How it fits the widget. The default is contain."},
 			{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
 			{Name: "ink", Kind: KindColor, Doc: "Color for a picture in one white, gray or black, such as an icon. Others stay as they are."},
 			{Name: "alt", Kind: KindText, Doc: "Description for people who cannot see it."},
 		}, New: newImage},
-		{Name: "Slider", Example: `Slider { value: 0.5 }`, Doc: "Changes a number by dragging.", Props: []Prop{
+		{Name: "Slider", Group: "Values", Example: `Slider { value: 0.5 }`, Doc: "Changes a number by dragging.", Props: []Prop{
 			{Name: "value", Kind: KindNumber, Live: true, Doc: "The number."},
 			{Name: "min", Kind: KindNumber, Doc: "The default is 0."}, {Name: "max", Kind: KindNumber, Doc: "The default is 1."},
 			{Name: "step", Kind: KindNumber, Doc: "Distance between the values it stops at."},
 			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
 		}, New: newSlider},
-		{Name: "Checkbox", Example: `Checkbox { text: "Option" }`, Doc: "Turns something on and off.", Props: props(textProps[:2], []Prop{
+		{Name: "Checkbox", Group: "Controls", Example: `Checkbox { text: "Option" }`, Doc: "Turns something on and off.", Props: props(textProps[:2], []Prop{
 			{Name: "checked", Kind: KindBool, Live: true, Doc: "Whether it is on."},
 			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
 		}), New: newCheckbox},
-		{Name: "TextField", Example: `TextField { placeholder: "Type here" }`, Doc: "A line of text the user can edit.", Props: []Prop{
+		{Name: "TextField", Group: "Controls", Example: `TextField { placeholder: "Type here" }`, Doc: "A line of text the user can edit.", Props: []Prop{
 			{Name: "value", Kind: KindText, Live: true, Doc: "The text."},
 			{Name: "placeholder", Kind: KindText, Doc: "Shown while it is empty."},
 			{Name: "kind", Kind: KindChoice, Choices: []string{"text", "password", "number", "email"}, Doc: "The default is text."},
 			{Name: "maxLength", Kind: KindNumber, Doc: "The most characters."},
 			{Name: "onSubmit", Kind: KindAction, Doc: "Runs on Enter."}, enabled,
 		}, New: newTextField},
-		{Name: "Dropdown", Example: `Dropdown { items: ["One", "Two"]; selected: 0 }`, Doc: "Chooses one of several items from a menu.", Props: []Prop{
+		{Name: "Dropdown", Group: "Controls", Example: `Dropdown { items: ["One", "Two"]; selected: 0 }`, Doc: "Chooses one of several items from a menu.", Props: []Prop{
 			{Name: "items", Kind: KindTexts, Live: true, Doc: "The items."},
 			{Name: "selected", Kind: KindNumber, Live: true, Doc: "Position of the chosen item, from 0."},
 			{Name: "placeholder", Kind: KindText, Doc: "Shown while nothing is chosen."},
+			{Name: "searchable", Kind: KindBool, Doc: "Whether the menu has a field to search in."},
 			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
 		}, New: newDropdown},
-		{Name: "Radio", Example: `Radio { items: ["One", "Two"]; selected: "One" }`, Doc: "Chooses one of several items that are all visible.", Props: []Prop{
+		{Name: "Radio", Group: "Controls", Example: `Radio { items: ["One", "Two"]; selected: "One" }`, Doc: "Chooses one of several items that are all visible.", Props: []Prop{
 			{Name: "items", Kind: KindTexts, Live: true, Doc: "The items."},
 			{Name: "selected", Kind: KindText, Live: true, Doc: "The chosen item."},
 			{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal"}, Doc: "The default is vertical."},
 			{Name: "columns", Kind: KindNumber, Doc: "Number of columns, if it is vertical. The default is 1."},
 			{Name: "onChange", Kind: KindAction, Doc: "Runs after a change."}, enabled,
 		}, New: newRadio},
-		{Name: "ProgressBar", Example: `ProgressBar { value: 0.5 }`, Doc: "Shows how much of something is done.", Props: []Prop{
+		{Name: "ProgressBar", Group: "Values", Example: `ProgressBar { value: 0.5 }`, Doc: "Shows how much of something is done.", Props: []Prop{
 			{Name: "value", Kind: KindNumber, Live: true, Doc: "From 0 to 1."},
 			{Name: "label", Kind: KindBool, Doc: "Whether it shows the percentage."},
 			{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
 		}, New: newProgressBar},
-		{Name: "Gauge", Example: `Gauge { value: 0.5; shape: circle }`, Doc: "Shows a value such as the health as a bar, a circle or an arc. The width and the height are those of its shape, unless they are set.", Props: []Prop{
+		{Name: "Gauge", Group: "Values", Example: `Gauge { value: 0.5; shape: circle }`, Doc: "Shows a value such as the health as a bar, a circle or an arc. The width and the height are those of its shape, unless they are set.", Props: []Prop{
 			{Name: "value", Kind: KindNumber, Live: true, Doc: "From 0 to 1."},
 			{Name: "shape", Kind: KindChoice, Choices: []string{"bar", "circle", "arc", "column"}, Doc: "The default is bar. An arc is open at the bottom, and a column is a bar that stands."},
 			{Name: "length", Kind: KindNumber, Doc: "How long a bar or a column is. The default is 220."},
@@ -221,7 +225,7 @@ func NewLibrary() *Library {
 			{Name: "lowColor", Kind: KindColor, Doc: "The default is the color error."},
 			{Name: "label", Kind: KindText, Doc: "What it is, for people who cannot see it."},
 		}, New: newGauge},
-		{Name: "Crosshair", Example: `Crosshair { anchor: center }`, Doc: "Shows where the player aims.", Props: []Prop{
+		{Name: "Crosshair", Group: "Values", Example: `Crosshair { anchor: center }`, Doc: "Shows where the player aims.", Props: []Prop{
 			{Name: "shape", Kind: KindChoice, Choices: []string{"cross", "crossDot", "dot", "circle", "circleDot", "tee"}, Doc: "The default is cross."},
 			{Name: "color", Kind: KindColor, Live: true, Doc: "The default is white."},
 			{Name: "spread", Kind: KindNumber, Live: true, Doc: "How far it is open, in points. The default is 0."},
@@ -236,7 +240,7 @@ func NewLibrary() *Library {
 	for _, t := range effectTypes() {
 		l.Register(*t)
 	}
-	for _, k := range looks.All() {
+	for _, k := range looks.All() { //nolint:gocritic // a copy is what it keeps
 		l.RegisterLook(k)
 	}
 	return l
@@ -270,6 +274,9 @@ func align(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 }
 
 func line(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
+	if a.Has("direction") {
+		b.SetDirection([]primitives.Direction{primitives.DirectionVertical, primitives.DirectionHorizontal}[a.Choice("direction", 0)])
+	}
 	return align(a, box(a, b)).MainAlign(primitives.MainAxisAlignment(a.Choice("justify", 0)))
 }
 
@@ -295,6 +302,7 @@ func newText(a *Args) widget.Widget {
 	if size := a.Number("size", s.Size); size > 0 {
 		t.FontSize(size)
 	}
+	t.MinFontSize(a.Number("minSize", 0))
 	if h := a.Number("lineHeight", s.LineHeight); h > 0 {
 		t.LineHeight(h)
 	}
@@ -317,7 +325,7 @@ func newText(a *Args) widget.Widget {
 	if a.Bool("ellipsis", false) {
 		t.Ellipsis()
 	}
-	if fx := a.Effects(func() float32 { return t.Style().FontSize }); fx != nil {
+	if fx := a.Effects(func() float32 { return t.FittedFontSize() }); fx != nil {
 		t.EffectsSignal(fx)
 	}
 	if a.Has("antialias") {
@@ -574,7 +582,7 @@ func newDropdown(a *Args) widget.Widget {
 	}
 	o := []dropdown.Option{
 		dropdown.ItemsReadonlySignal(a.LiveTexts("items")), dropdown.SelectedSignal(selected),
-		dropdown.Placeholder(a.String("placeholder")),
+		dropdown.Placeholder(a.String("placeholder")), dropdown.Searchable(a.Bool("searchable", false)),
 	}
 	if do := a.Action("onChange"); do != nil {
 		o = append(o, dropdown.OnChange(func(int, string) { do() }))

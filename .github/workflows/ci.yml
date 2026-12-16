@@ -259,9 +259,11 @@ jobs:
 
     - name: Upgrade the gogpu modules
       run: |
-        go get github.com/trogonengine/canvas@latest github.com/trogonengine/platform@latest \
+        # The forks still carry upstream's version tags, whose go.mod has the
+        # upstream path, so @latest does not resolve: take their main.
+        go get github.com/trogonengine/canvas@main github.com/trogonengine/platform@main \
           github.com/gogpu/gpucontext@latest github.com/gogpu/gputypes@latest \
-          github.com/trogonengine/gpu@latest
+          github.com/trogonengine/gpu@main
         go mod tidy
         git diff go.mod
 

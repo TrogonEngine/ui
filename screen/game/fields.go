@@ -79,6 +79,21 @@ func (p TextFieldPainter) PaintTextField(canvas widget.Canvas, s *textfield.Pain
 
 type DropdownPainter struct{ Skin }
 
+// MenuStyle is for menus with a search field or headings, which the dropdown
+// draws itself.
+func (p DropdownPainter) MenuStyle() dropdown.MenuStyle {
+	return dropdown.MenuStyle{
+		Colors: dropdown.DropdownColorScheme{
+			Background: p.Ground, Border: p.Ink.WithAlpha(.4), FocusBorder: p.Focus, FocusRing: p.Focus,
+			TextColor: p.Ink, PlaceholderText: p.Ink.WithAlpha(.75), ChevronColor: p.Ink,
+			DisabledBg: p.Ground.WithAlpha(.2), DisabledFg: p.Ink.WithAlpha(.4), ItemDisabled: p.Ink.WithAlpha(.4),
+			MenuBg: p.Ground.WithAlpha(.98), MenuBorder: p.Ink.WithAlpha(.4),
+			ItemHover: p.Focus.WithAlpha(.3), ItemSelected: p.Ink.WithAlpha(.1),
+		},
+		ItemHeight: 40, FontSize: fieldText, Padding: fieldPad, Radius: min(p.Corner, 20),
+	}
+}
+
 // PaintTrigger draws the closed dropdown.
 func (p DropdownPainter) PaintTrigger(canvas widget.Canvas, s *dropdown.TriggerPaintState) {
 	if s.Bounds.IsEmpty() {
@@ -133,4 +148,5 @@ var (
 	_ textfield.Painter       = TextFieldPainter{}
 	_ textfield.LayoutMetrics = TextFieldPainter{}
 	_ dropdown.Painter        = DropdownPainter{}
+	_ dropdown.MenuStyler     = DropdownPainter{}
 )

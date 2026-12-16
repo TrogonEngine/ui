@@ -37,6 +37,9 @@ type appConfig struct {
 	renderMode RenderMode
 	clock      func() time.Time
 	text       primitives.TextSettings
+
+	scale          float32
+	ignoreTextSize bool
 }
 
 // WithWindowProvider sets the window provider for the App.
@@ -54,7 +57,8 @@ func WithWindowProvider(wp gpucontext.WindowProvider) Option {
 //
 // The PlatformProvider provides OS integration features such as clipboard,
 // cursor management, and accessibility preferences. When nil, these
-// features are unavailable.
+// features are unavailable. The interface follows the text size it reports;
+// see [WithSystemTextSize].
 func WithPlatformProvider(pp gpucontext.PlatformProvider) Option {
 	return func(c *appConfig) {
 		c.pp = pp
@@ -115,7 +119,7 @@ func WithRenderMode(mode RenderMode) Option {
 // When no options are provided, the App operates in headless mode with
 // default settings suitable for testing.
 func New(opts ...Option) *App {
-	cfg := &appConfig{}
+	cfg := &appConfig{scale: 1}
 	for _, opt := range opts {
 		opt(cfg)
 	}
@@ -155,6 +159,10 @@ func New(opts ...Option) *App {
 	if cfg.glass {
 		primitives.ComposeGlass(a.window.ctx)
 	}
+	a.window.ignoreTextSize = cfg.ignoreTextSize
+	a.window.scale = limit(cfg.scale, minScale, maxScale)
+	a.window.updateScale()
+	a.window.updateWindowSize()
 
 	// Attach event bridge if event source is provided.
 	if cfg.es != nil {
@@ -228,8 +236,9 @@ func (a *App) Frame() {
 // HandleEvent dispatches a single event to the widget tree.
 //
 // This method is an alternative to using an EventSource. It allows
-// the host application to push events manually. It reports whether the UI
-// consumed the event; see [Window.HandleEvent].
+// the host application to push events manually, with positions in units of the
+// layout; see [App.Zoom]. It reports whether the UI consumed the event; see
+// [Window.HandleEvent].
 func (a *App) HandleEvent(e event.Event) bool {
 	return a.window.HandleEvent(e)
 }

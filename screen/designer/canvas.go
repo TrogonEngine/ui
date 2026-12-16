@@ -38,7 +38,7 @@ type Canvas struct {
 	origin      geometry.Point // of the screen, from the canvas's corner
 	hover       *screen.Node
 	drag        *drag
-	removeWatch func()
+	removeWatch []func()
 }
 
 // drag is a press that may become a move or a resize.
@@ -87,15 +87,13 @@ func (c *Canvas) redraw() {
 
 // Mount follows the editor.
 func (c *Canvas) Mount(widget.Context) {
-	c.removeWatch = c.ed.OnChange(func() { c.hover = nil; c.redraw() })
+	c.removeWatch = []func(){c.ed.OnChange(func() { c.hover = nil; c.redraw() }), listen(&c.ed.onPreview, c.redraw)}
 }
 
 // Unmount stops following it.
 func (c *Canvas) Unmount() {
-	if c.removeWatch != nil {
-		c.removeWatch()
-		c.removeWatch = nil
-	}
+	call(c.removeWatch)
+	c.removeWatch = nil
 }
 
 // Children returns nil. The screen is shown as a picture, so that nothing
@@ -134,7 +132,7 @@ var (
 )
 
 // Draw draws the screen and the selection.
-func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) {
+func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) { //nolint:gocyclo,cyclop // one part after the other
 	b := c.Bounds()
 	if !c.IsVisible() || b.IsEmpty() {
 		return
@@ -145,14 +143,15 @@ func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) {
 	canvas.DrawRect(b, widget.Hex(0x15181D))
 	at, size := b.Min.Add(c.origin), c.ed.Size()
 	frame := geometry.FromPointSize(at, geometry.Sz(size.Width*c.scale, size.Height*c.scale))
-	if c.ed.root == nil {
+	root := c.ed.shownRoot()
+	if root == nil {
 		canvas.DrawText("This file has mistakes, see below", b, 14, warn, false, widget.TextAlignCenter)
 		return
 	}
-	if want := image.Pt(int(math.Round(float64(frame.Width()))), int(math.Round(float64(frame.Height())))); c.pictureOf != c.ed.root || c.picture == nil || c.animated && c.pictureAt != ctx.Now() ||
+	if want := image.Pt(int(math.Round(float64(frame.Width()))), int(math.Round(float64(frame.Height())))); c.pictureOf != root || c.picture == nil || c.animated && c.pictureAt != ctx.Now() ||
 		abs(c.picture.Rect.Dx()-want.X) > 1 || abs(c.picture.Rect.Dy()-want.Y) > 1 {
-		c.pictureOf, c.pictureAt = c.ed.root, ctx.Now()
-		c.picture, c.animated = c.ed.PictureAt(c.scale, c.pictureAt)
+		c.pictureOf, c.pictureAt = root, ctx.Now()
+		c.picture, c.animated = c.ed.draw(root, c.scale, c.pictureAt)
 	}
 	if c.animated {
 		c.redraw()
@@ -163,6 +162,9 @@ func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) {
 	canvas.DrawImage(c.picture, frame.Min)
 	canvas.StrokeRect(frame, widget.Hex(0x3A414C), 1)
 
+	if c.ed.look != nil {
+		return // nothing covers the look that is being changed
+	}
 	for _, p := range c.ed.Problems() {
 		canvas.StrokeRect(c.shown(p.Node), warn, 1)
 	}
@@ -270,7 +272,7 @@ func (c *Canvas) anchor(n *screen.Node) (x, y int) {
 	if !c.free(n) {
 		return -1, -1
 	}
-	switch n.Get("anchor").Text {
+	switch c.ed.value(n, "anchor").Text {
 	case "top":
 		return 0, -1
 	case "topRight":
@@ -302,7 +304,7 @@ func anchors(container string) bool { return container == typeStack || container
 func (c *Canvas) free(n *screen.Node) bool {
 	parent, _ := c.ed.File().Parent(n)
 	if parent == nil {
-		return n.Get("anchor").Kind != screen.NoValue
+		return c.ed.value(n, "anchor").Kind != screen.NoValue
 	}
 	return parent.Type == typeStack
 }
@@ -402,7 +404,7 @@ func (c *Canvas) press(e *event.MouseEvent) {
 	path, _ := c.ed.File().PathOf(n)
 	c.drag = &drag{
 		handle: h, node: path, from: c.toScreen(e.Position), rect: c.ed.Rect(n), merge: fmt.Sprint("drag ", drags),
-		x: float32(n.Get("x").Num()), y: float32(n.Get("y").Num()), global: e.Position.Sub(e.GlobalPosition),
+		x: float32(c.ed.value(n, "x").Num()), y: float32(c.ed.value(n, "y").Num()), global: e.Position.Sub(e.GlobalPosition),
 	}
 }
 
@@ -434,10 +436,10 @@ func (c *Canvas) move(p geometry.Point) {
 		w, h := size(d.handle.x, ax, d.rect.Width(), by.X), size(d.handle.y, ay, d.rect.Height(), by.Y)
 		c.set(d, func(n *screen.Node) {
 			if d.handle.x != 0 {
-				n.Set("width", screen.NumberValue(float64(w)))
+				c.ed.put(n, "width", screen.NumberValue(float64(w)))
 			}
 			if d.handle.y != 0 {
-				n.Set("height", screen.NumberValue(float64(h)))
+				c.ed.put(n, "height", screen.NumberValue(float64(h)))
 			}
 		})
 		return
@@ -455,8 +457,8 @@ func (c *Canvas) move(p geometry.Point) {
 		}
 		x, y := place(ax, d.x, by.X), place(ay, d.y, by.Y)
 		c.set(d, func(n *screen.Node) {
-			n.Set("x", screen.NumberValue(float64(x)))
-			n.Set("y", screen.NumberValue(float64(y)))
+			c.ed.put(n, "x", screen.NumberValue(float64(x)))
+			c.ed.put(n, "y", screen.NumberValue(float64(y)))
 		})
 		return
 	}
@@ -553,8 +555,8 @@ func (c *Canvas) drop(d *drag) error {
 		n := f.At(d.node)
 		f.Move(n, f.At(to), d.index)
 		n.Unset("anchor")
-		n.Set("x", screen.NumberValue(float64(x)))
-		n.Set("y", screen.NumberValue(float64(y)))
+		c.ed.put(n, "x", screen.NumberValue(float64(x)))
+		c.ed.put(n, "y", screen.NumberValue(float64(y)))
 		return n
 	})
 }
@@ -632,10 +634,10 @@ func (c *Canvas) nudge(by geometry.Point, far bool) {
 	}
 	_ = c.ed.edit("nudge", func(_ *screen.File, n *screen.Node) *screen.Node {
 		if by.X != 0 {
-			n.Set("x", screen.NumberValue(n.Get("x").Num()+float64(k*by.X)))
+			c.ed.put(n, "x", screen.NumberValue(c.ed.value(n, "x").Num()+float64(k*by.X)))
 		}
 		if by.Y != 0 {
-			n.Set("y", screen.NumberValue(n.Get("y").Num()+float64(k*by.Y)))
+			c.ed.put(n, "y", screen.NumberValue(c.ed.value(n, "y").Num()+float64(k*by.Y)))
 		}
 		return n
 	})

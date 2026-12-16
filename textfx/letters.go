@@ -7,13 +7,6 @@ import (
 	"math"
 )
 
-// How far letters come from when they appear, in heights of a line.
-const (
-	riseHeight = 0.6
-	focusBlur  = 0.16 // standard deviation
-	zoomOver   = 0.1  // how much larger than its size a letter gets
-)
-
 // glyph is a letter with what is known about its mask.
 type glyph struct {
 	pix    []uint8 // from the first pixel of rect
@@ -32,6 +25,8 @@ type letters struct {
 	// stroke is the usual thickness of a stroke, in pixels.
 	stroke float32
 	lines  int
+	// mass is the ink of each letter together with those before it.
+	mass []float32
 }
 
 // maskOf returns the part of a mask that has pixels.
@@ -102,6 +97,7 @@ func newLetters(t *Text, hash uint64) *letters {
 		l.lines = max(l.lines, g.line+1)
 		all.area += sums[i].area
 		all.edge += sums[i].edge
+		l.mass = append(l.mass, float32(all.area))
 	}
 	if all.edge > 0 {
 		l.stroke = float32(2 * all.area / all.edge)
@@ -161,142 +157,6 @@ func (g *glyph) measure() (ink image.Rectangle, area, edge float64) {
 	return ink.Add(g.rect.Min), float64(sum), float64(rise)
 }
 
-// pose is where a letter is at a time.
-type pose struct {
-	// turn is a matrix around the pivot of the letter, and move what follows.
-	turn  [4]float32
-	move  [2]float32
-	alpha float32
-	blur  float32 // standard deviation in pixels
-}
-
-var still = pose{turn: [4]float32{1, 0, 0, 1}, alpha: 1}
-
-// poses returns where the letters are, or nil if they all are at their place.
-func (l *letters) poses(effects []Effect, now float64, lineHeight, scale float32) []pose {
-	var out []pose
-	for _, e := range effects {
-		switch e.(type) {
-		case Move, Reveal:
-		default:
-			continue
-		}
-		if out == nil {
-			out = make([]pose, len(l.glyphs))
-			for i := range out {
-				out[i] = still
-			}
-		}
-		for i := range out {
-			switch e := e.(type) {
-			case Move:
-				out[i].add(e, i, now, scale)
-			case Reveal:
-				out[i].reveal(e, i, len(out), lineHeight)
-			}
-		}
-	}
-	for i := range out {
-		if out[i] != still {
-			return out
-		}
-	}
-	return nil
-}
-
-// wholePixels moves letters by no part of a pixel, so that their stems keep
-// their width.
-func wholePixels(poses []pose) {
-	for i := range poses {
-		for j, v := range poses[i].move {
-			poses[i].move[j] = float32(math.Round(float64(v)))
-		}
-	}
-}
-
-func (p *pose) rotate(radians float64) {
-	s64, c64 := math.Sincos(radians)
-	s, c := float32(s64), float32(c64)
-	m := p.turn
-	p.turn = [4]float32{c*m[0] - s*m[2], c*m[1] - s*m[3], s*m[0] + c*m[2], s*m[1] + c*m[3]}
-}
-
-func (p *pose) zoom(by float32) {
-	for i := range p.turn {
-		p.turn[i] *= by
-	}
-}
-
-func (p *pose) add(e Move, i int, now float64, scale float32) {
-	turns := now*float64(e.Speed) - float64(i)*float64(e.Delay)
-	at := turns - math.Floor(turns)
-	wave := float32(math.Sin(at * 2 * math.Pi))
-	switch e.Motion {
-	case Wave:
-		p.move[1] -= wave * e.Size * scale
-	case Shake:
-		step := math.Floor(turns)
-		seed := low(i)*0x9e3779b1 + low64(step)
-		f := float32(at)
-		f = f * f * (3 - 2*f)
-		p.move[0] += lerp(hashSigned(seed, 1), hashSigned(seed+1, 1), f) * e.Size * scale
-		p.move[1] += lerp(hashSigned(seed, 2), hashSigned(seed+1, 2), f) * e.Size * scale
-	case Swing:
-		p.rotate(float64(wave*min(max(e.Size, -180), 180)) * math.Pi / 180)
-	case Bounce:
-		p.move[1] -= float32(4*at*(1-at)) * e.Size * scale
-	case Breathe:
-		p.zoom(max(1+wave*e.Size/100, 0))
-	}
-}
-
-func (p *pose) reveal(e Reveal, i, n int, lineHeight float32) {
-	over := float64(e.Overlap)
-	amount := float64(e.Amount)
-	at := float32(min(max((amount*(float64(n)+over)-float64(i))/(1+over), 0), 1))
-	left := 1 - at
-	switch e.Entrance {
-	case Rise:
-		p.move[1] += left * left * left * riseHeight * lineHeight
-		p.alpha *= min(at*2, 1)
-	case Drop:
-		p.move[1] -= (1 - bounceIn(at)) * riseHeight * lineHeight
-		p.alpha *= min(at*4, 1)
-	case Zoom:
-		// Past the full size by a tenth, and back.
-		const back = 1.70158
-		p.zoom(max(1-left*left*((back+1)*left-back), 0))
-		p.alpha *= min(at*4, 1)
-	case Type:
-		if amount*float64(n) < float64(i+1)-1e-4 {
-			p.alpha = 0
-		}
-	case Focus:
-		p.blur = max(p.blur, left*left*focusBlur*lineHeight)
-		p.alpha *= at * at * (3 - 2*at)
-	default:
-		p.alpha *= at
-	}
-}
-
-// bounceIn runs from 0 to 1 as a ball that falls and bounces.
-func bounceIn(t float32) float32 {
-	const n, d = 7.5625, 2.75
-	switch {
-	case t < 1/d:
-		return n * t * t
-	case t < 2/d:
-		t -= 1.5 / d
-		return n*t*t + 0.75
-	case t < 2.5/d:
-		t -= 2.25 / d
-		return n*t*t + 0.9375
-	default:
-		t -= 2.625 / d
-		return min(n*t*t+0.984375, 1)
-	}
-}
-
 // back returns the matrix from where a moved letter is to where it was.
 func (p *pose) back(g *glyph) (affine, bool) {
 	m := p.turn
@@ -354,31 +214,41 @@ type stamp struct {
 	g      *glyph
 	soft   []float32 // the blurred mask, instead of g, with its own rectangle
 	rect   image.Rectangle
+	rough  []ragged
+	// samples is how many samples of a small letter a pixel takes, both ways.
+	samples [2]int
 }
 
 // stamps prepares the letters that show at all.
-func (l *letters) stamps(poses []pose) []stamp {
+func (l *letters) stamps(poses []pose, rough []ragged) []stamp {
 	all := make([]stamp, 0, len(l.glyphs))
 	for i := range l.glyphs {
 		g := &l.glyphs[i]
 		if g.ink.Empty() {
 			continue
 		}
-		s := stamp{letter: int32(i), g: g, to: g.ink, rect: g.rect}
+		s := stamp{letter: int32(i), g: g, to: g.ink, rect: g.rect, rough: rough, samples: [2]int{1, 1}}
+		if len(rough) > 0 {
+			s.moved, s.back = true, affine{1, 0, 0, 0, 1, 0}
+			for _, a := range rough {
+				s.to = s.to.Inset(-int(a.size) - 2)
+			}
+		}
 		if len(poses) > 0 && poses[i] != still {
 			p := &poses[i]
 			var ok bool
 			if s.back, ok = p.back(g); !ok || p.alpha <= 0 {
 				continue
 			}
-			s.moved = p.turn != still.turn || p.move != still.move || p.blur > 0
+			s.moved = s.moved || p.turn != still.turn || p.move != still.move || p.blur > 0
 			if p.blur > 0.1 {
 				by := int(p.blur*blurReach) + 2
 				s.rect = g.ink.Inset(-by)
-				s.to = s.rect
+				s.to = s.to.Inset(-by)
 			}
 			if s.moved {
 				s.to = p.bounds(g, s.to)
+				s.samples = p.samples()
 			}
 		}
 		all = append(all, s)
@@ -394,6 +264,16 @@ func (l *letters) stamps(poses []pose) []stamp {
 		}
 	})
 	return all
+}
+
+// samples returns how many pixels of the mask are in one, both ways.
+func (p *pose) samples() [2]int {
+	m := p.turn
+	det := max(abs(m[0]*m[3]-m[1]*m[2]), 1e-5)
+	count := func(x, y float32) int {
+		return min(int(math.Sqrt(float64(x*x+y*y))/float64(det)+0.75), 6)
+	}
+	return [2]int{max(count(m[2], m[3]), 1), max(count(m[0], m[1]), 1)}
 }
 
 // blurred returns the mask over rect with a blur.
@@ -440,19 +320,69 @@ func (s *stamp) row(y, x0 int, cov []float32, owner []int32) {
 		}
 		return
 	}
-	mx, my := s.back.at(float32(from)+0.5, float32(y)+0.5)
-	mx -= float32(s.rect.Min.X) + 0.5
-	my -= float32(s.rect.Min.Y) + 0.5
-	w, h := s.rect.Dx(), s.rect.Dy()
-	for x := from; x < to; x++ {
-		if s.soft != nil {
-			put(x, bilinear(s.soft, w, w, h, mx, my))
-		} else {
-			put(x, bilinear(s.g.pix, s.g.stride, w, h, mx, my)/255)
+	if s.rough == nil && s.samples == [2]int{1, 1} {
+		mx, my := s.back.at(float32(from)+0.5, float32(y)+0.5)
+		for x := from; x < to; x++ {
+			put(x, s.at(mx, my))
+			mx += s.back[0]
+			my += s.back[3]
 		}
-		mx += s.back[0]
-		my += s.back[3]
+		return
 	}
+	nx, ny := s.samples[0], s.samples[1]
+	part := 1 / float32(nx*ny)
+	for x := from; x < to; x++ {
+		var dx, dy, sum float32
+		if s.rough != nil {
+			mx, my := s.back.at(float32(x)+0.5, float32(y)+0.5)
+			for i := range s.rough {
+				a := &s.rough[i]
+				u, v := (mx-s.g.pivot[0])/a.scale, (my-s.g.pivot[1])/a.scale
+				seed := a.seed + low(int(s.letter))*7
+				dx += a.size * ragged2(u, v, seed)
+				dy += a.size * ragged2(u+31.7, v+11.3, seed+3)
+			}
+		}
+		for i := range nx * ny {
+			mx, my := s.back.at(float32(x)+(float32(i%nx)+0.5)/float32(nx), float32(y)+(float32(i/nx)+0.5)/float32(ny))
+			sum += s.at(mx+dx, my+dy)
+		}
+		put(x, sum*part)
+	}
+}
+
+// at returns the coverage at a place of the mask, in pixels of the text.
+func (s *stamp) at(x, y float32) float32 {
+	x -= float32(s.rect.Min.X) + 0.5
+	y -= float32(s.rect.Min.Y) + 0.5
+	w, h := s.rect.Dx(), s.rect.Dy()
+	if s.soft != nil {
+		return bilinear(s.soft, w, w, h, x, y)
+	}
+	return bilinear(s.g.pix, s.g.stride, w, h, x, y) / 255
+}
+
+// ragged is a [Rough] at a time, in pixels.
+type ragged struct {
+	size, scale float32
+	seed        uint32
+}
+
+// ragged2 is how far an edge strays, about from -1 to 1.
+func ragged2(u, v float32, seed uint32) float32 {
+	return min(max(1.5*noise(u, v, 0, seed)+0.75*noise(u*2.3, v*2.3, 0, seed+1), -1), 1)
+}
+
+// roughOf returns how rough the letters are at a time.
+func roughOf(effects []Effect, now float64, scale float32) []ragged {
+	var out []ragged
+	for _, e := range effects {
+		if e, ok := e.(Rough); ok {
+			moment := low64(math.Floor(now * float64(e.Speed)))
+			out = append(out, ragged{e.Size * scale, e.Scale * scale, hash(e.Seed, moment, 91)})
+		}
+	}
+	return out
 }
 
 // bilinear samples pix, which is empty on the outside. The middle of the first

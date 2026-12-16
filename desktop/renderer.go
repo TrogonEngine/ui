@@ -44,7 +44,7 @@ type Target struct {
 
 	// Width and Height are the view's size in physical pixels. The UI covers
 	// the window's logical size times its scale factor from the top-left
-	// corner, clipped to this extent.
+	// corner, clipped to this extent, whatever [app.App.Zoom] is.
 	Width, Height uint32
 
 	// LoadOp says what happens to the view's contents first.

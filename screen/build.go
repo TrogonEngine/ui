@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strings"
@@ -37,7 +38,13 @@ type Options struct {
 	Library *Library // nil is [NewLibrary]
 	Look    *Look    // nil is a dark Material 3 theme
 	Data    Data
+	// Size is that of the screen in points, for the when blocks of files. Zero
+	// is 1280 × 720. A [Screen] sets it to the space it has.
+	Size geometry.Size
 }
+
+// defaultSize is what files are made for if nothing else is known.
+var defaultSize = geometry.Sz(1280, 720)
 
 // View is a screen made of widgets.
 type View struct {
@@ -50,6 +57,8 @@ type View struct {
 	names   map[widget.Widget]string
 	files   []string // forms and pictures it uses
 	looks   map[*Node]func() []textfx.Effect
+	size    geometry.Size
+	tests   []Test // of the file and its forms
 	parts   []*HudPart
 }
 
@@ -71,6 +80,40 @@ func (v *View) WidgetOf(n *Node) widget.Widget { return v.widgets[n] }
 // NodeOf returns the node of the file that a widget was made from, or nil.
 // A widget inside a form belongs to the node that uses the form.
 func (v *View) NodeOf(w widget.Widget) *Node { return v.nodes[w] }
+
+// Suits reports whether the view is also right for another size: whether the
+// same when blocks apply.
+func (v *View) Suits(size geometry.Size) bool {
+	return !slices.ContainsFunc(v.tests, func(t Test) bool { return t.Holds(size) != t.Holds(v.size) })
+}
+
+// Sizes returns sizes of the screen between which the when blocks of the files
+// change what applies, the one the view was made for first. An editor can show
+// the layout for each.
+func (v *View) Sizes() []geometry.Size {
+	all := []geometry.Size{v.size}
+	add := func(s geometry.Size) {
+		if s.Width >= 1 && s.Height >= 1 && !slices.Contains(all, s) {
+			all = append(all, s)
+		}
+	}
+	for _, t := range v.tests {
+		n := float32(math.Round(t.Num.Num()))
+		switch t.Name {
+		case "width": //nolint:goconst // names of properties
+			for _, w := range []float32{n - 1, n, n + 1} {
+				add(geometry.Sz(w, v.size.Height))
+			}
+		case "height": //nolint:goconst // names of properties
+			for _, h := range []float32{n - 1, n, n + 1} {
+				add(geometry.Sz(v.size.Width, h))
+			}
+		default:
+			add(geometry.Sz(v.size.Height, v.size.Width))
+		}
+	}
+	return all
+}
 
 // Load reads a screen file and makes its widgets. The error is an [Errors]
 // with all mistakes, unless the file cannot be read.
@@ -96,8 +139,26 @@ func asErrors(err error) error {
 	return err
 }
 
-// Build makes the widgets of a parsed file. name is the file's name.
+// Build makes the widgets of a parsed file. name is the file's name. Mistakes
+// in when blocks are found also if they do not apply to the size.
 func Build(name string, f *File, o Options) (*View, error) {
+	v, err := build(name, f, o)
+	if err != nil {
+		return nil, err
+	}
+	for _, size := range v.Sizes()[1:] {
+		o.Size = size
+		if _, err := build(name, f, o); err != nil {
+			return nil, err
+		}
+	}
+	return v, nil
+}
+
+func build(name string, f *File, o Options) (*View, error) {
+	if o.Size.Width <= 0 || o.Size.Height <= 0 {
+		o.Size = defaultSize
+	}
 	if o.Library == nil {
 		o.Library = NewLibrary()
 	}
@@ -106,7 +167,7 @@ func Build(name string, f *File, o Options) (*View, error) {
 	}
 	b := &builder{Options: o, name: name, forms: map[string]*form{}, view: &View{
 		File: f, widgets: map[*Node]widget.Widget{}, nodes: map[widget.Widget]*Node{},
-		ids: map[string]widget.Widget{}, names: map[widget.Widget]string{}, looks: map[*Node]func() []textfx.Effect{},
+		ids: map[string]widget.Widget{}, names: map[widget.Widget]string{}, looks: map[*Node]func() []textfx.Effect{}, size: o.Size,
 	}}
 	top := &scope{file: name}
 	// A form on its own shows the defaults of its properties.
@@ -182,6 +243,43 @@ func (b *builder) failf(s *scope, pos Pos, format string, args ...any) {
 	}
 }
 
+// items returns what a node has for the size of the screen: the values of the
+// when blocks that apply stand in place of the others.
+func (b *builder) items(n *Node) []*Item {
+	if !slices.ContainsFunc(n.Items, func(it *Item) bool { return it.When != nil }) {
+		return n.Items
+	}
+	all := make([]*Item, 0, len(n.Items))
+	for _, it := range n.Items {
+		if it.When == nil {
+			all = append(all, it)
+		}
+	}
+	for _, it := range n.Items {
+		if it.When == nil {
+			continue
+		}
+		for _, t := range it.When.Tests {
+			if !slices.ContainsFunc(b.view.tests, func(x Test) bool { return x.String() == t.String() }) {
+				b.view.tests = append(b.view.tests, t)
+			}
+		}
+		if !it.When.Holds(b.Size) {
+			continue
+		}
+		own := len(all)
+		for _, x := range it.When.Values.Items {
+			// A value that is there twice in one block stays, and is a mistake.
+			if i := slices.IndexFunc(all[:own], func(y *Item) bool { return y.Child == nil && !y.Property && y.Name == x.Name }); i >= 0 {
+				all[i] = x
+			} else {
+				all = append(all, x)
+			}
+		}
+	}
+	return all
+}
+
 // resolve follows the name of a form's property to the value it was given.
 func (b *builder) resolve(v bound) bound {
 	for range maxDepth {
@@ -244,7 +342,7 @@ func (b *builder) declare(s *scope, root, use *Node, outer *scope) {
 		}
 		v := bound{Value: it.Value}
 		if use != nil {
-			for _, given := range use.Items {
+			for _, given := range b.items(use) {
 				if given.Child == nil && given.Name == it.Name {
 					v = bound{Value: given.Value, in: outer}
 				}
@@ -312,7 +410,7 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 func (b *builder) args(n *Node, s *scope, t *Type) *Args {
 	a := &Args{b: b, node: n, in: s, values: map[string]bound{}}
 	before := b.fails
-	for _, it := range n.Items {
+	for _, it := range b.items(n) {
 		if it.Child != nil {
 			a.kids = append(a.kids, it.Child)
 			continue
@@ -409,7 +507,7 @@ func (b *builder) enter(n *Node, s *scope, f *form, t *Type) (inner *scope, a *A
 		}
 	}
 	own := &Node{Type: n.Type, Pos: n.Pos}
-	for _, it := range n.Items {
+	for _, it := range b.items(n) {
 		switch {
 		case it.Child != nil:
 			b.failf(s, it.Pos, "%s cannot have anything inside", n.Type)
@@ -579,7 +677,7 @@ func (b *builder) check(p *Prop, v bound) {
 }
 
 // fits reports whether a value has the form that its property takes.
-func (b *builder) fits(p *Prop, v bound) bool {
+func (b *builder) fits(p *Prop, v bound) bool { //nolint:gocyclo,cyclop // one case after the other
 	switch p.Kind {
 	case KindNumber:
 		return v.Kind == Number
@@ -595,7 +693,7 @@ func (b *builder) fits(p *Prop, v bound) bool {
 	case KindTextStyle, KindBoxStyle, KindAction:
 		return v.Kind == Name
 	case KindSize:
-		return v.Kind == Number || v.Kind == Name && (v.Text == wordFill || v.Text == wordHug)
+		return v.Kind == Number || v.Kind == Percent || v.Kind == Name && (v.Text == wordFill || v.Text == wordHug)
 	case KindSides, KindTexts, KindNumbers, KindColors:
 		return b.fitsList(p, v)
 	case KindItems:
@@ -647,7 +745,7 @@ func (b *builder) checkContent(p *Prop, v bound) {
 	case KindBoxStyle:
 		checkName(b, v, "container style", b.Look.Box)
 	case KindSize:
-		if v.Kind == Number && v.Num() < 0 {
+		if v.Kind != Name && v.Num() < 0 {
 			b.failf(v.in, v.Pos, "%s cannot be less than 0", p.Name)
 		}
 	case KindAction:
@@ -984,6 +1082,8 @@ func (a *Args) extent(size, low, high string) primitives.Extent {
 	switch v := a.values[size]; {
 	case v.Kind == Number:
 		e = primitives.Fixed(float32(v.Num()))
+	case v.Kind == Percent:
+		e = primitives.Part(float32(v.Num() / 100))
 	case v.Text == wordFill:
 		e = primitives.Fill().Weight(a.Number("weight", 1))
 	case v.Text == wordHug:

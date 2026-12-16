@@ -15,6 +15,8 @@ type config struct {
 	itemHeight  float32
 	indentWidth float32
 	showLines   bool
+	iconWidth   float32
+	paintIcon   IconPainter
 
 	// Selection.
 	selectionMode              SelectionMode

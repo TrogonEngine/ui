@@ -201,6 +201,25 @@ func TestDrawOver(t *testing.T) {
 	}
 }
 
+// Glass is where its panel is also if the player has made all larger.
+func TestGlassScale(t *testing.T) {
+	w := start(t)
+	if err := errors.Join(w.Open("pause"), w.SetStyle("glass")); err != nil {
+		t.Fatal(err)
+	}
+	settle(w.UI)
+	width := func() float32 {
+		l := w.Layers()
+		return l[len(l)-1].Panes[0].Bounds.Width()
+	}
+	before := width()
+	w.SetScale(1.5)
+	settle(w.UI)
+	if after := width(); after < 1.45*before || after > 1.55*before {
+		t.Errorf("the panel is %v wide instead of %v", after, 1.5*before)
+	}
+}
+
 // A frame without changes has no new picture, and a changed glass needs one
 // although no screen is made anew.
 func TestGlassChangesOnlyLayers(t *testing.T) {

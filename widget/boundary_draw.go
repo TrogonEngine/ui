@@ -2,6 +2,7 @@ package widget
 
 import (
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/units"
 )
 
 // SceneRecorder creates a recording Canvas that writes draw commands into a
@@ -89,8 +90,8 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 
 	// Get widget dimensions from bounds.
 	bounds := bw.Bounds()
-	width := int(bounds.Width())
-	height := int(bounds.Height())
+	width := units.Whole(bounds.Width())
+	height := units.Whole(bounds.Height())
 
 	if width <= 0 || height <= 0 {
 		// Widget has not been laid out yet (zero bounds). Fall back to normal

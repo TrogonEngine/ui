@@ -16,8 +16,9 @@ type eventBridgeState struct {
 
 	// lastMousePos is the last known mouse position so WheelEvents carry
 	// the correct position (the platform's OnScroll callback doesn't
-	// provide mouse coordinates).
-	lastMousePos geometry.Point
+	// provide mouse coordinates). It is in the platform's points: the zoom
+	// may change while the mouse rests.
+	lastMousePos [2]float64
 
 	// mods tracks the keyboard modifiers so mouse and wheel events can
 	// carry them. The platform's mouse callbacks report only a button and
@@ -33,14 +34,19 @@ type eventBridgeState struct {
 	mouseInsideWindow bool
 }
 
-// pointInWindow returns true when (x, y) is inside the window's logical
-// bounds. Returns true when no WindowProvider is set (headless).
-func (s *eventBridgeState) pointInWindow(w *Window, x, y float32) bool {
+// pointInWindow returns true when (x, y), in the platform's points, is inside
+// the window. Returns true when no WindowProvider is set (headless).
+func (s *eventBridgeState) pointInWindow(w *Window, x, y float64) bool {
 	if w.wp == nil {
 		return true
 	}
 	pw, ph := w.wp.Size()
-	return x >= 0 && y >= 0 && x < float32(pw) && y < float32(ph)
+	return x >= 0 && y >= 0 && x < float64(pw) && y < float64(ph)
+}
+
+// wheelPos returns the last known mouse position in units of the layout.
+func (s *eventBridgeState) wheelPos(w *Window) geometry.Point {
+	return w.unitPoint(s.lastMousePos[0], s.lastMousePos[1])
 }
 
 // scrollAllowed returns true when a scroll event should be dispatched.
@@ -84,8 +90,8 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 		// ONLY for button state tracking (pressedButtons/lastMousePos),
 		// not for event dispatch. All dispatch goes through OnPointer.
 		es.OnMouseMove(func(x, y float64) {
-			st.lastMousePos = geometry.Pt(float32(x), float32(y))
-			st.mouseInsideWindow = st.pointInWindow(w, float32(x), float32(y))
+			st.lastMousePos = [2]float64{x, y}
+			st.mouseInsideWindow = st.pointInWindow(w, x, y)
 		})
 		es.OnMousePress(func(button gpucontext.MouseButton, _ float64, _ float64) {
 			btn := translateMouseButton(button)
@@ -99,9 +105,9 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 		// Legacy-only platform. Synthesize PointerEvents from mouse callbacks
 		// and feed through the unified HandlePointerEvent path.
 		es.OnMouseMove(func(x, y float64) {
-			pos := geometry.Pt(float32(x), float32(y))
-			st.lastMousePos = pos
-			st.mouseInsideWindow = st.pointInWindow(w, float32(x), float32(y))
+			pos := w.unitPoint(x, y)
+			st.lastMousePos = [2]float64{x, y}
+			st.mouseInsideWindow = st.pointInWindow(w, x, y)
 			// Only synthesize gesture moves when buttons are pressed.
 			// Unpressed moves are handled as derived MouseMove by HandlePointerEvent
 			// only when there is a gesture in progress; otherwise dispatch a
@@ -118,7 +124,7 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 		})
 
 		es.OnMousePress(func(button gpucontext.MouseButton, x, y float64) {
-			pos := geometry.Pt(float32(x), float32(y))
+			pos := w.unitPoint(x, y)
 			btn := translateMouseButton(button)
 			st.pressedButtons |= buttonToState(btn)
 			gev := synthesizePointerEvent(event.MousePress, btn, st.pressedButtons, pos, st.mods, w.now())
@@ -126,7 +132,7 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 		})
 
 		es.OnMouseRelease(func(button gpucontext.MouseButton, x, y float64) {
-			pos := geometry.Pt(float32(x), float32(y))
+			pos := w.unitPoint(x, y)
 			btn := translateMouseButton(button)
 			st.pressedButtons &^= buttonToState(btn)
 			gev := synthesizePointerEvent(event.MouseRelease, btn, st.pressedButtons, pos, st.mods, w.now())
@@ -190,33 +196,32 @@ func attachScrollBridge(es gpucontext.EventSource, w *Window, st *eventBridgeSta
 			// 3. Reported outside, cursor tracked inside (or dragging) →
 			//    fall back to lastMousePos.
 			// 4. Neither source can confirm inside → suppress.
-			reportedInBounds := st.pointInWindow(w, float32(sev.X), float32(sev.Y))
+			reportedInBounds := st.pointInWindow(w, sev.X, sev.Y)
 			isZeroPos := sev.X == 0 && sev.Y == 0
 
 			var pos geometry.Point
 			switch {
 			case reportedInBounds && !isZeroPos:
 				// Non-zero position inside bounds. Trusted.
-				pos = geometry.Pt(float32(sev.X), float32(sev.Y))
+				pos = w.unitPoint(sev.X, sev.Y)
 
 			case isZeroPos && st.mouseInsideWindow:
 				// Zero position while cursor is tracked inside. Use lastMousePos
 				// which is the independently confirmed position. When lastMousePos
 				// is also (0,0), we correctly use (0,0).
-				pos = st.lastMousePos
+				pos = st.wheelPos(w)
 
 			case st.scrollAllowed():
 				// Reported position is outside (or untrusted) but cursor is
 				// tracked inside or dragging. Use the last known good position.
-				pos = st.lastMousePos
+				pos = st.wheelPos(w)
 
 			default:
 				// Cursor is outside and no drag is active. Suppress.
 				return
 			}
 
-			delta := geometry.Pt(float32(sev.DeltaX), float32(sev.DeltaY))
-			e := event.NewWheelEvent(delta, pos, pos, translateModifiers(sev.Modifiers))
+			e := event.NewWheelEvent(w.unitScroll(sev), pos, pos, translateModifiers(sev.Modifiers))
 			w.HandleEvent(e)
 		})
 		// Do NOT wire OnScroll — ScrollEventSource replaces it entirely.
@@ -227,11 +232,11 @@ func attachScrollBridge(es gpucontext.EventSource, w *Window, st *eventBridgeSta
 		if !st.scrollAllowed() {
 			return
 		}
-		delta := geometry.Pt(float32(dx), float32(dy))
+		delta, pos := geometry.Pt(float32(dx), float32(dy)), st.wheelPos(w)
 		e := event.NewWheelEvent(
 			delta,
-			st.lastMousePos,
-			st.lastMousePos,
+			pos,
+			pos,
 			st.mods,
 		)
 		w.HandleEvent(e)
@@ -312,6 +317,8 @@ func attachPointerBridge(
 	pes.OnPointer(func(ev gpucontext.PointerEvent) {
 		isMouse := ev.PointerType == gpucontext.PointerTypeMouse ||
 			ev.PointerType == 0 // zero = unspecified, treat as mouse
+		reported := [2]float64{ev.X, ev.Y}
+		ev = w.unitPointer(ev)
 
 		switch ev.Type {
 		case gpucontext.PointerEnter:
@@ -322,7 +329,7 @@ func attachPointerBridge(
 				return
 			}
 			pos := geometry.Pt(float32(ev.X), float32(ev.Y))
-			st.lastMousePos = pos
+			st.lastMousePos = reported
 			st.mouseInsideWindow = true
 			e := event.NewMouseEvent(
 				event.MouseEnter,
@@ -352,8 +359,7 @@ func attachPointerBridge(
 			// Update button tracking from rich pointer data.
 			btn := convertPointerButton(ev.Button)
 			st.pressedButtons |= buttonToState(btn)
-			pos := geometry.Pt(float32(ev.X), float32(ev.Y))
-			st.lastMousePos = pos
+			st.lastMousePos = reported
 			// Unified path: convert and feed through HandlePointerEvent.
 			if gev, ok := convertPointerEvent(ev); ok {
 				w.HandlePointerEvent(&gev)
@@ -362,15 +368,13 @@ func attachPointerBridge(
 		case gpucontext.PointerUp:
 			btn := convertPointerButton(ev.Button)
 			st.pressedButtons &^= buttonToState(btn)
-			pos := geometry.Pt(float32(ev.X), float32(ev.Y))
-			st.lastMousePos = pos
+			st.lastMousePos = reported
 			if gev, ok := convertPointerEvent(ev); ok {
 				w.HandlePointerEvent(&gev)
 			}
 
 		case gpucontext.PointerMove:
-			pos := geometry.Pt(float32(ev.X), float32(ev.Y))
-			st.lastMousePos = pos
+			st.lastMousePos = reported
 			if gev, ok := convertPointerEvent(ev); ok {
 				w.HandlePointerEvent(&gev)
 			}

@@ -31,6 +31,14 @@ type ItemDef struct {
 
 	// Disabled prevents this item from being selected.
 	Disabled bool
+
+	// Group is the heading that the item stands under in the menu. Put items
+	// of the same group next to each other.
+	Group string
+
+	// Keywords are more words that a search finds the item by. See
+	// [Searchable].
+	Keywords []string
 }
 
 // DisplayText returns the text to display for this item.

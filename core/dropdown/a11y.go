@@ -1,5 +1,7 @@
 package dropdown
 
+import "github.com/trogonengine/ui/a11y"
+
 // A11yRole returns the ARIA role for the dropdown widget.
 // Returns "combobox" per WAI-ARIA 1.2 spec for dropdown/select controls.
 func (w *Widget) A11yRole() string {
@@ -34,3 +36,30 @@ func (w *Widget) A11yValue() string {
 func (w *Widget) A11yExpanded() bool {
 	return w.open
 }
+
+// AccessibilityRole returns that of a control with a menu to choose from.
+func (w *Widget) AccessibilityRole() a11y.Role { return a11y.RoleComboBox }
+
+// AccessibilityLabel returns the [A11yHint], or a word for what it is.
+func (w *Widget) AccessibilityLabel() string { return w.A11yLabel() }
+
+// AccessibilityHint returns nothing.
+func (w *Widget) AccessibilityHint() string { return "" }
+
+// AccessibilityValue returns the chosen item, or the placeholder.
+func (w *Widget) AccessibilityValue() string { return w.A11yValue() }
+
+// AccessibilityState returns whether it can be used and the menu is open.
+func (w *Widget) AccessibilityState() a11y.State {
+	return a11y.State{Disabled: w.cfg.ResolvedDisabled(), Focused: w.IsFocused(), Expanded: a11y.BoolPtr(w.open)}
+}
+
+// AccessibilityActions returns what can be done.
+func (w *Widget) AccessibilityActions() []a11y.Action {
+	if w.open {
+		return []a11y.Action{a11y.ActionCollapse}
+	}
+	return []a11y.Action{a11y.ActionExpand, a11y.ActionFocus}
+}
+
+var _ a11y.Accessible = (*Widget)(nil)

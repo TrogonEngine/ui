@@ -82,8 +82,7 @@ type target struct {
 // The size of every host target, in physical pixels.
 const targetW, targetH = 64, 48
 
-func newTarget(t *testing.T, d *wgpu.Device) *target {
-	const w, h = targetW, targetH
+func newTarget(t *testing.T, d *wgpu.Device, w, h uint32) *target {
 	t.Helper()
 	tex, err := d.CreateTexture(&wgpu.TextureDescriptor{
 		Label:         "host-target",
@@ -183,8 +182,8 @@ func pixels(t *testing.T, d *wgpu.Device, tg *target) []byte {
 }
 
 // rgba returns the pixel at (x, y) of BGRA data as R, G, B, A.
-func rgba(data []byte, x, y int) [4]byte {
-	i := (y*targetW + x) * 4
+func rgba(data []byte, w, x, y int) [4]byte {
+	i := (y*w + x) * 4
 	return [4]byte{data[i+2], data[i+1], data[i], data[i+3]}
 }
 
@@ -201,7 +200,7 @@ func near(got, want [4]byte) bool {
 func TestRendererDrawsOverHostContent(t *testing.T) {
 	p := hardwareDevice(t)
 	const w, h = targetW, targetH
-	tg := newTarget(t, p.device)
+	tg := newTarget(t, p.device, targetW, targetH)
 
 	uiApp := app.New(app.WithWindowProvider(&gpucontext.NullWindowProvider{W: w, H: h, SF: 1}))
 	uiApp.SetRoot(primitives.Box(
@@ -222,13 +221,13 @@ func TestRendererDrawsOverHostContent(t *testing.T) {
 			t.Fatalf("frame %d: Draw: %v", frame, err)
 		}
 		data := pixels(t, p.device, tg)
-		if got := rgba(data, 2, 2); !near(got, red) {
+		if got := rgba(data, targetW, 2, 2); !near(got, red) {
 			t.Errorf("frame %d: host pixel (2,2) = %v, want the host's red %v", frame, got, red)
 		}
-		if got := rgba(data, 50, 40); !near(got, red) {
+		if got := rgba(data, targetW, 50, 40); !near(got, red) {
 			t.Errorf("frame %d: host pixel (50,40) = %v, want the host's red %v", frame, got, red)
 		}
-		if got := rgba(data, 20, 15); !near(got, blue) {
+		if got := rgba(data, targetW, 20, 15); !near(got, blue) {
 			t.Errorf("frame %d: UI pixel (20,15) = %v, want blue %v", frame, got, blue)
 		}
 	}
@@ -242,10 +241,10 @@ func TestRendererDrawsOverHostContent(t *testing.T) {
 		t.Fatalf("Draw clear: %v", err)
 	}
 	data := pixels(t, p.device, tg)
-	if got := rgba(data, 2, 2); !near(got, [4]byte{0, 255, 0, 255}) {
+	if got := rgba(data, targetW, 2, 2); !near(got, [4]byte{0, 255, 0, 255}) {
 		t.Errorf("cleared pixel (2,2) = %v, want green", got)
 	}
-	if got := rgba(data, 20, 15); !near(got, blue) {
+	if got := rgba(data, targetW, 20, 15); !near(got, blue) {
 		t.Errorf("UI pixel (20,15) over clear = %v, want blue %v", got, blue)
 	}
 }
@@ -258,7 +257,7 @@ func unsafePointer(v *wgpu.TextureView) unsafe.Pointer { return unsafe.Pointer(v
 func TestRendererHiDPIIntoHostEncoder(t *testing.T) {
 	p := hardwareDevice(t)
 	const w, h = targetW, targetH // physical; logical 32x24 at scale 2
-	tg := newTarget(t, p.device)
+	tg := newTarget(t, p.device, targetW, targetH)
 
 	uiApp := app.New(app.WithWindowProvider(&gpucontext.NullWindowProvider{W: w / 2, H: h / 2, SF: 2}))
 	uiApp.SetRoot(primitives.Box(
@@ -311,7 +310,7 @@ func TestRendererHiDPIIntoHostEncoder(t *testing.T) {
 			{28, 18, [4]byte{0, 0, 255, 255}},
 			{32, 22, [4]byte{255, 0, 0, 255}},
 		} {
-			if got := rgba(data, c.x, c.y); !near(got, c.want) {
+			if got := rgba(data, targetW, c.x, c.y); !near(got, c.want) {
 				t.Errorf("frame %d: pixel (%d,%d) = %v, want %v", frame, c.x, c.y, got, c.want)
 			}
 		}
@@ -323,7 +322,7 @@ func TestRendererHiDPIIntoHostEncoder(t *testing.T) {
 func TestRendererModalScrim(t *testing.T) {
 	p := hardwareDevice(t)
 	const w, h = targetW, targetH
-	tg := newTarget(t, p.device)
+	tg := newTarget(t, p.device, targetW, targetH)
 
 	uiApp := app.New(app.WithWindowProvider(&gpucontext.NullWindowProvider{W: w, H: h, SF: 1}))
 	uiApp.SetRoot(primitives.Box())
@@ -352,7 +351,7 @@ func TestRendererModalScrim(t *testing.T) {
 		{20, 20, dimmed},
 		{60, 44, dimmed},
 	} {
-		if got := rgba(data, c.x, c.y); !near(got, c.want) {
+		if got := rgba(data, targetW, c.x, c.y); !near(got, c.want) {
 			t.Errorf("pixel (%d,%d) = %v, want %v", c.x, c.y, got, c.want)
 		}
 	}
@@ -363,7 +362,7 @@ func TestRendererModalScrim(t *testing.T) {
 func TestRendererGPUViewSharesDevice(t *testing.T) {
 	p := hardwareDevice(t)
 	const w, h = targetW, targetH
-	tg := newTarget(t, p.device)
+	tg := newTarget(t, p.device, targetW, targetH)
 
 	rendered := 0
 	view := gpuview.New(
@@ -393,10 +392,10 @@ func TestRendererGPUViewSharesDevice(t *testing.T) {
 	if rendered == 0 {
 		t.Fatal("OnRender was not called: the view got no texture on the host device")
 	}
-	if got, want := rgba(data, 8, 8), [4]byte{0, 255, 0, 255}; !near(got, want) {
+	if got, want := rgba(data, targetW, 8, 8), [4]byte{0, 255, 0, 255}; !near(got, want) {
 		t.Errorf("GPUView pixel = %v, want %v", got, want)
 	}
-	if got, want := rgba(data, 40, 40), [4]byte{255, 0, 0, 255}; !near(got, want) {
+	if got, want := rgba(data, targetW, 40, 40), [4]byte{255, 0, 0, 255}; !near(got, want) {
 		t.Errorf("host pixel = %v, want %v", got, want)
 	}
 
@@ -404,7 +403,7 @@ func TestRendererGPUViewSharesDevice(t *testing.T) {
 		primitives.Box().Width(40).Height(40).Background(widget.RGBA8(0, 0, 255, 255)),
 	))
 	data = draw()
-	if got, want := rgba(data, 30, 30), [4]byte{0, 0, 255, 255}; !near(got, want) {
+	if got, want := rgba(data, targetW, 30, 30), [4]byte{0, 0, 255, 255}; !near(got, want) {
 		t.Errorf("pixel of the new root = %v, want %v", got, want)
 	}
 }
@@ -414,7 +413,7 @@ func TestRendererGPUViewSharesDevice(t *testing.T) {
 func TestRenderersShareOneDevice(t *testing.T) {
 	p := hardwareDevice(t)
 	const w, h = targetW, targetH
-	screen, card := newTarget(t, p.device), newTarget(t, p.device)
+	screen, card := newTarget(t, p.device, targetW, targetH), newTarget(t, p.device, targetW, targetH)
 	newUI := func(c widget.Color) (*app.App, *desktop.Renderer) {
 		uiApp := app.New(app.WithWindowProvider(&gpucontext.NullWindowProvider{W: w, H: h, SF: 1}))
 		uiApp.SetRoot(primitives.Box(primitives.Box().Width(20).Height(10).Rounded(3).Background(c)).Padding(10))
@@ -437,7 +436,7 @@ func TestRenderersShareOneDevice(t *testing.T) {
 	}
 	check := func(what string, data []byte, x, y int, want [4]byte) {
 		t.Helper()
-		if got := rgba(data, x, y); !near(got, want) {
+		if got := rgba(data, targetW, x, y); !near(got, want) {
 			t.Errorf("%s: pixel (%d,%d) = %v, want %v", what, x, y, got, want)
 		}
 	}
@@ -460,7 +459,7 @@ func TestRenderersShareOneDevice(t *testing.T) {
 	inked := 0
 	for y := range h {
 		for x := range w {
-			if near(rgba(data, x, y), blue) {
+			if near(rgba(data, targetW, x, y), blue) {
 				inked++
 			}
 		}
@@ -473,7 +472,7 @@ func TestRenderersShareOneDevice(t *testing.T) {
 	data = draw(overlayUI, screen, gputypes.LoadOpLoad)
 	for y := range h {
 		for x := range w {
-			if got := rgba(data, x, y); !near(got, red) {
+			if got := rgba(data, targetW, x, y); !near(got, red) {
 				t.Fatalf("empty overlay left %v at (%d,%d)", got, x, y)
 			}
 		}

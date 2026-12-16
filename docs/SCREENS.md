@@ -46,10 +46,39 @@ root := screen.Open("settings.screen", screen.Options{
 |---|---|
 | not set | As large as its content, unless its container stretches it |
 | `120` | That size |
+| `50%` | That part of its container |
 | `hug` | As large as its content, always |
 | `fill` | The space that the others leave, shared by `weight` |
 
 `minWidth`, `maxWidth`, `minHeight` and `maxHeight` limit all of these. In a `Stack`, `anchor` names the edge or corner that `x` and `y` count from. `visible: false` takes no space.
+
+All sizes are points. A point has as many pixels as the display, the system's settings and the program's own scale ask for, so nothing in a file depends on the resolution.
+
+## Sizes of the screen
+
+`when` has values for some sizes only. They replace those outside, and the last block that applies wins.
+
+```qml
+Row {
+    gap: 24
+    when width < 600 { direction: vertical; gap: 8 }
+
+    Column { width: 30%; when width < 600 { width: fill } }
+    Text { text: "Drag a file here"; when width < 600 { visible: false } }
+}
+```
+
+| Test | |
+|---|---|
+| `width < 600` | Also `<=`, `>`, `>=` and `height` |
+| `portrait`, `landscape` | Higher than wide, or not |
+| `width < 600 and portrait` | Both |
+
+The size is that of the whole screen in points, also inside a form. Larger text leaves fewer points, so the layout for small screens also serves people who need that. Widgets with an `id` keep the focus when the layout changes, and what was typed or scrolled is still there when the old size comes back.
+
+A `Text` with a `minSize` gets smaller before it is cut off or a word is split: `Text { text: title; size: 96; minSize: 28; maxLines: 1 }`. Its effects get smaller with it.
+
+`uiscreen check` looks at the layout on both sides of each test.
 
 ## Forms
 
@@ -96,15 +125,27 @@ Text {
 | `Extrude` | Solid sides | `depth`, `angle`, `shade`, `spread` |
 | `Pattern` | Stripes, dots, checks or noise | `figure`, `size`, `amount`, `angle`, `soft`, `speed` |
 | `Shine` | A band of light that passes | `width`, `angle`, `every`, `at` |
-| `Move` | Moves each letter | `motion`, `size`, `speed`, `delay` |
+| `Move` | Moves each letter | `motion`, `size`, `speed`, `delay`, `every` |
 | `Reveal` | Shows the letters one by one | `entrance`, `amount`, `overlap` |
 | `Dissolve` | Burns holes into what is before it | `amount`, `size`, `edge`, `seed` |
 | `Glitch` | Tears what is before it | `size`, `speed`, `seed` |
 | `Reflection` | Mirrors what is before it | `height`, `gap`, `opacity` |
+| `Trace` | Draws the edge as a pen does, and shows what is before it where the pen has been | `amount`, `width` |
+| `Wipe` | Paints over the letters from one side, as the words of a song | `amount`, `angle`, `soft`, `byLine` |
+| `Liquid` | Fills the letters up to a level | `level`, `wave`, `speed`, `foam` |
+| `Particles` | Sparkles, sparks, snow, confetti, bubbles, dust or petals | `grain`, `amount`, `size`, `reach`, `speed`, `inner`, `seed` |
+| `Veil` | Hides what is before it behind shimmering dust | `amount`, `size`, `speed`, `seed` |
+| `Flame` | Fire that burns up from the letters | `height`, `heat`, `speed`, `seed` |
+| `Lightning` | Sparks that jump along and off the edge | `reach`, `width`, `amount`, `speed`, `seed` |
+| `Echo` | Fainter and fainter copies behind what is before it | `count`, `x`, `y`, `grow`, `fade`, `speed` |
+| `Rough` | Uneven edges, as of chalk | `size`, `scale`, `speed`, `seed` |
+| `Pixelate` | Turns what is before it into squares | `size`, `hard` |
 
-Effects with a color take `color` (by default that of the text, black for `Shadow` and white for `Shine`), or `colors` with `stops`, `kind` (`linear`, `radial`, `sweep` or `contour`), `angle`, `perLetter` and `speed`. Where the effect has an angle or a speed of its own, those of the colors are `colorAngle` and `colorSpeed`. `Extrude` lays its colors from front to back, so it has only `color`, `colors`, `stops` and `speed`. With a `spread` as wide as an `Outline` after it, the outline stands on the sides.
+Effects with a color take `color` (by default that of the text, black for `Shadow` and white for `Shine`), or `colors` with `stops`, `kind` (`linear`, `radial`, `sweep` or `contour`), `angle`, `perLetter` and `speed`. Where the effect has an angle or a speed of its own, those of the colors are `colorAngle` and `colorSpeed`. `Particles` takes only `color` or `colors`, one for each grain. `Extrude` lays its colors from front to back, so it has only `color`, `colors`, `stops` and `speed`. With a `spread` as wide as an `Outline` after it, the outline stands on the sides.
 
 A value of the program can drive most of the numbers, such as `Reveal { amount: intro.progress }`. `uiscreen docs` marks them.
+
+An unfinished effect is a good transition: `Trace`, `Wipe`, `Veil`, `Reveal` and `Dissolve` go from 0 to 1 with their `amount`, and `Liquid` with its `level`, so `Liquid { level: player.mana }` is a bar.
 
 A form keeps a style for other files: a `Text` of its own, or only the effects.
 
@@ -132,7 +173,28 @@ Text {
 }
 ```
 
-`uiscreen docs` lists the looks, and the visual editor has them above the effects. Its button "Replace by its effects" writes the effects of a look into the file, to change each of them. A form with the name of a look takes its place, and can use the look itself to add to it. A program adds its own with `Library.RegisterLook`.
+Many looks have options of their own, and presets, which are settings with a name. What the file sets wins over the preset:
+
+```qml
+Gold { preset: rose; shine: 0.8 }
+```
+
+`uiscreen docs` lists the looks with their presets and options. Numbers and colors follow a value of the program if the file names one; such a number is kept within the limits of the option, while a number in the file that is outside of them is a mistake.
+
+A form with the name of a look takes its place, and can use the look itself to add to it. A form can also be a look with settings of its own, such as `Gold { property tint: "#ffd700"; preset: rose; color: tint }`.
+
+A program adds its own with `Library.RegisterLook`. Its options need names that a file can have, and not `preset` or `scale`:
+
+```go
+lib.RegisterLook(looks.Look{
+	Name: "Tin", Doc: "Dull grey metal.", Group: "Metal", Tags: []string{"grey"},
+	Options: []looks.Option{{Name: "shine", Doc: "How bright it is.", Kind: looks.Number, Max: 1, Default: float32(.3)}},
+	Presets: []looks.Preset{{Name: "dull"}, {Name: "polished", Settings: looks.Settings{"shine": float32(.9)}}},
+	Make: func(size float32, s looks.Settings) []textfx.Effect {
+		return []textfx.Effect{textfx.Fill{Paint: textfx.Solid(grey)}, textfx.Bevel{Depth: size / 20, Shine: s["shine"].(float32)}}
+	},
+})
+```
 
 ### Smooth edges
 
@@ -194,6 +256,55 @@ go run ./cmd/uiscreen docs                      # every widget and property
 ```
 
 Package `screen/designer` is that editor as a widget, for other programs. It keeps comments and the order of properties.
+
+What can be added stands under headings with an icon each, and a tooltip says what it is. Type in the field above to search, and Enter adds the best. A type that a program registers can bring both with `Type.Group` and `Type.Icon`, the text of an SVG file:
+
+```go
+lib.Register(screen.Type{Name: "Minimap", Doc: "Shows the level from above.", Group: "Game",
+	Icon: `<svg viewBox="0 0 16 16"><path d="M2 4l4-2 4 2 4-2v10l-4 2-4-2-4 2z" fill="none" stroke="#000" stroke-width="1.5"/><circle class="accent" cx="8" cy="8" r="1.5"/></svg>`,
+	// ...
+})
+```
+
+The colors are those of the editor: shapes with `class="accent"` have its accent, and the others that of the text.
+
+"Changes for" in the inspector says which sizes of the screen a change is for. With "All sizes" it is for all. With a condition such as "When width < 600" it goes into a `when` block, and the canvas gets such a size. A property with a colored name has its value from a `when` block at the size of the canvas, and a change goes there in both cases, so that it always shows. The options of a look are for all sizes.
+
+Select a text, a button or a look in them, and the inspector has the section "Look":
+
+- It shows the look on a word of the text. The arrows on both sides, or the left and the right key, go to the one before and after. Many steps are undone as one.
+- A click, Enter or typing opens all looks, with the forms of effects in the folder and the looks of the program. Type to search in names, groups and tags, and choose a group below the field, with Tab and the arrows or the pointer. The canvas shows the look that the keys or the pointer are on, and Escape brings back the old one. "None" takes the look away. Other effects stay in each case.
+- Below are the presets as small pictures, and a control for each option. Only what differs from the preset is written to the file. The arrow at an option takes its setting back, and "Reset all options" does it for all.
+- "New look" in the list makes a look of what the text has, or a simple one if it has nothing. A name that nothing is called is taken from the search.
+- "Save as a look" writes all effects and looks of the text, in their order, into a file of the folder such as `MyGold.screen`. The text uses that form then, and it is under "Saved". A value that is bound to a property of the screen becomes an option of the look.
+- The pencil edits a saved look. At a look of the engine it is "Customize", and makes a copy first. "Duplicate the look" copies a saved one. The tile that is marked in the list has the same, with Ctrl+Enter and Ctrl+D, and Ctrl+Delete deletes a saved look after a question. That is refused while a file of the folder uses it, or cannot be read. Screens that a program builds in code are not checked.
+- "Split into effects" writes the effects of the look into the file, to change each of them.
+
+If a text has several looks, the section is for the selected one, or else for the first.
+
+### Editing a look
+
+While a look is edited, the inspector shows its effects in the order in which they are painted, and the canvas shows each change in all texts that use it. The line at the top says how many those are.
+
+| Key in the list | |
+| --- | --- |
+| Up, Down, Home, End | selects an effect |
+| Alt+Up, Alt+Down | moves it, as dragging does |
+| Space | hides it on the canvas, as the eye does |
+| Ctrl+D, Delete | duplicates or deletes it |
+
+- Hidden effects are only not shown. "Done" writes them too.
+- The button after a property makes it an option of the look, with a name and a default. Each text can set it then, under "Look". The bin after an option takes it away again, and puts its default where it was used.
+- "Done" writes the file, and "Cancel" drops the changes since the last save. A look that was made only now goes with "Cancel". Undo and redo are for the look until then.
+- If something else has changed the file, "Done" says so, and only the next one writes over it.
+
+In a program, `Editor.WriteFile` allows all this, and without it none of it is shown. `designer.Folder` writes into a folder of the disk:
+
+```go
+ed.WriteFile = designer.Folder("ui")
+```
+
+Call `Editor.WriteLook` when the user saves, as the open look is a file of its own. `Editor.LookDraft` and `ResumeLook` are for programs that keep what is not saved yet, to open it again after a crash. `uiscreen edit` does not keep it.
 
 ## Games
 

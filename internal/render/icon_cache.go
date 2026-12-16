@@ -28,6 +28,13 @@ type iconImageKey struct {
 	color  uint32 // packed RGBA (8 bits per channel)
 }
 
+// svgDoc is a parsed document with the data it was read from. Holding the data
+// keeps its address, the key, from being used for another icon.
+type svgDoc struct {
+	doc  *svg.Document
+	data []byte
+}
+
 // iconImageEntry is a single entry in the Level 2 rasterized image cache.
 type iconImageEntry struct {
 	key     iconImageKey
@@ -76,7 +83,7 @@ type iconCache struct {
 	mu sync.Mutex
 
 	// Level 1: parsed SVG documents by data pointer.
-	docs    map[uintptr]*svg.Document
+	docs    map[uintptr]svgDoc
 	docHits atomic.Uint64
 	docMiss atomic.Uint64
 
@@ -101,7 +108,7 @@ func newIconCache(maxItems int) *iconCache {
 		maxItems = defaultIconCacheMaxEntries
 	}
 	return &iconCache{
-		docs:     make(map[uintptr]*svg.Document),
+		docs:     make(map[uintptr]svgDoc),
 		images:   make(map[iconImageKey]*iconImageEntry),
 		lru:      list.New(),
 		maxItems: maxItems,
@@ -115,10 +122,10 @@ func (c *iconCache) getDoc(svgXML []byte) *svg.Document {
 	ptr := svgSlicePtr(svgXML)
 
 	c.mu.Lock()
-	if doc, ok := c.docs[ptr]; ok {
+	if d, ok := c.docs[ptr]; ok {
 		c.mu.Unlock()
 		c.docHits.Add(1)
-		return doc
+		return d.doc
 	}
 	c.mu.Unlock()
 
@@ -134,9 +141,9 @@ func (c *iconCache) getDoc(svgXML []byte) *svg.Document {
 	if existing, ok := c.docs[ptr]; ok {
 		c.mu.Unlock()
 		c.docHits.Add(1)
-		return existing
+		return existing.doc
 	}
-	c.docs[ptr] = doc
+	c.docs[ptr] = svgDoc{doc: doc, data: svgXML}
 	c.mu.Unlock()
 
 	c.docMiss.Add(1)
@@ -220,7 +227,7 @@ func (c *iconCache) invalidateAll() {
 	defer c.mu.Unlock()
 
 	evicted := uint64(len(c.images))
-	c.docs = make(map[uintptr]*svg.Document)
+	c.docs = make(map[uintptr]svgDoc)
 	c.images = make(map[iconImageKey]*iconImageEntry)
 	c.lru.Init()
 
