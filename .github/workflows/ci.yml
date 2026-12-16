@@ -2,7 +2,7 @@ name: CI
 
 # CI Strategy:
 # - Tests run on Linux, macOS, and Windows (cross-platform GUI library)
-# - Go 1.25+ required (matches go.mod requirement)
+# - Go 1.27+ required (matches go.mod requirement)
 # - CGO_ENABLED=0: Pure Go library, no C compiler required; only the race
 #   step turns cgo on, because the toolchain's race detector needs it
 #
@@ -36,7 +36,7 @@ jobs:
         # macos-latest is paused since 2026-12-15: GitHub has too few macOS machines,
         # and most jobs ended without getting one. Add it back here to turn it on.
         os: [ubuntu-latest, windows-latest]
-        go-version: ['1.25']
+        go-version: ['1.27']
 
     steps:
     - name: Checkout code
@@ -75,7 +75,7 @@ jobs:
         # macos-latest is paused since 2026-12-15: GitHub has too few macOS machines,
         # and most jobs ended without getting one. Add it back here to turn it on.
         os: [ubuntu-latest, windows-latest]
-        go-version: ['1.25']
+        go-version: ['1.27']
 
     steps:
     - name: Checkout code
@@ -141,7 +141,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
       with:
-        go-version: '1.25'
+        go-version: '1.27'
         cache: true
 
     # The pinned golangci-lint (version and sha256 live in the action) comes
@@ -183,7 +183,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
       with:
-        go-version: '1.25'
+        go-version: '1.27'
         cache: true
 
     - name: Set up golangci-lint
@@ -211,7 +211,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
       with:
-        go-version: '1.25'
+        go-version: '1.27'
         cache: true
 
     - name: Check formatting
