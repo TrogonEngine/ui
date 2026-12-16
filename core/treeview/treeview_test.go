@@ -2017,3 +2017,23 @@ func (c *mockCanvas) ReplayScene(_ widget.SceneCache)           {}
 type mockScheduler struct{}
 
 func (s *mockScheduler) MarkDirty(widget.Widget) {}
+
+func TestKeyEnter_RepeatDoesNotActivate(t *testing.T) {
+	activated := 0
+	w := New(
+		Root(makeTestTree()),
+		SelectionModeOpt(SelectionSingle),
+		SelectedNodeID("gc2"),
+		OnSelect(func(*TreeNode) { activated++ }),
+	)
+	ctx := makeCtx()
+	layoutAndBounds(w, ctx, 300, 400)
+	w.SetFocused(true)
+
+	if !w.Event(ctx, &event.KeyEvent{KeyType: event.KeyRepeat, Key: event.KeyEnter}) {
+		t.Error("a held Enter should be consumed")
+	}
+	if activated != 0 {
+		t.Errorf("a held Enter activated %d times", activated)
+	}
+}

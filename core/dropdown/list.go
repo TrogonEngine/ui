@@ -338,6 +338,14 @@ func (m *listMenu) Event(ctx widget.Context, e event.Event) bool {
 	return false
 }
 
+// enter chooses the highlighted item, unless e only repeats: the key that has
+// opened the menu may still be held.
+func (m *listMenu) enter(e *event.KeyEvent) {
+	if !e.IsRepeat() {
+		m.choose(m.highlighted)
+	}
+}
+
 func (m *listMenu) key(ctx widget.Context, e *event.KeyEvent) bool { //nolint:cyclop // one case after the other
 	if e.KeyType == event.KeyRelease {
 		return false
@@ -377,7 +385,7 @@ func (m *listMenu) key(ctx widget.Context, e *event.KeyEvent) bool { //nolint:cy
 	case event.KeyPageUp:
 		page(-1)
 	case event.KeyEnter, event.KeyNumpadEnter:
-		m.choose(m.highlighted)
+		m.enter(e)
 	case event.KeyEscape:
 		return false // closes the menu
 	case event.KeyTab:
@@ -386,7 +394,7 @@ func (m *listMenu) key(ctx widget.Context, e *event.KeyEvent) bool { //nolint:cy
 	default:
 		if m.field == nil {
 			if e.Key == event.KeySpace {
-				m.choose(m.highlighted)
+				m.enter(e)
 				return true
 			}
 			return false

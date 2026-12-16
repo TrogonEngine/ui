@@ -451,6 +451,9 @@ func (w *Widget) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 
 	switch e.Key {
 	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // still held from the press that did it
+		}
 		w.toggle(ctx)
 		return true
 	case event.KeyDown:

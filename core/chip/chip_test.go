@@ -653,14 +653,18 @@ func TestKeyboard_OtherKeyIgnored(t *testing.T) {
 	}
 }
 
-func TestKeyboard_RepeatEventIgnored(t *testing.T) {
-	c := chip.New()
+func TestKeyboard_RepeatDoesNotActivate(t *testing.T) {
+	clicks := 0
+	c := chip.New(chip.OnClick(func() { clicks++ }))
 	c.SetFocused(true)
-	// A key-repeat for Enter is neither an initial press nor a release;
-	// handleActivationKey should ignore it.
-	repeat := event.NewKeyEvent(event.KeyRepeat, event.KeyEnter, 0, event.ModNone)
-	if c.Event(uitest.NewMockContext(), repeat) {
-		t.Error("key repeat event should not be consumed")
+	// A held Enter is still the chip's, but only its release activates.
+	for _, kind := range []event.KeyEventType{event.KeyPress, event.KeyRepeat, event.KeyRepeat, event.KeyRelease} {
+		if !c.Event(uitest.NewMockContext(), event.NewKeyEvent(kind, event.KeyEnter, 0, event.ModNone)) {
+			t.Errorf("%v of Enter should be consumed", kind)
+		}
+	}
+	if clicks != 1 {
+		t.Errorf("clicked %d times, want 1", clicks)
 	}
 }
 

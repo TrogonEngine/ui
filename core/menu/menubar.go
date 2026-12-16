@@ -253,7 +253,12 @@ func (b *Bar) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 		return b.moveFocus(ctx, -1)
 	case event.KeyRight:
 		return b.moveFocus(ctx, 1)
-	case event.KeyDown, event.KeyEnter, event.KeySpace:
+	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // the press may have just closed the menu
+		}
+		fallthrough
+	case event.KeyDown:
 		if b.openIndex < 0 && b.hoveredIndex >= 0 {
 			b.openMenu(ctx, b.hoveredIndex)
 			return true
@@ -307,7 +312,8 @@ func (b *Bar) moveFocus(ctx widget.Context, delta int) bool {
 
 // openMenu opens the dropdown menu for the top-level item at index.
 func (b *Bar) openMenu(ctx widget.Context, index int) {
-	if index < 0 || index >= len(b.menus) {
+	// A key can arrive before the first layout has positioned the labels.
+	if index < 0 || index >= len(b.menus) || index >= len(b.menuRects) {
 		return
 	}
 

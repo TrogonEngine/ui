@@ -49,7 +49,7 @@
 //
 // Use [OnChange] to preview edits and [OnCommit] to record one undo step
 // on Enter or a transfer of keyboard focus. [OnSubmit] still runs on
-// every Enter, including when the value has not changed.
+// each new Enter press, even if the value has not changed.
 //
 //	field := textfield.New(
 //	    textfield.InputTypeOpt(textfield.TypeNumber),

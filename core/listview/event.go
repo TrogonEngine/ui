@@ -153,6 +153,9 @@ func handleListKeyEvent(lv *Widget, ctx widget.Context, e *event.KeyEvent) bool 
 	case event.KeyPageUp:
 		return lv.moveSelectionByPage(ctx, selectedIdx, itemCount, -1)
 	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // still held from the press that did it
+		}
 		if selectedIdx >= 0 && selectedIdx < itemCount && lv.cfg.onItemClick != nil {
 			lv.cfg.onItemClick(selectedIdx)
 			return true

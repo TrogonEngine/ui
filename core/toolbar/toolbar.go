@@ -541,7 +541,7 @@ func (w *Widget) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 
 // handleTabKey moves focus between toolbar items.
 func (w *Widget) handleTabKey(ctx widget.Context, e *event.KeyEvent) bool {
-	if e.KeyType != event.KeyPress {
+	if e.KeyType != event.KeyPress && e.KeyType != event.KeyRepeat {
 		return false
 	}
 
@@ -554,7 +554,7 @@ func (w *Widget) handleTabKey(ctx widget.Context, e *event.KeyEvent) bool {
 
 // handleArrowKey moves focus left or right between items.
 func (w *Widget) handleArrowKey(ctx widget.Context, e *event.KeyEvent, direction int) bool {
-	if e.KeyType != event.KeyPress {
+	if e.KeyType != event.KeyPress && e.KeyType != event.KeyRepeat {
 		return false
 	}
 	return w.moveFocus(ctx, direction)
@@ -611,6 +611,8 @@ func (w *Widget) handleActivationKey(_ widget.Context, e *event.KeyEvent) bool {
 			item.OnClick()
 		}
 		return true
+	case event.KeyRepeat:
+		return true // the key is held: its release activates
 	default:
 		return false
 	}

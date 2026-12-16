@@ -141,6 +141,9 @@ func (m *menuPanel) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 		ctx.InvalidateRect(m.Bounds())
 		return true
 	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // still held from the press that did it
+		}
 		return m.activateHighlighted(ctx)
 	case event.KeyRight:
 		return m.openHighlightedSubmenu(ctx)

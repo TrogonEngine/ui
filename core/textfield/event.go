@@ -146,7 +146,7 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 	case event.KeyDelete:
 		return handleDelete(w, ctx)
 	case event.KeyEnter, event.KeyNumpadEnter:
-		return handleEnter(w)
+		return handleEnter(w, e)
 	case event.KeyTab:
 		return false // Let tab propagate for focus navigation
 	default:
@@ -326,7 +326,10 @@ func handleDelete(w *Widget, ctx widget.Context) bool {
 }
 
 // handleEnter submits the text field value.
-func handleEnter(w *Widget) bool {
+func handleEnter(w *Widget, e *event.KeyEvent) bool {
+	if e.IsRepeat() {
+		return true
+	}
 	// Invalid input remains editable. A correction still belongs to the
 	// same edit until the user leaves the field.
 	text := w.resolvedText()

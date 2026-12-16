@@ -41,8 +41,8 @@ func OnChange(fn func(string)) Option {
 	}
 }
 
-// OnSubmit sets the callback invoked when the user presses Enter
-// in a single-line text field. The callback receives the current text value.
+// OnSubmit receives the current text once per Enter or numpad Enter press.
+// Holding the key down does not submit again.
 func OnSubmit(fn func(string)) Option {
 	return func(c *config) {
 		c.onSubmit = fn

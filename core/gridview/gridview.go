@@ -958,6 +958,9 @@ func (w *Widget) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 	case event.KeyPageUp:
 		return w.moveSelectionByPage(ctx, selectedIdx, itemCount, -1)
 	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // still held from the press that did it
+		}
 		if selectedIdx >= 0 && selectedIdx < itemCount && w.cfg.onCellClick != nil {
 			w.cfg.onCellClick(selectedIdx)
 			return true

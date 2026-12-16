@@ -1443,3 +1443,28 @@ func TestLayout_MeasuresLabel(t *testing.T) {
 		t.Errorf("wide label = %v, narrow label = %v: want glyph advances, not a per-rune estimate", wide, narrow)
 	}
 }
+
+func TestKeyboard_HeldKeys(t *testing.T) {
+	clicks := 0
+	click := func() { clicks++ }
+	tb := New(Items(IconButton("A", icon.Add, click), IconButton("B", icon.Close, click), IconButton("C", icon.Add, click)))
+	ctx := widget.NewContext()
+	tb.Layout(ctx, geometry.Loose(geometry.Sz(400, 40)))
+	tb.SetFocused(true)
+	send := func(key event.Key, kinds ...event.KeyEventType) {
+		for _, kind := range kinds {
+			if !tb.Event(ctx, event.NewKeyEvent(kind, key, 0, event.ModNone)) {
+				t.Errorf("%v of %v should be consumed", kind, key)
+			}
+		}
+	}
+
+	send(event.KeyRight, event.KeyPress, event.KeyRepeat, event.KeyRepeat)
+	if tb.focusIndex != 2 {
+		t.Errorf("focusIndex = %d, want 2: a held arrow moves on", tb.focusIndex)
+	}
+	send(event.KeyEnter, event.KeyPress, event.KeyRepeat, event.KeyRepeat, event.KeyRelease)
+	if clicks != 1 {
+		t.Errorf("a held Enter clicked %d times, want 1", clicks)
+	}
+}

@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Held keys** — the repeats of a key that stays down now arrive as `event.KeyRepeat`, where they looked like new presses. A held Ctrl+S saves once instead of over and over, a held Enter or Space no longer activates lists, trees, menus, dropdowns, popovers and dialogs again and again, and the Enter that opens a dialog does not answer it. Arrows, Backspace and the like still repeat; a widget of your own that wants repeats has to accept `KeyRepeat` next to `KeyPress`.
 - **Windows at fractional scales** — the last pixels at the right and bottom edges stayed uncovered at some sizes, boundary textures were stretched over a fraction of a pixel more or less than they have, and boundaries with a fraction of a unit in their size lost their last row.
 - **`SizedWidget.Show`** also shows a part that was hidden from the start.
 - **Tooltips in a window** — they did not show at all, stood in the wrong place, and would have taken the next click. They also show for the widget with the focus now.

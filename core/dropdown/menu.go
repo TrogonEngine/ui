@@ -132,6 +132,9 @@ func (m *menuWidget) handleKeyEvent(_ widget.Context, e *event.KeyEvent) bool {
 		m.SetNeedsRedraw(true)
 		return true
 	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // still held from the press that did it
+		}
 		if m.highlightedIndex >= 0 && m.highlightedIndex < len(m.items) {
 			if !m.items[m.highlightedIndex].Disabled {
 				m.selectItem(m.highlightedIndex)

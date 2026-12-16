@@ -289,15 +289,16 @@ func (p *Popover) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 		return false
 	}
 
+	toggles := e.Key == event.KeyEnter || e.Key == event.KeySpace
 	if e.KeyType != event.KeyPress {
-		return false
+		return toggles && e.KeyType == event.KeyRepeat // a held key toggles once
 	}
 
-	switch e.Key {
-	case event.KeyEnter, event.KeySpace:
+	switch {
+	case toggles:
 		p.Toggle(ctx)
 		return true
-	case event.KeyEscape:
+	case e.Key == event.KeyEscape:
 		if p.visible {
 			p.hide(ctx)
 			return true

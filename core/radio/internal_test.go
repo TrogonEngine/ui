@@ -2049,3 +2049,28 @@ func TestInvalidateItem_ExpandsBoundsForFocusRing(t *testing.T) {
 			ir, bounds)
 	}
 }
+
+func TestKeyboard_HeldKeys(t *testing.T) {
+	changes := 0
+	g := NewGroup(
+		Items(ItemDef{Value: "a", Label: "Alpha"}, ItemDef{Value: "b", Label: "Beta"}),
+		OnChange(func(string) { changes++ }),
+	)
+	ctx := widget.NewContext()
+	ctx.RequestFocus(g.items[0])
+	g.items[0].SetFocused(true)
+
+	for _, kind := range []event.KeyEventType{event.KeyPress, event.KeyRepeat, event.KeyRepeat, event.KeyRelease} {
+		if !handleItemEvent(g.items[0], ctx, event.NewKeyEvent(kind, event.KeySpace, 0, event.ModNone)) {
+			t.Errorf("%v of Space should be consumed", kind)
+		}
+	}
+	if changes != 1 {
+		t.Errorf("a held Space selected %d times, want 1", changes)
+	}
+
+	handleItemEvent(g.items[0], ctx, event.NewKeyEvent(event.KeyRepeat, event.KeyDown, 0, event.ModNone))
+	if !ctx.IsFocused(g.items[1]) {
+		t.Error("a held arrow should move on to the next item")
+	}
+}

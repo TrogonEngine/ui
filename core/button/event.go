@@ -100,6 +100,8 @@ func handleActivationKey(w *Widget, e *event.KeyEvent) bool {
 			fireOnClick(w)
 		}
 		return true
+	case event.KeyRepeat:
+		return true // the key is held: its release activates
 	default:
 		return false
 	}
