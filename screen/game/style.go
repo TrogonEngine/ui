@@ -21,9 +21,17 @@ import (
 // StyleExt is the end of the names of style files.
 const StyleExt = ".style"
 
-// Style is how all screens of a game look, in a few colors. Change one of
-// [Styles], or write what is different into a file "name.style" in the folder
-// of the screens:
+// Style is how all screens of a game look, in a few colors. Start from one of
+// this package, change it, and give it to [Options.Styles] or [UI.AddStyle]:
+//
+//	s := game.Prism()
+//	s.Title, s.Focus, s.Corner = "Sunset", glass.Hex(0xFF8FB8), 12
+//	s.Glass.Blur = 2
+//	s.Custom = func(l *screen.Look, p game.Skin) { l.Button = shout{game.ButtonPainter{Skin: p}} }
+//
+// Every call returns a new one, so changes stay in it. Players and mods can
+// write what is different into a file "name.style" in the folder of the
+// screens instead:
 //
 //	{
 //	  "base": "glass",
@@ -61,6 +69,10 @@ type Style struct {
 	Font string `json:"font,omitempty"`
 	// Glass is what plates and panels are made of. nil is a plain color.
 	Glass *glass.Material `json:"glass,omitempty"`
+	// Custom changes what the fields above cannot, after they have made the
+	// look: painters of controls, box styles, also new ones, and the
+	// materials of single ones.
+	Custom func(l *screen.Look, p Skin) `json:"-"`
 }
 
 const trogon = "trogon"
@@ -97,7 +109,14 @@ func (s Style) clone() Style {
 // by default. One with the name of a style of this package replaces it. Files
 // with mistakes are left out, and the error has them all.
 func LoadStyles(files fs.FS) (map[string]Style, error) {
+	return loadStyles(files, nil)
+}
+
+// loadStyles has more styles that files can have as their base.
+func loadStyles(files fs.FS, more map[string]Style) (map[string]Style, error) {
 	l := styleLoader{files: files, done: Styles(), own: Styles(), busy: map[string]bool{}}
+	maps.Copy(l.done, more)
+	maps.Copy(l.own, more)
 	if files == nil {
 		return l.done, nil
 	}
@@ -180,30 +199,43 @@ func (l *styleLoader) parse(name string, data []byte) (Style, error) {
 	return s, s.Validate()
 }
 
-// skin is a style for the painters.
-type skin struct {
-	ground, raised, ink, focus, low widget.Color
+// Skin is a [Style] as painters use it. Those of this package have one, so a
+// painter that has one of them in it changes only what it wants to:
+//
+//	type shout struct{ game.ButtonPainter }
+//
+//	func (p shout) PaintButton(c widget.Canvas, s button.PaintState) {
+//		s.Text = strings.ToUpper(s.Text)
+//		p.ButtonPainter.PaintButton(c, s)
+//	}
+type Skin struct {
+	Ground, Raised, Ink, Focus, Low, Good, Edge widget.Color
 
-	plate, corner, small float32
-	glassy               bool
+	Plate, Corner, EdgeWidth float32
+	// Glassy is whether plates and panels are glass.
+	Glassy bool
 }
+
+// Skin returns the style for painters.
+func (s Style) Skin() Skin {
+	return Skin{
+		Ground: rgba(s.Ground), Raised: rgba(s.Raised), Ink: rgba(s.Ink), Focus: rgba(s.Focus), Low: rgba(s.Low), Good: rgba(s.Good),
+		Edge: rgba(s.Edge), EdgeWidth: s.EdgeWidth, Plate: s.Plate, Corner: s.Corner, Glassy: s.Glass != nil,
+	}
+}
+
+// small is the radius of the corners of small parts.
+func (p Skin) small() float32 { return min(p.Corner/2, 6) }
 
 func rgba(c glass.Color) widget.Color { return widget.RGBA8(c.R, c.G, c.B, c.A) }
 
-func newSkin(s *Style) *skin {
-	return &skin{
-		ground: rgba(s.Ground), raised: rgba(s.Raised), ink: rgba(s.Ink), focus: rgba(s.Focus), low: rgba(s.Low),
-		plate: s.Plate, corner: s.Corner, small: min(s.Corner/2, 6), glassy: s.Glass != nil,
-	}
-}
-
-// on returns the color of a text on c: the ground or the ink.
-func (p *skin) on(c widget.Color) widget.Color {
+// On returns the color of a text on c: the ground or the ink.
+func (p Skin) On(c widget.Color) widget.Color {
 	l := brightness(c)
-	if abs(brightness(p.ground)-l) >= abs(brightness(p.ink)-l) {
-		return p.ground
+	if abs(brightness(p.Ground)-l) >= abs(brightness(p.Ink)-l) {
+		return p.Ground
 	}
-	return p.ink
+	return p.Ink
 }
 
 func abs(v float32) float32 { return max(v, -v) }
@@ -213,14 +245,14 @@ func brightness(c widget.Color) float32 { return .3*c.R + .59*c.G + .11*c.B }
 // Look returns the colors, styles and painters for screen files. Change what
 // the style has no field for, and give it to [Options.Look].
 func (s Style) Look() *screen.Look {
-	p := newSkin(&s)
-	ground, raised, ink, focus, low, good := p.ground, p.raised, p.ink, p.focus, p.low, rgba(s.Good)
+	p := s.Skin()
+	ground, raised, ink, focus, low, good := p.Ground, p.Raised, p.Ink, p.Focus, p.Low, p.Good
 	t := material3.NewDark(focus)
 	c := &t.Colors
-	c.Primary, c.OnPrimary, c.PrimaryContainer, c.OnPrimaryContainer = focus, p.on(focus), raised, ink
-	c.Secondary, c.OnSecondary, c.SecondaryContainer, c.OnSecondaryContainer = ink, p.on(ink), raised, ink
-	c.Tertiary, c.OnTertiary = good, p.on(good)
-	c.Error, c.OnError = low, p.on(low)
+	c.Primary, c.OnPrimary, c.PrimaryContainer, c.OnPrimaryContainer = focus, p.On(focus), raised, ink
+	c.Secondary, c.OnSecondary, c.SecondaryContainer, c.OnSecondaryContainer = ink, p.On(ink), raised, ink
+	c.Tertiary, c.OnTertiary = good, p.On(good)
+	c.Error, c.OnError = low, p.On(low)
 	c.Background, c.OnBackground, c.Surface, c.OnSurface = ground, ink, ground, ink
 	c.SurfaceVariant, c.OnSurfaceVariant = raised, ink.WithAlpha(.75)
 	c.SurfaceContainerLowest, c.SurfaceContainerLow, c.SurfaceContainer = ground, ground, ground
@@ -244,7 +276,7 @@ func (s Style) Look() *screen.Look {
 	l.Box["side"] = screen.BoxStyle{Background: ground.WithAlpha(.92)}
 	l.Box["aside"] = screen.BoxStyle{}
 	l.Box["key"] = screen.BoxStyle{Background: ink, Radius: max(0, s.Corner-1)}
-	if p.glassy { // it floats, and the game shows through
+	if p.Glassy { // it floats, and the game shows through
 		l.Box["scrim"] = screen.BoxStyle{Background: ground.WithAlpha(.2)}
 		l.Box["side"] = screen.BoxStyle{Background: ground.WithAlpha(.92), Radius: s.Corner + 10, Padding: 14, Glass: s.Glass}
 		l.Box["aside"] = screen.BoxStyle{Padding: 20}
@@ -253,25 +285,28 @@ func (s Style) Look() *screen.Look {
 	if s.EdgeWidth > 0 {
 		for _, name := range []string{"panel", "plate", "side"} {
 			b := l.Box[name]
-			b.BorderWidth, b.BorderColor = s.EdgeWidth, rgba(s.Edge)
+			b.BorderWidth, b.BorderColor = p.EdgeWidth, p.Edge
 			l.Box[name] = b
 		}
 	}
-	l.Button, l.Checkbox, l.Gauge, l.Radio, l.Slider = buttonPainter{p}, checkboxPainter{p}, gaugePainter{p}, radioPainter{p}, sliderPainter{p}
-	l.TextField, l.Dropdown = fieldPainter{p}, dropdownPainter{p}
+	l.Button, l.Checkbox, l.Gauge, l.Radio, l.Slider = ButtonPainter{Skin: p}, CheckboxPainter{Skin: p}, GaugePainter{Skin: p}, RadioPainter{Skin: p}, SliderPainter{Skin: p}
+	l.TextField, l.Dropdown = TextFieldPainter{Skin: p}, DropdownPainter{Skin: p}
 	plain := *t // what shows a value has no focus
 	plain.Colors.Primary = ink
-	if p.glassy {
+	if p.Glassy {
 		plain.Colors.SurfaceVariant = ink.WithAlpha(.22)
 	}
 	l.ProgressBar = material3.ProgressBarPainter{Theme: &plain}
+	if s.Custom != nil {
+		s.Custom(l, p)
+	}
 	return l
 }
 
 // Look is how screens look in a game that chooses nothing: the style
 // "trogon", with cream on dark plates that can be read over any scene, and
 // amber for what has the focus, which is easy to find from a sofa.
-func Look() *screen.Look { return Styles()[trogon].Look() }
+func Look() *screen.Look { return Trogon().Look() }
 
 // complete returns a look that has all styles and colors of the forms.
 func complete(l *screen.Look) *screen.Look {
@@ -335,13 +370,16 @@ func (u *UI) AddStyle(name string, s Style) error {
 		s.Title = name
 	}
 	u.added[name] = s.clone()
+	if name == u.style && s.Custom != nil {
+		u.styleNow = Style{} // it may have the same code, but other values
+	}
 	u.setStyles()
 	return nil
 }
 
 // setStyles reads the files of styles, and shows what is new.
 func (u *UI) setStyles() {
-	u.styles, u.styleErr = LoadStyles(u.o.Files)
+	u.styles, u.styleErr = loadStyles(u.o.Files, u.added)
 	maps.Copy(u.styles, u.added)
 	titles := make([]string, 0, len(u.styles))
 	for _, name := range u.Styles() {
@@ -350,9 +388,20 @@ func (u *UI) setStyles() {
 	if !slices.Equal(titles, u.styleTitles.Get()) {
 		u.styleTitles.Set(titles)
 	}
-	if s, ok := u.styles[u.style]; ok && !reflect.DeepEqual(s, u.styleNow) {
+	if s, ok := u.styles[u.style]; ok && !s.equal(&u.styleNow) {
 		u.useStyle(u.style, &s)
 	}
+}
+
+// equal reports whether two styles are the same. For Custom this is the same
+// code, as Go cannot compare more.
+func (s *Style) equal(o *Style) bool {
+	a, b := *s, *o
+	if reflect.ValueOf(a.Custom).Pointer() != reflect.ValueOf(b.Custom).Pointer() {
+		return false
+	}
+	a.Custom, b.Custom = nil, nil
+	return reflect.DeepEqual(a, b)
 }
 
 // Glass returns what the player has changed about all glass.

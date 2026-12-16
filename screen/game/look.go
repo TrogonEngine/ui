@@ -12,33 +12,33 @@ import (
 	"github.com/trogonengine/ui/widget"
 )
 
-// buttonPainter fills the button that has the focus, as a thin ring is hard
+// ButtonPainter fills the button that has the focus, as a thin ring is hard
 // to see on a TV. One without a frame stands in a list, so its text starts at
 // the left.
-type buttonPainter struct{ *skin }
+type ButtonPainter struct{ Skin }
 
 // PaintButton draws the button.
-func (p buttonPainter) PaintButton(canvas widget.Canvas, s button.PaintState) {
+func (p ButtonPainter) PaintButton(canvas widget.Canvas, s button.PaintState) {
 	if s.Bounds.IsEmpty() {
 		return
 	}
 	back, text, line := p.buttonColors(&s)
-	radius := min(p.corner, s.Bounds.Height()/2)
+	radius := min(p.Corner, s.Bounds.Height()/2)
 	if s.Radius != nil {
 		radius = *s.Radius
 	}
 	if s.Text == "" && s.Focused && !s.Disabled {
 		// It has something else on it, which has to stay readable.
-		canvas.DrawRoundRect(s.Bounds, p.raised, radius)
-		canvas.StrokeRoundRect(s.Bounds.Expand(-1.5), p.focus, max(0, radius-1), 3)
+		canvas.DrawRoundRect(s.Bounds, p.Raised, radius)
+		canvas.StrokeRoundRect(s.Bounds.Expand(-1.5), p.Focus, max(0, radius-1), 3)
 		return
 	}
 	canvas.DrawRoundRect(s.Bounds, back, radius)
-	if p.glassy && !back.IsTransparent() {
+	if p.Glassy && !back.IsTransparent() {
 		p.rim(canvas, s.Bounds, radius)
 	}
 	if line {
-		canvas.StrokeRoundRect(s.Bounds.Expand(-.5), p.ink.WithAlpha(.4), radius, 1)
+		canvas.StrokeRoundRect(s.Bounds.Expand(-.5), p.Ink.WithAlpha(.4), radius, 1)
 	}
 	at, align := s.Bounds, widget.TextAlignCenter
 	if s.Variant == button.TextOnly {
@@ -49,22 +49,22 @@ func (p buttonPainter) PaintButton(canvas widget.Canvas, s button.PaintState) {
 }
 
 // ButtonHeight returns how high it is.
-func (p buttonPainter) ButtonHeight(s button.Size) float32 {
+func (p ButtonPainter) ButtonHeight(s button.Size) float32 {
 	return [...]float32{32, 44, 52}[min(s, 2)]
 }
 
 // ButtonPadding returns the space around the text.
-func (p buttonPainter) ButtonPadding(s button.Size) (x, y float32) {
+func (p ButtonPainter) ButtonPadding(s button.Size) (x, y float32) {
 	return [...]float32{12, 16, 16}[min(s, 2)], 8
 }
 
 // ButtonFontSize returns how large the text is.
-func (p buttonPainter) ButtonFontSize(s button.Size) float32 {
+func (p ButtonPainter) ButtonFontSize(s button.Size) float32 {
 	return [...]float32{13, 16, 22}[min(s, 2)]
 }
 
 // ButtonRadius returns the radius of the corners.
-func (p buttonPainter) ButtonRadius() float32 { return p.corner }
+func (p ButtonPainter) ButtonRadius() float32 { return p.Corner }
 
 const (
 	markSize = 20 // of the box and the circle in front of a label
@@ -74,15 +74,15 @@ const (
 
 // option draws the row of a checkbox or a radio button, without its mark, and
 // returns where that is and its color.
-func (p *skin) option(canvas widget.Canvas, b geometry.Rect, label string, focused, hovered, disabled bool) (mark geometry.Rect, color widget.Color) {
-	color = p.ink
+func (p Skin) option(canvas widget.Canvas, b geometry.Rect, label string, focused, hovered, disabled bool) (mark geometry.Rect, color widget.Color) {
+	color = p.Ink
 	switch {
 	case disabled:
-		color = p.ink.WithAlpha(.4)
+		color = p.Ink.WithAlpha(.4)
 	case focused:
-		color = p.focus
+		color = p.Focus
 	case hovered:
-		color = p.ink.Lerp(p.focus, .3)
+		color = p.Ink.Lerp(p.Focus, .3)
 	}
 	mark = geometry.NewRect(b.Min.X, b.Center().Y-markSize/2, markSize, markSize)
 	at := geometry.NewRect(mark.Max.X+markGap, b.Min.Y, b.Max.X-mark.Max.X-markGap, b.Height())
@@ -91,15 +91,15 @@ func (p *skin) option(canvas widget.Canvas, b geometry.Rect, label string, focus
 }
 
 // buttonColors returns the colors of a button, and whether it has a frame.
-func (p *skin) buttonColors(s *button.PaintState) (back, text widget.Color, line bool) {
-	back, text = widget.ColorTransparent, p.ink
+func (p Skin) buttonColors(s *button.PaintState) (back, text widget.Color, line bool) {
+	back, text = widget.ColorTransparent, p.Ink
 	switch s.Variant {
 	case button.Filled:
-		back, text = p.ink, p.on(p.ink)
+		back, text = p.Ink, p.On(p.Ink)
 	case button.Tonal:
-		back = p.ink.WithAlpha(.1)
-		if p.glassy {
-			back = p.ground.WithAlpha(.24) // lighter glass would hide the text
+		back = p.Ink.WithAlpha(.1)
+		if p.Glassy {
+			back = p.Ground.WithAlpha(.24) // lighter glass would hide the text
 		}
 	}
 	if s.Background != nil {
@@ -109,13 +109,13 @@ func (p *skin) buttonColors(s *button.PaintState) (back, text widget.Color, line
 	switch {
 	case s.Disabled:
 		if s.Variant == button.Filled {
-			back = p.ink.WithAlpha(.1)
+			back = p.Ink.WithAlpha(.1)
 		}
-		text = p.ink.WithAlpha(.4)
+		text = p.Ink.WithAlpha(.4)
 	case s.Focused:
-		back, text, line = p.focus, p.on(p.focus), false
+		back, text, line = p.Focus, p.On(p.Focus), false
 		if s.Pressed {
-			back = p.focus.Lerp(p.ground, .2)
+			back = p.Focus.Lerp(p.Ground, .2)
 		}
 	case s.Pressed || s.Hovered:
 		strong := float32(.1)
@@ -123,9 +123,9 @@ func (p *skin) buttonColors(s *button.PaintState) (back, text widget.Color, line
 			strong = .2
 		}
 		if s.Variant == button.Filled {
-			back = back.Lerp(p.ground, strong)
+			back = back.Lerp(p.Ground, strong)
 		} else {
-			back = p.ink.WithAlpha(strong)
+			back = p.Ink.WithAlpha(strong)
 			if s.Variant == button.Tonal {
 				back.A += .1
 			}
@@ -135,62 +135,62 @@ func (p *skin) buttonColors(s *button.PaintState) (back, text widget.Color, line
 }
 
 // rim draws the light on the edge of a control that is a piece of glass.
-func (p *skin) rim(canvas widget.Canvas, b geometry.Rect, radius float32) {
+func (p Skin) rim(canvas widget.Canvas, b geometry.Rect, radius float32) {
 	light := widget.ColorWhite.WithAlpha(.3)
-	if brightness(p.ground) > .5 { // it shows no light
-		light = p.ink.WithAlpha(.28)
+	if brightness(p.Ground) > .5 { // it shows no light
+		light = p.Ink.WithAlpha(.28)
 	}
 	canvas.StrokeRoundRect(b.Expand(-.5), light, max(0, radius-.5), 1)
 }
 
-type checkboxPainter struct{ *skin }
+type CheckboxPainter struct{ Skin }
 
 // CheckboxBoxSize returns how large the box is.
-func (p checkboxPainter) CheckboxBoxSize() float32 { return markSize }
+func (p CheckboxPainter) CheckboxBoxSize() float32 { return markSize }
 
 // CheckboxLabelGap returns the space before the label.
-func (p checkboxPainter) CheckboxLabelGap() float32 { return markGap }
+func (p CheckboxPainter) CheckboxLabelGap() float32 { return markGap }
 
 // CheckboxFontSize returns how large the label is.
-func (p checkboxPainter) CheckboxFontSize() float32 { return markText }
+func (p CheckboxPainter) CheckboxFontSize() float32 { return markText }
 
 // PaintCheckbox draws the checkbox.
-func (p checkboxPainter) PaintCheckbox(canvas widget.Canvas, s checkbox.PaintState) {
+func (p CheckboxPainter) PaintCheckbox(canvas widget.Canvas, s checkbox.PaintState) {
 	if s.Bounds.IsEmpty() {
 		return
 	}
 	box, color := p.option(canvas, s.Bounds, s.Label, s.Focused, s.Hovered, s.Disabled)
 	if !s.Checked && !s.Indeterminate {
-		canvas.StrokeRoundRect(box.Expand(-1), color, p.small, 2)
+		canvas.StrokeRoundRect(box.Expand(-1), color, p.small(), 2)
 		return
 	}
-	canvas.DrawRoundRect(box, color, p.small+1)
+	canvas.DrawRoundRect(box, color, p.small()+1)
 	c := box.Center()
 	if s.Indeterminate {
-		canvas.DrawRect(geometry.NewRect(c.X-5, c.Y-1.25, 10, 2.5), p.on(color))
+		canvas.DrawRect(geometry.NewRect(c.X-5, c.Y-1.25, 10, 2.5), p.On(color))
 		return
 	}
 	corner := geometry.Pt(c.X-1.5, c.Y+4)
-	canvas.DrawLine(geometry.Pt(c.X-5.5, c.Y), corner, p.on(color), 2.5)
-	canvas.DrawLine(corner, geometry.Pt(c.X+5.5, c.Y-4.5), p.on(color), 2.5)
+	canvas.DrawLine(geometry.Pt(c.X-5.5, c.Y), corner, p.On(color), 2.5)
+	canvas.DrawLine(corner, geometry.Pt(c.X+5.5, c.Y-4.5), p.On(color), 2.5)
 }
 
-type radioPainter struct{ *skin }
+type RadioPainter struct{ Skin }
 
 // RadioCircleRadius returns how large the circle is.
-func (p radioPainter) RadioCircleRadius() float32 { return markSize / 2 }
+func (p RadioPainter) RadioCircleRadius() float32 { return markSize / 2 }
 
 // RadioLabelGap returns the space before the label.
-func (p radioPainter) RadioLabelGap() float32 { return markGap }
+func (p RadioPainter) RadioLabelGap() float32 { return markGap }
 
 // RadioFontSize returns how large the label is.
-func (p radioPainter) RadioFontSize() float32 { return markText }
+func (p RadioPainter) RadioFontSize() float32 { return markText }
 
 // RadioItemPadding returns the space around an item.
-func (p radioPainter) RadioItemPadding() float32 { return 4 }
+func (p RadioPainter) RadioItemPadding() float32 { return 4 }
 
 // PaintRadio draws one item.
-func (p radioPainter) PaintRadio(canvas widget.Canvas, s radio.PaintState) {
+func (p RadioPainter) PaintRadio(canvas widget.Canvas, s radio.PaintState) {
 	if s.Bounds.IsEmpty() {
 		return
 	}
@@ -201,17 +201,17 @@ func (p radioPainter) PaintRadio(canvas widget.Canvas, s radio.PaintState) {
 	}
 }
 
-// sliderPainter draws a line with a handle that stands.
-type sliderPainter struct{ *skin }
+// SliderPainter draws a line with a handle that stands.
+type SliderPainter struct{ Skin }
 
 // SliderThumbRadius returns half of the height that a finger needs.
-func (p sliderPainter) SliderThumbRadius() float32 { return 11 }
+func (p SliderPainter) SliderThumbRadius() float32 { return 11 }
 
 // SliderTrackHeight returns the width of the line.
-func (p sliderPainter) SliderTrackHeight() float32 { return 4 }
+func (p SliderPainter) SliderTrackHeight() float32 { return 4 }
 
 // PaintSlider draws the slider.
-func (p sliderPainter) PaintSlider(canvas widget.Canvas, s slider.PaintState) {
+func (p SliderPainter) PaintSlider(canvas widget.Canvas, s slider.PaintState) {
 	b, r := s.Bounds, p.SliderThumbRadius()
 	up := s.Orientation == slider.Vertical
 	long := b.Width() - 2*r
@@ -228,38 +228,38 @@ func (p sliderPainter) PaintSlider(canvas widget.Canvas, s slider.PaintState) {
 		}
 		return geometry.NewRect(b.Min.X+r+from, b.Center().Y-wide/2, length, wide)
 	}
-	color, thumb := p.ink, float32(6)
+	color, thumb := p.Ink, float32(6)
 	switch {
 	case s.Disabled:
-		color = p.ink.WithAlpha(.4)
+		color = p.Ink.WithAlpha(.4)
 	case s.Focused:
-		color, thumb = p.focus, 8
+		color, thumb = p.Focus, 8
 	case s.Hovered || s.Dragging:
 		thumb = 8
 	}
 	at := long * s.Progress
-	canvas.DrawRoundRect(piece(0, long, p.SliderTrackHeight()), p.ink.WithAlpha(.22), p.small)
+	canvas.DrawRoundRect(piece(0, long, p.SliderTrackHeight()), p.Ink.WithAlpha(.22), p.small())
 	if at > 0 {
-		canvas.DrawRoundRect(piece(0, at, p.SliderTrackHeight()), color, p.small)
+		canvas.DrawRoundRect(piece(0, at, p.SliderTrackHeight()), color, p.small())
 	}
 	for _, m := range s.Marks {
 		if s.Max > s.Min && m.Value >= s.Min && m.Value <= s.Max {
-			canvas.DrawRect(piece(long*(m.Value-s.Min)/(s.Max-s.Min)-.5, 1, 12), p.ink.WithAlpha(.4))
+			canvas.DrawRect(piece(long*(m.Value-s.Min)/(s.Max-s.Min)-.5, 1, 12), p.Ink.WithAlpha(.4))
 		}
 	}
-	if p.glassy { // a drop that the line runs into
+	if p.Glassy { // a drop that the line runs into
 		wide := 2*r - 4
 		drop := piece(at-wide/2, wide, wide)
-		canvas.DrawCircle(drop.Center(), wide/2+1, p.ground.WithAlpha(.35))
+		canvas.DrawCircle(drop.Center(), wide/2+1, p.Ground.WithAlpha(.35))
 		canvas.DrawCircle(drop.Center(), wide/2, color)
 		return
 	}
-	canvas.DrawRoundRect(piece(at-thumb/2, thumb, 2*r), color, p.small)
+	canvas.DrawRoundRect(piece(at-thumb/2, thumb, 2*r), color, p.small())
 }
 
-// gaugePainter draws the value inside a dark plate, so that both ends of it
+// GaugePainter draws the value inside a dark plate, so that both ends of it
 // show on a bright scene as on a dark one.
-type gaugePainter struct{ *skin }
+type GaugePainter struct{ Skin }
 
 const (
 	gaugeEdge = 2 // of the plate around the value
@@ -267,7 +267,7 @@ const (
 )
 
 // PaintGauge draws the gauge.
-func (p gaugePainter) PaintGauge(canvas widget.Canvas, s gauge.PaintState) {
+func (p GaugePainter) PaintGauge(canvas widget.Canvas, s gauge.PaintState) {
 	if s.Shape == gauge.Circle || s.Shape == gauge.Arc {
 		p.gaugeRound(canvas, &s)
 		return
@@ -278,11 +278,11 @@ func (p gaugePainter) PaintGauge(canvas widget.Canvas, s gauge.PaintState) {
 	} else {
 		b = geometry.NewRect(b.Min.X, b.Center().Y-min(s.Thickness, b.Height())/2, b.Width(), min(s.Thickness, b.Height()))
 	}
-	canvas.DrawRoundRect(b, p.ground.WithAlpha(p.plate), min(p.small+1, b.Width()/2, b.Height()/2))
+	canvas.DrawRoundRect(b, p.Ground.WithAlpha(p.Plate), min(p.small()+1, b.Width()/2, b.Height()/2))
 	in := b.Expand(-gaugeEdge)
 	radius := float32(0)
-	if p.glassy {
-		radius = min(p.small, in.Width()/2, in.Height()/2)
+	if p.Glassy {
+		radius = min(p.small(), in.Width()/2, in.Height()/2)
 	}
 	long := in.Width()
 	if up {
@@ -308,7 +308,7 @@ func (p gaugePainter) PaintGauge(canvas widget.Canvas, s gauge.PaintState) {
 	}
 }
 
-func (p gaugePainter) gaugeRound(canvas widget.Canvas, s *gauge.PaintState) {
+func (p GaugePainter) gaugeRound(canvas widget.Canvas, s *gauge.PaintState) {
 	d := min(s.Bounds.Width(), s.Bounds.Height())
 	thick := min(s.Thickness, d/2)
 	radius, center := (d-thick)/2, s.Bounds.Center()
@@ -329,7 +329,7 @@ func (p gaugePainter) gaugeRound(canvas widget.Canvas, s *gauge.PaintState) {
 		start, sweep, gaps = .75*math.Pi, 1.5*math.Pi, n-1
 		edge = gaugeEdge / float64(radius)
 	}
-	arc(start-edge, sweep+2*edge, p.ground.WithAlpha(p.plate), thick)
+	arc(start-edge, sweep+2*edge, p.Ground.WithAlpha(p.Plate), thick)
 	gap := gaugeGap / float64(radius)
 	each := (sweep - gap*float64(gaps)) / float64(n)
 	if each <= 0 {
@@ -346,13 +346,13 @@ func (p gaugePainter) gaugeRound(canvas widget.Canvas, s *gauge.PaintState) {
 }
 
 var (
-	_ button.Painter         = buttonPainter{}
-	_ button.LayoutMetrics   = buttonPainter{}
-	_ checkbox.Painter       = checkboxPainter{}
-	_ checkbox.LayoutMetrics = checkboxPainter{}
-	_ radio.Painter          = radioPainter{}
-	_ radio.LayoutMetrics    = radioPainter{}
-	_ slider.Painter         = sliderPainter{}
-	_ slider.LayoutMetrics   = sliderPainter{}
-	_ gauge.Painter          = gaugePainter{}
+	_ button.Painter         = ButtonPainter{}
+	_ button.LayoutMetrics   = ButtonPainter{}
+	_ checkbox.Painter       = CheckboxPainter{}
+	_ checkbox.LayoutMetrics = CheckboxPainter{}
+	_ radio.Painter          = RadioPainter{}
+	_ radio.LayoutMetrics    = RadioPainter{}
+	_ slider.Painter         = SliderPainter{}
+	_ slider.LayoutMetrics   = SliderPainter{}
+	_ gauge.Painter          = GaugePainter{}
 )

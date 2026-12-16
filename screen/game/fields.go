@@ -15,44 +15,44 @@ const (
 
 // field draws the plate of a text field or a dropdown, and returns the color
 // of what stands on it.
-func (p *skin) field(canvas widget.Canvas, b geometry.Rect, focused, hovered, disabled bool) widget.Color {
-	radius := min(p.corner, b.Height()/2)
-	back, edge, wide, text := p.ground.WithAlpha(.5), p.ink.WithAlpha(.4), float32(1), p.ink
+func (p Skin) field(canvas widget.Canvas, b geometry.Rect, focused, hovered, disabled bool) widget.Color {
+	radius := min(p.Corner, b.Height()/2)
+	back, edge, wide, text := p.Ground.WithAlpha(.5), p.Ink.WithAlpha(.4), float32(1), p.Ink
 	switch {
 	case disabled:
-		back, edge, text = p.ground.WithAlpha(.2), p.ink.WithAlpha(.2), p.ink.WithAlpha(.4)
+		back, edge, text = p.Ground.WithAlpha(.2), p.Ink.WithAlpha(.2), p.Ink.WithAlpha(.4)
 	case focused:
-		edge, wide = p.focus, 3
+		edge, wide = p.Focus, 3
 	case hovered:
-		edge = p.ink
+		edge = p.Ink
 	}
 	canvas.DrawRoundRect(b, back, radius)
 	canvas.StrokeRoundRect(b.Expand(-wide/2), edge, max(0, radius-wide/2), wide)
 	return text
 }
 
-type fieldPainter struct{ *skin }
+type TextFieldPainter struct{ Skin }
 
 // ContentPadding returns the space around the text.
-func (p fieldPainter) ContentPadding() (x, y float32) { return fieldPad, 8 }
+func (p TextFieldPainter) ContentPadding() (x, y float32) { return fieldPad, 8 }
 
 // TextFieldFontSize returns how large the text is.
-func (p fieldPainter) TextFieldFontSize() float32 { return fieldText }
+func (p TextFieldPainter) TextFieldFontSize() float32 { return fieldText }
 
 // TextFieldCursorWidth returns the width of the cursor.
-func (p fieldPainter) TextFieldCursorWidth() float32 { return 2 }
+func (p TextFieldPainter) TextFieldCursorWidth() float32 { return 2 }
 
 // TextFieldCornerRadius returns the radius of the corners.
-func (p fieldPainter) TextFieldCornerRadius() float32 { return p.corner }
+func (p TextFieldPainter) TextFieldCornerRadius() float32 { return p.Corner }
 
 // PaintTextField draws the field.
-func (p fieldPainter) PaintTextField(canvas widget.Canvas, s *textfield.PaintState) {
+func (p TextFieldPainter) PaintTextField(canvas widget.Canvas, s *textfield.PaintState) {
 	if s.Bounds.IsEmpty() {
 		return
 	}
 	text := p.field(canvas, s.Bounds, s.Focused, s.Hovered, s.Disabled)
 	if s.HasError {
-		canvas.StrokeRoundRect(s.Bounds.Expand(-1), p.low, min(p.corner, s.Bounds.Height()/2), 2)
+		canvas.StrokeRoundRect(s.Bounds.Expand(-1), p.Low, min(p.Corner, s.Bounds.Height()/2), 2)
 	}
 	size := s.FontSize
 	if size <= 0 {
@@ -63,24 +63,24 @@ func (p fieldPainter) PaintTextField(canvas widget.Canvas, s *textfield.PaintSta
 		canvas.DrawText(s.Placeholder, s.ContentRect, size, text.WithAlpha(.75*text.A), false, widget.TextAlignLeft)
 	} else {
 		if s.ShowSelection {
-			canvas.DrawRect(s.SelectionRect, p.focus.WithAlpha(.35))
+			canvas.DrawRect(s.SelectionRect, p.Focus.WithAlpha(.35))
 		}
 		canvas.DrawText(s.DisplayText, s.TextRect, size, text, false, widget.TextAlignLeft)
 	}
 	canvas.PopClip()
 	if s.ShowCursor {
-		canvas.DrawRect(s.CursorRect, p.focus)
+		canvas.DrawRect(s.CursorRect, p.Focus)
 	}
 	if s.HasError && s.ErrorMsg != "" {
 		at := geometry.NewRect(s.Bounds.Min.X+fieldPad, s.Bounds.Max.Y+4, s.Bounds.Width()-fieldPad, smallText+4)
-		canvas.DrawText(s.ErrorMsg, at, smallText, p.low, false, widget.TextAlignLeft)
+		canvas.DrawText(s.ErrorMsg, at, smallText, p.Low, false, widget.TextAlignLeft)
 	}
 }
 
-type dropdownPainter struct{ *skin }
+type DropdownPainter struct{ Skin }
 
 // PaintTrigger draws the closed dropdown.
-func (p dropdownPainter) PaintTrigger(canvas widget.Canvas, s *dropdown.TriggerPaintState) {
+func (p DropdownPainter) PaintTrigger(canvas widget.Canvas, s *dropdown.TriggerPaintState) {
 	if s.Bounds.IsEmpty() {
 		return
 	}
@@ -103,26 +103,26 @@ func (p dropdownPainter) PaintTrigger(canvas widget.Canvas, s *dropdown.TriggerP
 
 // PaintMenu draws the open list. It covers what is below, as that is part of
 // the same picture.
-func (p dropdownPainter) PaintMenu(canvas widget.Canvas, s *dropdown.MenuPaintState) {
+func (p DropdownPainter) PaintMenu(canvas widget.Canvas, s *dropdown.MenuPaintState) {
 	if s.Bounds.IsEmpty() {
 		return
 	}
-	b, radius := s.Bounds, min(p.corner, s.ItemHeight/2)
-	canvas.DrawRoundRect(b, p.ground.WithAlpha(.98), radius)
-	canvas.StrokeRoundRect(b.Expand(-.5), p.ink.WithAlpha(.4), max(0, radius-.5), 1)
+	b, radius := s.Bounds, min(p.Corner, s.ItemHeight/2)
+	canvas.DrawRoundRect(b, p.Ground.WithAlpha(.98), radius)
+	canvas.StrokeRoundRect(b.Expand(-.5), p.Ink.WithAlpha(.4), max(0, radius-.5), 1)
 	for row := range s.VisibleCount {
 		i := s.ScrollOffset + row
 		if i >= len(s.Items) {
 			return
 		}
 		at := geometry.NewRect(b.Min.X, b.Min.Y+float32(row)*s.ItemHeight, b.Width(), s.ItemHeight)
-		text := p.ink
+		text := p.Ink
 		switch {
 		case s.Items[i].Disabled:
-			text = p.ink.WithAlpha(.4)
+			text = p.Ink.WithAlpha(.4)
 		case i == s.HighlightedIndex:
-			canvas.DrawRoundRect(at.Expand(-2), p.focus, max(0, radius-2))
-			text = p.on(p.focus)
+			canvas.DrawRoundRect(at.Expand(-2), p.Focus, max(0, radius-2))
+			text = p.On(p.Focus)
 		}
 		canvas.DrawText(s.Items[i].DisplayText(), geometry.NewRect(at.Min.X+fieldPad, at.Min.Y, at.Width()-2*fieldPad, at.Height()),
 			fieldText, text, i == s.SelectedIndex, widget.TextAlignLeft)
@@ -130,7 +130,7 @@ func (p dropdownPainter) PaintMenu(canvas widget.Canvas, s *dropdown.MenuPaintSt
 }
 
 var (
-	_ textfield.Painter       = fieldPainter{}
-	_ textfield.LayoutMetrics = fieldPainter{}
-	_ dropdown.Painter        = dropdownPainter{}
+	_ textfield.Painter       = TextFieldPainter{}
+	_ textfield.LayoutMetrics = TextFieldPainter{}
+	_ dropdown.Painter        = DropdownPainter{}
 )

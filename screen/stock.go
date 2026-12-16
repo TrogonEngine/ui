@@ -248,7 +248,7 @@ func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 	s := a.Look().Box[a.String("style")]
 	background, borderColor := s.Background, s.BorderColor
 	if c, ok := a.Color("background"); ok {
-		background, s.Glass = c, nil
+		background, s.Glass, s.Paint = c, nil, nil
 	}
 	if c, ok := a.Color("borderColor"); ok {
 		borderColor = c
@@ -256,7 +256,7 @@ func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 		borderColor = a.Look().Colors["outline"]
 	}
 	pad := a.Sides("padding", s.Padding)
-	return b.Hug(true).Glass(s.Glass).Background(background).Rounded(a.Number("radius", s.Radius)).
+	return b.Hug(true).Glass(s.Glass).Paint(s.Paint).Background(background).Rounded(a.Number("radius", s.Radius)).
 		PaddingLeft(pad.Left).PaddingTop(pad.Top).PaddingRight(pad.Right).PaddingBottom(pad.Bottom).
 		Gap(a.Number("gap", s.Gap)).BorderStyle(a.Number("border", s.BorderWidth), borderColor).
 		ShadowLevel(int(a.Number("shadow", float32(s.Shadow))))

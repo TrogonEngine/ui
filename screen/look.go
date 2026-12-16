@@ -11,6 +11,7 @@ import (
 	"github.com/trogonengine/ui/core/scrollview"
 	"github.com/trogonengine/ui/core/slider"
 	"github.com/trogonengine/ui/core/textfield"
+	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/glass"
 	"github.com/trogonengine/ui/theme"
 	"github.com/trogonengine/ui/theme/material3"
@@ -62,6 +63,10 @@ type BoxStyle struct {
 	// where there is nothing behind it. A file that sets a background has that
 	// instead of the glass.
 	Glass *glass.Material
+	// Paint draws the background instead of Background, or on top of Glass,
+	// below what is in the container. A file that sets a background has that
+	// instead.
+	Paint func(canvas widget.Canvas, bounds geometry.Rect)
 }
 
 // Color returns the color that a value stands for: a "#rrggbb" or the name

@@ -61,6 +61,7 @@ const (
 // convenience constructors with a pre-set direction.
 type BoxWidget struct {
 	glass *glass.Material // see [BoxWidget.Glass]
+	paint func(widget.Canvas, geometry.Rect)
 	widget.WidgetBase
 
 	style              BoxStyle
@@ -160,6 +161,15 @@ func (b *BoxWidget) PaddingBottom(v float32) *BoxWidget {
 // PaddingLeft sets the left padding.
 func (b *BoxWidget) PaddingLeft(v float32) *BoxWidget {
 	relayout(b, &b.style.Padding.Left, v)
+	return b
+}
+
+// Paint draws the background with a function, instead of [BoxWidget.Background]
+// or on top of [BoxWidget.Glass]. What is in the box is drawn over it. nil
+// ends it.
+func (b *BoxWidget) Paint(draw func(canvas widget.Canvas, bounds geometry.Rect)) *BoxWidget {
+	b.paint = draw
+	b.SetNeedsRedraw(true)
 	return b
 }
 
@@ -367,7 +377,9 @@ func (b *BoxWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	}
 
 	// Draw background
-	if !b.style.Background.IsTransparent() && !pane {
+	if b.paint != nil {
+		b.paint(canvas, bounds)
+	} else if !b.style.Background.IsTransparent() && !pane {
 		if b.style.Radius > 0 {
 			canvas.DrawRoundRect(bounds, b.style.Background, b.style.Radius)
 		} else {

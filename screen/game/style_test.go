@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -26,13 +27,13 @@ func TestStylesContrast(t *testing.T) {
 		if err := s.Validate(); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		p := newSkin(&s)
+		p := s.Skin()
 		for what, v := range map[string]struct {
 			a, b widget.Color
 			want float64
 		}{
-			"text": {p.ink, p.ground, 7}, "text on a raised one": {p.ink, p.raised, 7}, "text on the focus": {p.on(p.focus), p.focus, 4.5},
-			"text on a filled button": {p.on(p.ink), p.ink, 7}, "focus": {p.focus, p.ground, 4.5}, "low": {rgba(s.Low), p.raised, 3}, "good": {rgba(s.Good), p.ground, 4.5},
+			"text": {p.Ink, p.Ground, 7}, "text on a raised one": {p.Ink, p.Raised, 7}, "text on the focus": {p.On(p.Focus), p.Focus, 4.5},
+			"text on a filled button": {p.On(p.Ink), p.Ink, 7}, "focus": {p.Focus, p.Ground, 4.5}, "low": {rgba(s.Low), p.Raised, 3}, "good": {rgba(s.Good), p.Ground, 4.5},
 		} {
 			if c := contrast(v.a, v.b); c < v.want {
 				t.Errorf("%s: %s has a contrast of %.1f, want %.1f", name, what, c, v.want)
@@ -322,6 +323,59 @@ func TestWatchStyles(t *testing.T) {
 	u.Step(time.Second)
 	if u.Err() == nil || u.o.Look.Box["panel"].Radius != 9 {
 		t.Errorf("after a mistake, the corners are %v, %v", u.o.Look.Box["panel"].Radius, u.Err())
+	}
+}
+
+// Code can change what the fields of a style cannot, and a file can have such
+// a style as its base.
+func TestCustom(t *testing.T) {
+	red, green := widget.RGBA8(255, 0, 0, 255), widget.RGBA8(0, 255, 0, 255)
+	paint := func(c widget.Color) func(*screen.Look, Skin) {
+		return func(l *screen.Look, p Skin) {
+			if p.Corner != 3 {
+				t.Errorf("the skin is %+v", p)
+			}
+			b := l.Box["panel"]
+			b.Paint = func(canvas widget.Canvas, b geometry.Rect) { canvas.DrawRect(b, c) }
+			l.Box["panel"] = b
+		}
+	}
+	mine := Paper()
+	mine.Custom = paint(red)
+	u := New(Options{Style: "mod", Styles: map[string]Style{"mine": mine}, Options: screen.Options{Files: fstest.MapFS{
+		"mod.style": {Data: []byte(`{"base": "mine", "focus": "#123456"}`)},
+		"a.screen": {Data: []byte(`Stack {
+    Column { style: panel; anchor: left; Spacer { width: 100; height: 100 } }
+    Column { style: panel; background: "#0000ff"; anchor: right; Spacer { width: 100; height: 100 } }
+}`)},
+	}}})
+	if err := errors.Join(u.Err(), u.Open("a")); err != nil {
+		t.Fatal(err)
+	}
+	left, right := geometry.Pt(40, 360), geometry.Pt(1240, 360)
+	settle(u)
+	if img, _ := u.Image(); !is(img, left, red) || !is(img, right, widget.RGBA8(0, 0, 255, 255)) {
+		t.Errorf("the panels are %v %v", img.RGBAAt(40, 360), img.RGBAAt(1240, 360))
+	}
+	if err := u.SetStyle("mine"); err != nil {
+		t.Fatal(err)
+	}
+	mine.Custom = paint(green) // the same code with another color
+	if err := u.AddStyle("mine", mine); err != nil {
+		t.Fatal(err)
+	}
+	settle(u)
+	if img, _ := u.Image(); !is(img, left, green) {
+		t.Errorf("the panel is still %v", img.RGBAAt(40, 360))
+	}
+}
+
+// What is changed in a style stays in it.
+func TestStylesAreNew(t *testing.T) {
+	a := Ice()
+	a.Glass.Blur = 99
+	if Ice().Glass.Blur == 99 || Light().Glass.Blur == 99 || Styles()["ice"].Glass.Blur == 99 {
+		t.Error("styles share their glass")
 	}
 }
 

@@ -262,7 +262,62 @@ Glass keeps its brightness within limits, so texts on it can be read over any sc
 
 Icons that are white, gray or black get the color of texts in the forms, so they show in every style. Other pictures stay as they are. `ink: onSurface` does it for any `Image`.
 
-For a style of your own, put a file `sunset.style` next to the screens. It has what is different from its `base`:
+#### A style of your own, in code
+
+Each style is a function, such as `game.Prism()`. It returns a new `game.Style`, so change it and give it to the game:
+
+```go
+func visor() game.Style {
+	s := game.Prism()
+	s.Title, s.Corner = "Visor", 2
+	s.Ink, s.Focus = glass.Hex(0xD8FBFF), glass.Hex(0xFFB000)
+	s.Glass.Blur, s.Glass.Tint = 1.5, glass.Hex(0x00414D).Alpha(.5)
+	return s
+}
+
+ui := game.New(game.Options{
+	Style:  "visor",
+	Styles: map[string]game.Style{"visor": visor()},
+})
+```
+
+`game.GlassOf("Mine", material)` starts from a `glass.Material` of your own.
+
+`Custom` is for what the fields cannot say. It gets the look that they made, and the colors as a `game.Skin`. Put one of the painters of this package into your own, and write only what is different:
+
+```go
+type visorButton struct{ game.ButtonPainter }
+
+func (v visorButton) PaintButton(c widget.Canvas, s button.PaintState) {
+	s.Text = strings.ToUpper(s.Text)
+	v.ButtonPainter.PaintButton(c, s)
+	if s.Focused {
+		c.DrawRect(geometry.NewRect(s.Bounds.Min.X, s.Bounds.Min.Y, 5, s.Bounds.Height()), v.Ink)
+	}
+}
+
+s.Custom = func(l *screen.Look, p game.Skin) {
+	l.Button = visorButton{game.ButtonPainter{Skin: p}}
+
+	plate := l.Box["plate"]
+	plate.Paint = func(c widget.Canvas, b geometry.Rect) { /* draw over the glass */ }
+	l.Box["plate"] = plate
+
+	l.Box["alarm"] = screen.BoxStyle{Background: p.Low, Padding: 12} // style: alarm
+}
+```
+
+| What | Change in `Custom` |
+|---|---|
+| Controls | `l.Button`, `.Checkbox`, `.Radio`, `.Slider`, `.Gauge`, `.TextField`, `.Dropdown`, `.Crosshair`, `.ProgressBar`, `.ScrollView` |
+| Panels and plates | `l.Box["panel"]`, `["plate"]`, `["side"]`, `["card"]`, `["key"]`, `["scrim"]`, each with its own `Glass` and `Paint` |
+| Texts and colors | `l.Text`, `l.Colors` |
+
+While the game runs, `ui.StyleOf(name)` returns a style, and `ui.AddStyle(name, s)` adds or replaces one. If it is the chosen one, all screens change at once.
+
+#### A style in a file
+
+Players and mods can do the first part without code. A file `sunset.style` next to the screens has what is different from its `base`, which can be a style made in code:
 
 ```json
 {
@@ -287,7 +342,9 @@ For a style of your own, put a file `sunset.style` next to the screens. It has w
 | `font` | Family of the texts |
 | `glass` | `blur`, `depth` of the curved edge, `thickness`, `refraction`, `dispersion`, `saturation`, `tint`, `darkest`, `lightest`, `shine`, `light` (where it comes from, in degrees), `shadow`. `null` is no glass |
 
-With `Options.Watch`, a saved style shows at once. `ui.Err()` has the mistakes. `Options.Styles` and `ui.AddStyle` add styles from Go.
+With `Options.Watch`, a saved style shows at once. `ui.Err()` has the mistakes.
+
+#### A menu for the player
 
 `StyleMenu { id: style }` is a ready-made menu for the player: all styles, sliders for the glass, and solid panels for those who read better without anything behind a text. It is made of these:
 
@@ -301,6 +358,8 @@ With `Options.Watch`, a saved style shows at once. `ui.Err()` has the mistakes. 
 | `glass.reset` | Action: the glass as it was made |
 
 Save `ui.Style()` and `ui.Glass()` with the other settings, and bring them back with `ui.SetStyle` and `ui.SetGlass`.
+
+#### Draw the glass
 
 Glass needs the frame of the game, so `ui.Image()` has plain plates instead. There are two ways to draw it:
 

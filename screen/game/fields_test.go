@@ -65,8 +65,8 @@ func TestFields(t *testing.T) {
 
 func TestOn(t *testing.T) {
 	for name, s := range Styles() {
-		p := newSkin(&s)
-		if p.on(p.ink) != p.ground || p.on(p.ground) != p.ink {
+		p := s.Skin()
+		if p.On(p.Ink) != p.Ground || p.On(p.Ground) != p.Ink {
 			t.Errorf("%s: texts have the color of what they stand on", name)
 		}
 	}
