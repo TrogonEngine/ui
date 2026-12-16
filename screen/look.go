@@ -3,7 +3,9 @@ package screen
 import (
 	"github.com/trogonengine/ui/core/button"
 	"github.com/trogonengine/ui/core/checkbox"
+	"github.com/trogonengine/ui/core/crosshair"
 	"github.com/trogonengine/ui/core/dropdown"
+	"github.com/trogonengine/ui/core/gauge"
 	"github.com/trogonengine/ui/core/progressbar"
 	"github.com/trogonengine/ui/core/radio"
 	"github.com/trogonengine/ui/core/scrollview"
@@ -25,7 +27,9 @@ type Look struct {
 	// Painters of the controls. Nil uses the widget's own.
 	Button      button.Painter
 	Checkbox    checkbox.Painter
+	Crosshair   crosshair.Painter
 	Dropdown    dropdown.Painter
+	Gauge       gauge.Painter
 	ProgressBar progressbar.Painter
 	Radio       radio.Painter
 	ScrollView  scrollview.Painter
@@ -78,11 +82,11 @@ func ThemeLook(t *theme.Theme) *Look {
 			"primary": c.Primary, "secondary": c.Secondary, "background": c.Background, "surface": c.Surface,
 			"surfaceVariant": c.SurfaceVariant, "error": c.Error, "warning": c.Warning, "success": c.Success,
 			"info": c.Info, "onPrimary": c.OnPrimary, "onSecondary": c.OnSecondary, "onSurface": c.OnSurface,
-			"onError": c.OnError, "divider": c.Divider, "outline": c.Outline,
+			"onError": c.OnError, "divider": c.Divider, "outline": c.Outline, //nolint:goconst // names of colors
 		},
 		Text: map[string]TextStyle{
 			"display": text(y.DisplaySmall), "heading": text(y.HeadlineSmall), "title": text(y.TitleLarge),
-			"body": text(y.BodyMedium), "label": text(y.LabelLarge), "small": text(y.BodySmall),
+			"body": text(y.BodyMedium), "label": text(y.LabelLarge), "small": text(y.BodySmall), //nolint:goconst // a table
 		},
 		Box: map[string]BoxStyle{
 			"panel": {Background: c.Surface, Radius: t.Radii.L, Padding: 16, Gap: 12, Shadow: 2},

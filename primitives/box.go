@@ -70,6 +70,7 @@ type BoxWidget struct {
 	wrap, hug          bool
 	kind               boxKind
 	columns            int                    // of a grid
+	arc                arc                    // of a circle
 	problems           []widget.LayoutProblem // of the last layout
 	accessibilityLabel string
 }
@@ -336,8 +337,13 @@ func (b *BoxWidget) Layout(ctx widget.Context, constraints geometry.Constraints)
 	switch b.kind {
 	case kindStack:
 		return b.layoutStack(ctx, constraints)
+	case kindDock:
+		return b.layoutDock(ctx, constraints)
 	case kindGrid:
 		return b.layoutGrid(ctx, constraints)
+	}
+	if b.ResolvedDirection() == DirectionCircle {
+		return b.layoutCircle(ctx, constraints)
 	}
 	return b.layoutFlex(ctx, constraints, axis(b.ResolvedDirection() == DirectionHorizontal))
 }

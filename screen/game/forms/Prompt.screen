@@ -2,19 +2,18 @@
 Row {
     property key
     property text
-    gap: 10
+    gap: 12
     align: center
-    padding: [14, 8]
-    radius: 10
-    background: "#101418d0"
+    padding: [8, 8, 16, 8]
+    radius: 4
+    background: "#061B2Ac7"
 
     Row {
-        padding: [8, 2]
-        radius: 5
-        border: 1
-        borderColor: "#ffffff80"
+        padding: [10, 4]
+        radius: 3
+        background: "#FFF3D9"
 
-        Text { text: key; style: label; color: "#ffffff" }
+        Text { text: key; style: label; color: "#061B2A" }
     }
-    Text { text: text; color: "#ffffff" }
+    Text { text: text; color: "#FFF3D9" }
 }

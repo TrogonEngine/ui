@@ -222,7 +222,7 @@ func open(name string, forms bool) (*designer.Editor, error) {
 func options(name string, forms bool) screen.Options {
 	files := os.DirFS(filepath.Dir(name))
 	if forms {
-		files = game.Files(files)
+		return screen.Options{Files: game.Files(files), Look: game.Look()}
 	}
 	return screen.Options{Files: files}
 }
