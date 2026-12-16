@@ -880,8 +880,8 @@ func TestFocusable_VisibleAndEnabled(t *testing.T) {
 func TestA11y_Role(t *testing.T) {
 	tf := textfield.New()
 
-	if tf.AccessibleRole() != a11y.RoleTextField {
-		t.Errorf("role = %v, want RoleTextField", tf.AccessibleRole())
+	if tf.AccessibilityRole() != a11y.RoleTextField {
+		t.Errorf("role = %v, want RoleTextField", tf.AccessibilityRole())
 	}
 }
 
@@ -891,16 +891,16 @@ func TestA11y_Label(t *testing.T) {
 		textfield.A11yLabel("Email address"),
 	)
 
-	if tf.AccessibleLabel() != "Email address" {
-		t.Errorf("label = %q, want %q", tf.AccessibleLabel(), "Email address")
+	if tf.AccessibilityLabel() != "Email address" {
+		t.Errorf("label = %q, want %q", tf.AccessibilityLabel(), "Email address")
 	}
 }
 
 func TestA11y_LabelFallsBackToPlaceholder(t *testing.T) {
 	tf := textfield.New(textfield.Placeholder("Enter email"))
 
-	if tf.AccessibleLabel() != "Enter email" {
-		t.Errorf("label = %q, want %q", tf.AccessibleLabel(), "Enter email")
+	if tf.AccessibilityLabel() != "Enter email" {
+		t.Errorf("label = %q, want %q", tf.AccessibilityLabel(), "Enter email")
 	}
 }
 
@@ -910,7 +910,7 @@ func TestA11y_PasswordValueMasked(t *testing.T) {
 		textfield.InputTypeOpt(textfield.TypePassword),
 	)
 
-	val := tf.AccessibleValue()
+	val := tf.AccessibilityValue()
 	if val == "secret" {
 		t.Error("password accessible value should be masked")
 	}

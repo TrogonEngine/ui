@@ -53,7 +53,9 @@ func (r *Renderer) plan(l *layout, effects []Effect, scale float32) *plan {
 			r.field.steep = true
 			s = p.custom(e)
 		default:
-			continue
+			if s = p.alive(r, e, filled); s == nil {
+				continue
+			}
 		}
 		p.steps = append(p.steps, s)
 	}
@@ -63,11 +65,38 @@ func (r *Renderer) plan(l *layout, effects []Effect, scale float32) *plan {
 	return p
 }
 
+// alive plans the effects that fill the letters, the air around them, or all.
+func (p *plan) alive(r *Renderer, e Effect, filled bool) step {
+	switch e := e.(type) {
+	case Trace:
+		return p.trace(r, e)
+	case Wipe:
+		return p.wipe(r, e)
+	case Liquid:
+		return p.liquid(r, e)
+	case Particles:
+		return p.particles(r, e)
+	case Veil:
+		return p.veil(r, e)
+	case Flame:
+		return p.flame(r, e, filled)
+	case Lightning:
+		return p.lightning(r, e)
+	case Echo:
+		return p.echo(r, e)
+	case Pixelate:
+		return p.pixelate(r, e)
+	}
+	return nil
+}
+
 // onFace reports whether an effect paints on the letters and nowhere else.
 func onFace(e Effect) bool {
 	switch e := e.(type) {
-	case Fill, Pattern, Shine, Bevel:
+	case Fill, Pattern, Shine, Bevel, Wipe, Liquid:
 		return true
+	case Particles:
+		return e.Inner
 	case Outline:
 		return e.Offset+e.Width <= 0
 	case Shadow:
@@ -87,7 +116,7 @@ func behind(e Effect) bool {
 		return !e.Inner
 	case Glow:
 		return !e.Inner
-	case Extrude:
+	case Extrude, Flame:
 		return true
 	}
 	return false
@@ -100,7 +129,7 @@ func withFill(effects []Effect) []Effect {
 	at, found := -1, false
 	for _, e := range effects {
 		switch e.(type) {
-		case Move, Reveal:
+		case Move, Reveal, Rough:
 			continue
 		case Fill:
 			found = true
@@ -153,6 +182,9 @@ func (p *plan) joinFace(c *canvas, y int) {
 			}
 			if f.alpha != nil {
 				a *= f.alpha[near[x]]
+			}
+			if f.bright != nil {
+				c.face[x].light(&pixel{1, 1, 1, 1}, f.bright[near[x]])
 			}
 			c.face[x].join(&c.row[x], a)
 		}
@@ -999,18 +1031,7 @@ func (p *plan) shine(r *Renderer, e Shine) step {
 	f, s := p.field, p.faceShader(r, e.Paint)
 	ink := p.letters.ink
 	dx, dy := direction(e.Angle)
-	lo, hi := float32(math.MaxFloat32), float32(-math.MaxFloat32)
-	for i := range 4 {
-		x, y := ink.Min.X, ink.Min.Y
-		if i&1 != 0 {
-			x = ink.Max.X
-		}
-		if i&2 != 0 {
-			y = ink.Max.Y
-		}
-		v := float32(x)*dx + float32(y)*dy
-		lo, hi = min(lo, v), max(hi, v)
-	}
+	lo, hi := across(ink, dx, dy)
 	width := or(e.Width*p.scale, float32(ink.Dy()))
 	middle := lerp(lo, hi, e.At)
 	if e.Every > 0 {

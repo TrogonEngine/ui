@@ -405,6 +405,23 @@ func TestDraw_WithRows(t *testing.T) {
 	}
 }
 
+func TestDraw_Icons(t *testing.T) {
+	root := makeTestTree()
+	var at []geometry.Rect
+	w := New(Root(root), ItemHeight(24), IndentWidth(14), SelectedNodeID(root.Children[0].ID), PaintIcon(20, func(_ widget.Canvas, b geometry.Rect, s RowPaintState) {
+		if s.Selected != (s.Node == root.Children[0]) {
+			t.Errorf("%s has the wrong state", s.Node.Label)
+		}
+		at = append(at, b)
+	}))
+	ctx := makeCtx()
+	layoutAndBounds(w, ctx, 250, 400)
+	w.Draw(ctx, &mockCanvas{})
+	if len(at) != w.RowCount() || at[0] != geometry.NewRect(14, 0, 20, 24) || at[1] != geometry.NewRect(28, 24, 20, 24) {
+		t.Errorf("icons are at %v", at)
+	}
+}
+
 func TestDraw_InvisibleWidget(t *testing.T) {
 	w := New(Root(makeTestTree()))
 	w.SetVisible(false)

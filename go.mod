@@ -8,7 +8,7 @@ require (
 	github.com/gogpu/gputypes v0.9.2
 	github.com/trogonengine/canvas v0.1.0-alpha.1
 	github.com/trogonengine/gpu v0.0.0-20261215163710-fbc50f2bd0f4
-	github.com/trogonengine/platform v0.56.1-0.20261215163738-7d478b9e61bc
+	github.com/trogonengine/platform v0.56.1-0.20261215210603-f1a72efccca9
 	golang.org/x/image v0.45.0
 )
 

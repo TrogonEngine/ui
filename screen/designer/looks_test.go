@@ -6,11 +6,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/textfx"
 	"github.com/trogonengine/ui/textfx/looks"
-	"github.com/trogonengine/ui/uitest"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -20,7 +18,7 @@ func openLooks(t *testing.T, name, text string) *Editor {
 	t.Helper()
 	lib := screen.NewLibrary()
 	for _, name := range []string{"Brass", "Tin"} {
-		lib.RegisterLook(looks.Look{Name: name, Doc: "A test look.", Effects: func(size float32) []textfx.Effect {
+		lib.RegisterLook(looks.Look{Name: name, Doc: "A test look.", Make: func(size float32, _ looks.Settings) []textfx.Effect {
 			return []textfx.Effect{textfx.Outline{Width: size / 10}, textfx.Fill{Paint: textfx.Solid(widget.ColorRed)}}
 		}})
 	}
@@ -71,26 +69,16 @@ func TestUnfoldLook(t *testing.T) {
 
 func TestLookPanels(t *testing.T) {
 	w := show(t, openLooks(t, "a.screen", `Column { Text { text: "a"; Brass { } }; Divider { } }`))
-	texts := func() []string {
-		palette, canvas, ctx := NewPalette(w.ed, Style{}), &uitest.MockCanvas{}, widget.NewContext()
-		size := palette.Layout(ctx, geometry.Tight(geometry.Sz(230, 2000)))
-		palette.(interface{ SetBounds(geometry.Rect) }).SetBounds(geometry.FromPointSize(geometry.Point{}, size))
-		palette.Draw(ctx, canvas)
-		all := make([]string, 0, len(canvas.Texts))
-		for _, c := range canvas.Texts {
-			all = append(all, c.Text)
-		}
-		return all
-	}
+	palette := func() []string { return texts(NewPalette(w.ed, Style{})) }
 	w.ed.Select(at(w.ed, 0, 0))
-	all := texts()
-	names := []string{"Looks", "Brass", "Effects", "Glow", "Tin", "Widgets", "Slider"}
-	order := make([]int, 0, len(names))
-	for _, name := range names {
+	all := palette()
+	order := make([]int, 0, 8)
+	for _, name := range []string{"Search", "Effects", "Glow", "Tin", "Layout", "Text and media", "Controls", "Slider"} {
 		order = append(order, slices.Index(all, name))
 	}
-	// A form with the name of a look is one among the effects, once.
-	if order[0] != 0 || !slices.IsSorted(order) || strings.Count(strings.Join(all, " "), "Tin") != 1 {
+	// A form with the name of a look is one among the effects, once. Looks are in
+	// the inspector.
+	if order[0] != 0 || !slices.IsSorted(order) || strings.Count(strings.Join(all, " "), "Tin") != 1 || slices.Contains(all, "Brass") {
 		t.Errorf("the palette has %v", all)
 	}
 	own, common := w.ed.Props(at(w.ed, 0, 0))
@@ -103,8 +91,8 @@ func TestLookPanels(t *testing.T) {
 	w.Frame()
 	w.draw(t, "looks")
 	w.ed.Select(at(w.ed, 1))
-	if slices.Contains(texts(), "Looks") {
-		t.Error("looks are offered without a text")
+	if slices.Contains(palette(), "Effects") {
+		t.Error("effects are offered without a text")
 	}
 	if err := w.ed.Add("Brass {}"); err == nil {
 		t.Error("a look goes into a column")

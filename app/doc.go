@@ -37,6 +37,14 @@
 //	// Each frame, the host calls:
 //	uiApp.Frame()
 //
+// # Scale
+//
+// The interface grows and shrinks as a whole. A unit of the layout is as many
+// pixels as the scale of the display, times the text size that the person chose
+// in the system ([WithSystemTextSize]), times what the program sets with
+// [WithScale] and [App.SetScale]. Widgets never see any of it: a larger scale is
+// a smaller window to them.
+//
 // # Headless Mode
 //
 // When no providers are supplied, the App operates in headless mode.

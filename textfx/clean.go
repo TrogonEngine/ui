@@ -187,7 +187,8 @@ func cleanWhole(e Effect) Effect {
 		if e.Delay == 0 {
 			e.Delay = 0.1
 		}
-		if e.Size != 0 && e.Motion <= Breathe {
+		e.Every = max(e.Every, 0)
+		if e.Size != 0 && e.Motion <= Flip {
 			return e
 		}
 	case Reveal:
@@ -213,9 +214,94 @@ func cleanWhole(e Effect) Effect {
 		if e.Height > 0 && e.Opacity > 0 {
 			return e
 		}
+	case Rough:
+		if e.Size < 0 {
+			return nil
+		}
+		e.Size, e.Scale = length(or(e.Size, 1.5)), max(length(or(e.Scale, 8)), 1)
+		e.Speed = num(e.Speed, 0, maxSpeed, 0)
+		return e
 	case Func:
 		e.Reach = length(e.Reach)
 		if e.Color != nil {
+			return e
+		}
+	default:
+		return cleanAlive(e)
+	}
+	return nil
+}
+
+// rate returns a speed that is 1 without a number, and 0 below it.
+func rate(v float32) float32 { return num(or(v, 1), 0, maxSpeed, 1) }
+
+// cleanAlive cleans the effects that show a part of the text, or copies of it.
+func cleanAlive(e Effect) Effect {
+	switch e := e.(type) {
+	case Trace:
+		e.Amount, e.Width, e.Paint = part(e.Amount), length(or(e.Width, 2)), cleanPaint(e.Paint)
+		return e
+	case Wipe:
+		e.Amount, e.Angle, e.Soft, e.Paint = part(e.Amount), angle(e.Angle), length(e.Soft), cleanPaint(e.Paint)
+		if e.Amount > 0 {
+			return e
+		}
+	case Liquid:
+		e.Level, e.Wave, e.Speed = part(e.Level), length(or(e.Wave, 3)), rate(e.Speed)
+		e.Foam, e.Paint = length(e.Foam), cleanPaint(e.Paint)
+		if e.Level > 0 {
+			return e
+		}
+	case Echo:
+		if e.Count == 0 {
+			e.Count = 4
+		}
+		e.Count = min(e.Count, 16)
+		e.X, e.Y, e.Grow = offset(e.X), offset(e.Y), num(e.Grow, -90, 100, 0)
+		e.Fade, e.Speed, e.Paint = part(or(e.Fade, 0.4)), speed(e.Speed), cleanPaint(e.Paint)
+		if e.Count > 0 && e.Fade < 1 && (e.X != 0 || e.Y != 0 || e.Grow != 0) {
+			return e
+		}
+	case Pixelate:
+		if e.Size = length(or(e.Size, 6)); e.Size > 0 {
+			return e
+		}
+	default:
+		return cleanAir(e)
+	}
+	return nil
+}
+
+// cleanAir cleans the effects that fill the air around the letters.
+func cleanAir(e Effect) Effect {
+	switch e := e.(type) {
+	case Particles:
+		e.Amount, e.Size = part(or(e.Amount, 0.5)), length(or(e.Size, 3))
+		e.Reach, e.Speed = length(or(e.Reach, 24)), rate(e.Speed)
+		e.Paint = cleanPaint(e.Paint)
+		if e.Amount > 0 && e.Size > 0 && e.Grain <= Petals {
+			e.Size = max(e.Size, 0.5)
+			return e
+		}
+	case Veil:
+		e.Amount, e.Size, e.Speed = part(e.Amount), length(or(e.Size, 1.5)), rate(e.Speed)
+		e.Paint = cleanPaint(e.Paint)
+		if e.Amount > 0 && e.Size > 0 {
+			e.Size = max(e.Size, 0.5)
+			return e
+		}
+	case Flame:
+		e.Height, e.Heat, e.Speed = length(or(e.Height, 24)), part(e.Heat), rate(e.Speed)
+		e.Paint = cleanPaint(e.Paint)
+		if e.Height > 0 {
+			return e
+		}
+	case Lightning:
+		e.Reach, e.Width = length(or(e.Reach, 16)), length(or(e.Width, 1.5))
+		e.Width = min(e.Width, e.Reach/3)
+		e.Amount, e.Speed = part(or(e.Amount, 0.5)), rate(e.Speed)
+		e.Paint = cleanPaint(e.Paint)
+		if e.Reach > 0 && e.Width > 0 && e.Amount > 0 {
 			return e
 		}
 	}
@@ -247,11 +333,38 @@ func Animated(effects []Effect) bool {
 			if e.Speed > 0 {
 				return true
 			}
+		case Rough:
+			if e.Speed > 0 {
+				return true
+			}
 		case Func:
 			if e.Animated {
 				return true
 			}
+		default:
+			if alive(e) {
+				return true
+			}
 		}
+	}
+	return false
+}
+
+// alive reports whether one of the effects of [cleanAlive] moves.
+func alive(e Effect) bool {
+	switch e := e.(type) {
+	case Liquid:
+		return e.Speed > 0 && e.Wave > 0 && e.Level < 1
+	case Particles:
+		return e.Speed > 0
+	case Veil:
+		return e.Speed > 0
+	case Flame:
+		return e.Speed > 0
+	case Lightning:
+		return e.Speed > 0
+	case Echo:
+		return e.Speed != 0
 	}
 	return false
 }
@@ -276,6 +389,20 @@ func paintOf(e Effect) Paint {
 	case Bevel:
 		return e.Mirror
 	case Dissolve:
+		return e.Paint
+	case Trace:
+		return e.Paint
+	case Wipe:
+		return e.Paint
+	case Liquid:
+		return e.Paint
+	case Veil:
+		return e.Paint
+	case Flame:
+		return e.Paint
+	case Lightning:
+		return e.Paint
+	case Echo:
 		return e.Paint
 	}
 	return Paint{}

@@ -98,6 +98,12 @@ func (p *Popover) LayoutFlex(horizontal bool) widget.Flex {
 	return widget.LayoutFlexOf(p.cfg.trigger, horizontal)
 }
 
+// SetBounds places the trigger, which covers the whole widget.
+func (p *Popover) SetBounds(b geometry.Rect) {
+	p.WidgetBase.SetBounds(b)
+	setTriggerBounds(p.cfg.trigger, b)
+}
+
 // Draw renders the trigger widget. The popover content is drawn by the
 // overlay stack, not as part of this widget's draw call.
 func (p *Popover) Draw(ctx widget.Context, canvas widget.Canvas) {
@@ -105,7 +111,8 @@ func (p *Popover) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 	if p.cfg.trigger != nil {
-		p.cfg.trigger.Draw(ctx, canvas)
+		widget.StampScreenOrigin(p.cfg.trigger, canvas)
+		widget.DrawChild(p.cfg.trigger, ctx, canvas)
 	}
 }
 
@@ -410,6 +417,12 @@ func (oc *overlayContent) SetBounds(bounds geometry.Rect) {
 		if setter, ok := oc.content.(interface{ SetBounds(geometry.Rect) }); ok {
 			setter.SetBounds(bounds)
 		}
+	}
+}
+
+func setTriggerBounds(w widget.Widget, b geometry.Rect) {
+	if s, ok := w.(interface{ SetBounds(geometry.Rect) }); ok {
+		s.SetBounds(b)
 	}
 }
 

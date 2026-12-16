@@ -116,6 +116,7 @@ type layout struct {
 	now     float64
 	color   widget.Color
 	size    geometry.Size // in points
+	fine    int           // pixels that make one of the display, each way
 	mixes   *mixes
 }
 

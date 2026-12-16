@@ -402,6 +402,41 @@ func (p CounterPainter) PaintCounter(canvas widget.Canvas, state *CounterPaintSt
 
 ---
 
+## Scale and Text Size
+
+All lengths in the toolkit are units, not pixels: of the layout, of a font size and of a pointer position. A unit has as many pixels as
+
+    display scale × text size of the system × scale of the program
+
+The first two are applied without your doing. The third is yours, such as for an options menu:
+
+```go
+uiApp := app.New(
+    app.WithWindowProvider(gogpuApp),
+    app.WithPlatformProvider(gogpuApp), // also tells the text size of the system
+    app.WithEventSource(gogpuApp.EventSource()),
+    app.WithScale(1.25),                // at the start
+)
+
+slider.New(
+    slider.Min(0.75), slider.Max(2), slider.Step(0.25),
+    slider.Value(uiApp.Scale()),
+    slider.OnCommit(uiApp.SetScale),    // while the window is open
+)
+```
+
+The whole interface changes, not only the texts, as a page does when a browser zooms. The layout gets a window with fewer units, so let it react to that: wrap rows, put long content in a scroll view. Apply a slider when it is let go (`OnCommit`), as it moves away under the pointer while the interface grows.
+
+- `App.SetScale` keeps the scale between 0.5 and 4. `App.Scale` returns it.
+- `app.WithSystemTextSize(false)` ignores the system's text size, for a program with a setting of its own.
+- `App.Zoom` is both together. You need it only for positions that you take from the platform yourself, such as in a hit-test callback of a window without a frame: divide them by the zoom before you compare them with the bounds of a widget.
+- `offscreen.Window` gets the scale of the display in `Resize`, and ignores the system's text size unless an option turns it on. Its `SetScale` works as in any window.
+- A widget that allocates textures of its own gets the pixels of a unit from `ctx.Scale()`.
+
+Try it with `go run ./examples/gallery -scale 1.5`.
+
+---
+
 ## Examples
 
 The `examples/` directory contains working applications:
