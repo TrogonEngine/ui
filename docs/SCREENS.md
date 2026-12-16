@@ -483,6 +483,8 @@ for _, layer := range ui.Layers() { // a frame on the graphics card
 }
 ```
 
+`Layers` says only once that a picture has changed, so draw or upload what every call returns. Package `screenui` of `github.com/trogonengine/render` does both steps in the engine, and has the code that connects the two.
+
 `glass.Shader` is WGSL, and its documentation lists the bindings. It needs a copy of the frame, with mipmaps for a wide blur.
 
 In a file, `style: panel` and `style: plate` are glass if the style is, and `GlassPane { preset: prism; blur: 1; radius: 20 }` is a container with a glass of its own. Glass shows the game and the screens below, but not other widgets of its own screen.
