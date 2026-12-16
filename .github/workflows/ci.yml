@@ -33,7 +33,9 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macos-latest is paused since 2026-12-15: GitHub has too few macOS machines,
+        # and most jobs ended without getting one. Add it back here to turn it on.
+        os: [ubuntu-latest, windows-latest]
         go-version: ['1.25']
 
     steps:
@@ -70,7 +72,9 @@ jobs:
       # Windows runs when this was on).
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macos-latest is paused since 2026-12-15: GitHub has too few macOS machines,
+        # and most jobs ended without getting one. Add it back here to turn it on.
+        os: [ubuntu-latest, windows-latest]
         go-version: ['1.25']
 
     steps:
