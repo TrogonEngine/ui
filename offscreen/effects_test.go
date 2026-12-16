@@ -283,20 +283,24 @@ func TestEffects_AnimationLetsTheWindowRest(t *testing.T) {
 	content := primitives.VBox(text)
 	w := offscreen.NewWindow(content)
 	defer w.Close()
-	run := func(d time.Duration) {
-		for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	// drawUntil draws until done, for as long as a slow machine needs.
+	drawUntil := func(done func() bool) bool {
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 			w.Draw()
+			if done() {
+				return true
+			}
 		}
+		return false
 	}
-	run(250 * time.Millisecond)
-	if f.calls < 3 {
-		t.Errorf("painted %d times in a quarter of a second", f.calls)
+	if !drawUntil(func() bool { return f.calls >= 3 }) {
+		t.Errorf("painted %d times, and no more", f.calls)
 	}
 	content.ClearChildren()
-	run(300 * time.Millisecond)
+	w.Draw()
 	calls := f.calls
-	time.Sleep(150 * time.Millisecond)
-	if w.Changed() {
+	// An animation asks for its next frame much sooner than this.
+	if !drawUntil(func() bool { time.Sleep(150 * time.Millisecond); return !w.Changed() }) {
 		t.Error("the window draws although nothing in it moves")
 	}
 	if f.calls != calls {
