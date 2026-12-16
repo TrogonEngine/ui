@@ -6,11 +6,11 @@ Desktop widgets, layout and GPU rendering in Go. Studio and the game screens of 
 
 ## Install
 
+**Requirements:** Go 1.27 or newer
+
 ```sh
 go get github.com/trogonengine/ui@main
 ```
-
- Needs Go 1.27 or later.
 
 ## Try it
 
