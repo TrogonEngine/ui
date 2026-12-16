@@ -15,12 +15,12 @@ Then change a file and save it. Esc opens the menu, with the styles and the part
 | `ui/hud.screen` | Which parts there are, and where | shows at once |
 | `ui/Visor.screen`, `ui/Compass.screen`, `ui/Depth.screen` | A part each, made of shapes and texts | shows at once |
 | `ui/night.style` | Colors of a style | shows at once |
-| `look.go` | The style `visor`, with the brackets on its plates | starts the game again |
-| `sonar.go` | A widget that files cannot describe | starts the game again |
-| `dive.go` | The values that the HUD shows | starts the game again |
-| `view.go` | The window, its keys and a picture of the sea in place of a game | starts the game again |
+| `look.go` | The style `visor`, with the brackets on its plates | shows in about two seconds |
+| `sonar.go` | A widget that files cannot describe | shows in about two seconds |
+| `dive.go` | The values that the HUD shows | shows in about two seconds |
+| `view.go` | The window, its keys and a picture of the sea in place of a game | shows in about two seconds |
 
-The game goes on where it was after a start: see `save` and `load` in `main.go`.
+For the last four, the game is built again while the old one goes on, and the new one takes over where that is: see `save` and `load` in `main.go`, and package [hot](../../hot).
 
 ## Make a part
 

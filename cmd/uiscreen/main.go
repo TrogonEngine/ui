@@ -6,16 +6,16 @@
 //	uiscreen draw -o out.png menu.screen   draw a screen as a picture
 //	uiscreen fmt ui/*.screen               format files in place
 //	uiscreen docs                          print the reference of the format
-//	uiscreen run ./mygame [arguments]      run a program, and again after a change of its Go files
+//	uiscreen run ./mygame [arguments]      run a program, and build it again while it runs
 //
 // It does not know the program's values, so it shows their names instead.
 // With -game, files can use the forms of package screen/game.
 //
 // A program shows changes of screen files itself, with Watch. For its Go code,
-// run builds it when a Go file of its module is saved, and starts it in place
-// of the old one, which goes on if the new one does not build. A program that
-// wants to be where it was writes what it needs into the file that the
-// environment variable UISCREEN_STATE names, and reads it when it starts.
+// run builds it when a file that it is made of is saved, also one of another
+// module in go.work. With package hot, the new program goes on where the old
+// one is, and the old one ends when the new one has drawn. If the new one does
+// not build, the old one goes on.
 package main
 
 import (

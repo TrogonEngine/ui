@@ -23,8 +23,8 @@ type view struct {
 	last  time.Time
 	scale float32
 
-	save  func() // runs every second
-	since time.Duration
+	begin func() // before the first frame
+	end   func() // after each
 	err   string
 }
 
@@ -40,6 +40,10 @@ func (v *view) Layout(_ widget.Context, c geometry.Constraints) geometry.Size {
 }
 
 func (v *view) Draw(ctx widget.Context, canvas widget.Canvas) {
+	if v.last.IsZero() {
+		v.begin()
+	}
+	defer v.end()
 	now := ctx.Now()
 	if !v.last.IsZero() {
 		v.step(min(now.Sub(v.last), 100*time.Millisecond))
@@ -62,10 +66,6 @@ func (v *view) step(dt time.Duration) {
 		v.dive.step(dt)
 	}
 	v.ui.Step(dt)
-	if v.since += dt; v.since > time.Second {
-		v.since = 0
-		v.save()
-	}
 	if err := v.ui.Err(); err == nil {
 		v.err = ""
 	} else if err.Error() != v.err { // in a file that somebody is changing

@@ -280,15 +280,34 @@ To draw the `Gauge`s and `Crosshair`s of all screens in the style of the program
 |---|---|
 | A `.screen` file, also a form with `Shape`s | With `Watch`, the running program shows it |
 | A `.style` file, also one whose `base` is a style in Go | With `game.Options.Watch`, the running game shows it |
-| Go code, such as a `Type` with `Draw` or `Style.Custom` | `uiscreen run` builds the program and starts it again |
+| Go code, such as a `Type` with `Draw` or `Style.Custom` | `uiscreen run` builds the program, and the new one goes on where the old one was |
 
 ```
 go run github.com/trogonengine/ui/cmd/uiscreen run ./mygame -level 3
 ```
 
-It does so when a Go file of the program's module is saved. If the code does not build, the mistakes show in the terminal and the old program goes on. The window closes and opens again, so keep in Go what files cannot say, and give it properties for the numbers and colors that you try out.
+It does so when a file that the program is built from is saved: Go files, and others in it with `//go:embed`, such as shaders. Those of other modules count too if they are folders of yours, as `go.work` and `replace` name them, so a change in the engine also shows. If the code does not build, the mistakes show in the terminal and the old program goes on. Flags for the build go into the environment, such as `GOFLAGS=-tags=dev`.
 
-A program that wants to be where it was writes what it needs into the file that the environment variable `UISCREEN_STATE` names, and reads it when it starts. The file is empty at first. [examples/hud](../examples/hud/main.go) keeps its style, its HUD and the open menu so.
+With package [hot](../hot), the new program takes over while the old one still shows, where that one is at that moment. If the new one ends before its first frame, the old one goes on:
+
+```go
+again := hot.Start() // nil for a player, and then all of it does nothing
+
+// open the window, and load what takes long
+var s saved
+if again.Load(&s) {
+	// go on at s
+}
+again.Serve(hot.Options{Save: func() any { return saved{level, menu} }, Quit: window.Quit, Wake: window.RequestRedraw})
+
+again.Frame() // after each frame
+```
+
+`saved` is a type of yours that `encoding/json` can write. A program that cannot run twice at a time, such as one that locks its saved games, sets `Alone`, and the window closes before the new one opens. Without the package, the program is stopped and started from the beginning.
+
+The new program has a window of its own. The desktop decides where it is, and it can take the keyboard from your editor. [examples/hud](../examples/hud/main.go) keeps its size, its style, its HUD and the open menu.
+
+In an engine, call `Frame` in a system of each frame once the window has shown one, and give `App.RequestQuit` as `Quit`.
 
 ## Editing
 

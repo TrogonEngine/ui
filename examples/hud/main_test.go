@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -19,7 +20,7 @@ func start(t *testing.T) (*view, *game.UI) {
 		t.Fatal(err)
 	}
 	v := newView(ui, d)
-	v.save = func() {}
+	v.begin, v.end = func() {}, func() {}
 	v.frame(1280, 720)
 	return v, ui
 }
@@ -62,7 +63,6 @@ func TestScreens(t *testing.T) {
 // The menu opens with a key, pauses the game, and all of it comes back after
 // the program has been built anew.
 func TestRestart(t *testing.T) {
-	t.Setenv("UISCREEN_STATE", filepath.Join(t.TempDir(), "state"))
 	v, ui := start(t)
 	v.step(5 * time.Second)
 	if err := ui.SetStyle("night"); err != nil {
@@ -77,10 +77,17 @@ func TestRestart(t *testing.T) {
 	if v.dive.time != was {
 		t.Error("the game goes on behind the menu")
 	}
-	save(ui, v.dive)
+	text, err := json.Marshal(save(ui, v.dive, 1280, 720))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s saved
+	if err := json.Unmarshal(text, &s); err != nil {
+		t.Fatal(err)
+	}
 
 	v, ui = start(t)
-	load(ui, v.dive)
+	load(ui, v.dive, s)
 	if v.dive.time != was || ui.Style() != "night" || ui.Top() != "pause" {
 		t.Errorf("after a restart it is at %v with %q and %q", v.dive.time, ui.Style(), ui.Top())
 	}

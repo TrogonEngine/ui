@@ -6,8 +6,8 @@
 //     A saved change shows at once.
 //   - ui/night.style: colors of a style. A saved change shows at once.
 //   - look.go and sonar.go: a style and a widget in Go, for all that files
-//     cannot say. "uiscreen run" builds and starts the game again after a
-//     change, and it goes on where it was.
+//     cannot say. After a change "uiscreen run" builds the game again, and
+//     the new one goes on where the old one was. See package hot.
 //
 // Run it from the root of the repository, and change any of these files:
 //
@@ -18,7 +18,6 @@ package main
 
 import (
 	"embed"
-	"encoding/json"
 	"flag"
 	"image/png"
 	"io/fs"
@@ -33,6 +32,7 @@ import (
 	"github.com/trogonengine/ui/app"
 	"github.com/trogonengine/ui/desktop"
 	"github.com/trogonengine/ui/glass"
+	"github.com/trogonengine/ui/hot"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/screen/game"
 )
@@ -78,7 +78,10 @@ func newUI(files fs.FS, d *dive, quit func()) (*game.UI, error) {
 
 func run(folder, picture string) error {
 	d := newDive()
-	win := gogpu.NewApp(gogpu.DefaultConfig().WithTitle("A HUD of your own").WithSize(1280, 720))
+	again := hot.Start() // nil for a player, and then it does nothing
+	before := saved{Width: 1280, Height: 720}
+	again.Load(&before) // for the size of the window
+	win := gogpu.NewApp(gogpu.DefaultConfig().WithTitle("A HUD of your own").WithSize(before.Width, before.Height))
 	ui, err := newUI(files(folder), d, win.Quit)
 	if err != nil {
 		return err
@@ -97,29 +100,38 @@ func run(folder, picture string) error {
 		return f.Close()
 	}
 
-	load(ui, d)
-	v.save = func() { save(ui, d) }
 	window := app.New(app.WithWindowProvider(win), app.WithPlatformProvider(win), app.WithEventSource(win.EventSource()))
 	window.SetRoot(v)
+	again.Serve(hot.Options{
+		Save: func() any { w, h := win.Size(); return save(ui, d, w, h) },
+		Quit: win.Quit, Wake: win.RequestRedraw,
+	})
+	v.begin = func() { // the window is open, and the old program goes on until now
+		var s saved
+		if again.Load(&s) {
+			load(ui, d, s)
+		}
+	}
+	v.end = again.Frame
 	return desktop.Run(win, window)
 }
 
 // saved is what the program wants to have again after "uiscreen run" has
 // built it anew. A game also saves the first three with its settings.
 type saved struct {
-	Style string
-	Glass glass.Adjust
-	HUD   game.HUD
-	Time  time.Duration
-	Menu  string
+	Style         string
+	Glass         glass.Adjust
+	HUD           game.HUD
+	Time          time.Duration
+	Menu          string
+	Width, Height int
 }
 
-func load(ui *game.UI, d *dive) {
-	text, err := os.ReadFile(os.Getenv("UISCREEN_STATE"))
-	var s saved
-	if err != nil || json.Unmarshal(text, &s) != nil {
-		return // it starts for the first time
-	}
+func save(ui *game.UI, d *dive, width, height int) saved {
+	return saved{ui.Style(), ui.Glass(), ui.HUD(), d.time, ui.Top(), width, height}
+}
+
+func load(ui *game.UI, d *dive, s saved) {
 	d.step(s.Time)
 	for _, err := range []error{ui.SetStyle(s.Style), ui.SetGlass(s.Glass), ui.SetHUD(s.HUD)} {
 		if err != nil { // such as a style that is gone
@@ -129,22 +141,5 @@ func load(ui *game.UI, d *dive) {
 	if s.Menu != "" {
 		_ = ui.Open(s.Menu)
 	}
-}
-
-// save writes all at once, as the program can end at any time.
-func save(ui *game.UI, d *dive) {
-	name := os.Getenv("UISCREEN_STATE")
-	if name == "" {
-		return
-	}
-	text, err := json.Marshal(saved{ui.Style(), ui.Glass(), ui.HUD(), d.time, ui.Top()})
-	if err == nil {
-		err = os.WriteFile(name+".new", text, 0o600)
-	}
-	if err == nil {
-		err = os.Rename(name+".new", name)
-	}
-	if err != nil {
-		log.Print(err)
-	}
+	ui.Step(time.Second) // it is open already, so nothing fades in
 }
