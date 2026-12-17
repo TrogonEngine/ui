@@ -363,9 +363,9 @@ Package `screen/designer` is that editor as a widget, for other programs. It kee
 
 ### Reorder menu entries and list items
 
-Select a **Dropdown**, **Radio**, **ListView** or **GridView** on the canvas. Choose **Reorder** or press **Enter**, then drag an entry to its new position. The line shows where it will land. Scroll the menu to reach more items. Release outside the rows or press **Esc** to cancel a drag. Choose **Done** to close the menu.
+Drag a row in a **ListView**, a tile in a **GridView** or an option in a **Radio** group directly on the canvas. For a **Dropdown**, click the field to expand it and drag its entries in place. The line marks the drop position. Release outside the choices or press **Esc** to cancel. To move the entire widget, hold **Shift** as you start dragging.
 
-Use **Up** and **Down** to pick an entry and **Alt+Up** or **Alt+Down** to move it. **Ctrl+Z** reverses one move, including its icon and numeric selection. The designer edits literal lists of two or more choices. For a live binding or a repeating **List**, change the order in the data source.
+Scroll over a list or grid to reach more entries. For keyboard editing, select the widget and press **Enter** to open the full list of choices. Use **Up** or **Down** to pick an entry and **Alt+Up** or **Alt+Down** to move it. **Ctrl+Z** reverses one move, including its icon and numeric selection. The designer edits literal lists of two or more choices. For a live binding or a repeating **List**, change the order in the data source.
 
 ### Add widgets
 

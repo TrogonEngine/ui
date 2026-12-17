@@ -21,40 +21,34 @@ type itemMenu struct {
 }
 
 const (
-	orderWidth = 96
-	orderHead  = 42
-	orderPad   = 8
+	orderHead = 42
+	orderPad  = 8
 )
 
-func (c *Canvas) orderButton(n *screen.Node) geometry.Rect {
-	if c.order != nil || len(c.ed.choices(n)) < 2 {
-		return geometry.Rect{}
+// Drop down from the actual control, or open upward near the bottom of
+// the canvas. No second menu or live game interaction is needed.
+func (c *Canvas) dropdownRows(b, control geometry.Rect) geometry.Rect {
+	above, below := control.Min.Y-b.Min.Y-4, b.Max.Y-control.Max.Y-4
+	n := min(8, len(c.ed.choices(c.order.node)), max(1, int(max(above, below)-2*orderPad)/rowHeight))
+	c.order.first = min(c.order.first, max(0, len(c.ed.choices(c.order.node))-n))
+	h := float32(n*rowHeight + 2*orderPad)
+	y := control.Max.Y + 4
+	if below < h && above > below {
+		y = control.Min.Y - 4 - h
 	}
-	b, r := c.Bounds().Expand(-4), c.shown(n)
-	if r.Intersection(b).IsEmpty() || b.Width() < orderWidth || b.Height() < orderHead+2*rowHeight+orderPad {
-		return geometry.Rect{}
-	}
-	x := max(b.Min.X, min(r.Min.X, b.Max.X-orderWidth))
-	y := r.Min.Y - 32
-	if y < b.Min.Y {
-		y = min(b.Max.Y-26, r.Max.Y+6)
-	}
-	return geometry.NewRect(x, y, orderWidth, 26)
-}
-
-func (c *Canvas) drawOrderButton(canvas widget.Canvas, button geometry.Rect) {
-	ink := c.highlight
-	canvas.DrawRoundRect(button, widget.Hex(0x1C2026), 5)
-	canvas.StrokeRoundRect(button, c.highlight, 5, 1)
-	named("ui-grip").paint(canvas, geometry.NewRect(button.Min.X+6, button.Min.Y, 16, button.Height()), 14, ink, ink)
-	button.Min.X += 28
-	canvas.DrawText("Reorder", button, rowFont, ink, true, widget.TextAlignLeft)
+	w := min(b.Width(), max(156, control.Width()))
+	x := max(b.Min.X, min(control.Min.X, b.Max.X-w))
+	y = max(b.Min.Y, min(y, b.Max.Y-h))
+	return geometry.NewRect(x+orderPad, y+orderPad, w-2*orderPad, h-2*orderPad)
 }
 
 // Keep rows in editor units, independently of Fit, preview DPI or zoom.
 func (c *Canvas) orderRows() geometry.Rect {
 	m := c.order
 	b := c.Bounds().Expand(-8)
+	if m.node.Type == typeDropdown {
+		return c.dropdownRows(b, c.shown(m.node))
+	}
 	n := min(8, len(c.ed.choices(m.node)), max(1, int(b.Height()-orderHead-orderPad)/rowHeight))
 	m.first = min(m.first, max(0, len(c.ed.choices(m.node))-n))
 	r := c.shown(m.node)
@@ -77,7 +71,10 @@ func (m *itemMenu) index(rows geometry.Rect, at geometry.Point) int {
 	return m.first + int((at.Y-rows.Min.Y)/rowHeight)
 }
 
-func orderBox(rows geometry.Rect) geometry.Rect {
+func (c *Canvas) orderBox(rows geometry.Rect) geometry.Rect {
+	if c.order.node.Type == typeDropdown {
+		return rows.Expand(orderPad)
+	}
 	box := rows.Expand(orderPad)
 	box.Min.Y = rows.Min.Y - orderHead
 	return box
@@ -91,24 +88,15 @@ func (c *Canvas) drawOrder(canvas widget.Canvas) {
 	m := c.order
 	items := c.ed.choices(m.node)
 	rows := c.orderRows()
-	box := orderBox(rows)
+	box := c.orderBox(rows)
 	on := widget.Hex(0xEAEFF4)
 	canvas.DrawRoundRect(box.TranslateXY(0, 3), widget.ColorBlack.WithAlpha(.32), 8)
 	canvas.DrawRoundRect(box, widget.Hex(0x20242A), 8)
 	canvas.StrokeRoundRect(box, on.WithAlpha(.24), 8, 1)
-	// Keep Done inside the menu. At narrow widths it may cover the
-	// entire selection, including the button that opened it.
-	done := orderDone(rows)
-	canvas.DrawRoundRect(done, c.highlight.WithAlpha(.14), 5)
-	canvas.DrawText("Done", done, rowFont, c.highlight, true, widget.TextAlignCenter)
-	title := geometry.NewRect(rows.Min.X+6, box.Min.Y, rows.Width()-70, orderHead)
 	end := m.first + int(rows.Height())/rowHeight
-	canvas.PushClip(title)
-	canvas.DrawText("Drag to reorder", title, rowFont, on, true, widget.TextAlignLeft)
-	if end-m.first < len(items) && title.Width() >= 158 {
-		canvas.DrawText(fmt.Sprintf("%d–%d / %d", m.first+1, end, len(items)), title, 11, on.WithAlpha(.7), false, widget.TextAlignRight)
+	if m.node.Type != typeDropdown {
+		c.drawOrderHeader(canvas, rows, box, on, end, len(items))
 	}
-	canvas.PopClip()
 	for i := m.first; i < end; i++ {
 		r := geometry.NewRect(rows.Min.X, rows.Min.Y+float32(i-m.first)*rowHeight, rows.Width(), rowHeight)
 		ink := on
@@ -159,7 +147,10 @@ func (c *Canvas) placeItem(target int) {
 
 func (c *Canvas) orderMouse(ctx widget.Context, e *event.MouseEvent) bool {
 	m := c.order
-	if m != nil && m.dragging {
+	if m == nil {
+		return false
+	}
+	if m.dragging {
 		m.target = m.index(c.orderRows(), e.GlobalPosition.Add(m.local))
 		if e.IsRelease() {
 			if pc, ok := ctx.(widget.PointerCapturer); ok {
@@ -171,20 +162,12 @@ func (c *Canvas) orderMouse(ctx widget.Context, e *event.MouseEvent) bool {
 		return true
 	}
 	if e.IsPress() && e.IsLeftButton() {
-		if m != nil {
-			c.pressOrderRow(ctx, e)
-			return true
-		}
-		b := c.orderButton(c.ed.Selected())
-		if !b.IsEmpty() && b.Contains(e.Position) {
-			ctx.RequestFocus(c)
-			c.toggleOrder()
-			return true
-		}
+		c.pressOrderRow(ctx, e)
+		return true
 	}
-	if b := c.orderButton(c.ed.Selected()); e.IsMove() && (m != nil || !b.IsEmpty() && b.Contains(e.Position)) {
+	if e.IsMove() {
 		cursor := widget.CursorPointer
-		if m != nil && c.orderRows().Contains(e.Position) {
+		if c.orderRows().Contains(e.Position) {
 			cursor = widget.CursorMove
 		}
 		ctx.SetCursor(cursor)
@@ -195,7 +178,7 @@ func (c *Canvas) orderMouse(ctx widget.Context, e *event.MouseEvent) bool {
 
 func (c *Canvas) pressOrderRow(ctx widget.Context, e *event.MouseEvent) {
 	rows := c.orderRows()
-	if orderDone(rows).Contains(e.Position) || !orderBox(rows).Contains(e.Position) {
+	if !c.orderBox(rows).Contains(e.Position) || c.order.node.Type != typeDropdown && orderDone(rows).Contains(e.Position) {
 		c.toggleOrder()
 		return
 	}
@@ -256,4 +239,17 @@ func (c *Canvas) orderKey(e *event.KeyEvent) bool {
 		return false
 	}
 	return true
+}
+
+func (c *Canvas) drawOrderHeader(canvas widget.Canvas, rows, box geometry.Rect, on widget.Color, end, count int) {
+	done := orderDone(rows)
+	canvas.DrawRoundRect(done, c.highlight.WithAlpha(.14), 5)
+	canvas.DrawText("Done", done, rowFont, c.highlight, true, widget.TextAlignCenter)
+	title := geometry.NewRect(rows.Min.X+6, box.Min.Y, rows.Width()-70, orderHead)
+	canvas.PushClip(title)
+	canvas.DrawText("Drag to reorder", title, rowFont, on, true, widget.TextAlignLeft)
+	if end-c.order.first < count && title.Width() >= 158 {
+		canvas.DrawText(fmt.Sprintf("%d–%d / %d", c.order.first+1, end, count), title, 11, on.WithAlpha(.7), false, widget.TextAlignRight)
+	}
+	canvas.PopClip()
 }

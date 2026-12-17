@@ -19,7 +19,8 @@ import (
 //   - Dragging moves it: to another place among its siblings, into another
 //     container, or freely in a Stack.
 //   - The handles change its width and height.
-//   - Reorder (Enter) opens literal choices for drag and drop or Alt+Up/Down.
+//   - Drag a literal row, tile or radio entry to reorder it. Shift moves
+//     the widget as a whole. Click a dropdown to rearrange its entries.
 //   - Arrow keys move it, Delete removes it, and Ctrl+Z, Y, C, X, V and D
 //     undo, redo, copy, cut, paste and duplicate.
 type Canvas struct {
@@ -46,6 +47,7 @@ type Canvas struct {
 
 // drag is a press that may become a move or a resize.
 type drag struct {
+	item   *itemDrag
 	handle handle
 	node   screen.Path
 	from   geometry.Point // on the screen
@@ -91,10 +93,13 @@ func (c *Canvas) redraw() {
 // Mount follows the editor.
 func (c *Canvas) Mount(ctx widget.Context) {
 	c.removeWatch = []func(){c.ed.OnChange(func() {
-		if c.order != nil && c.order.dragging {
+		if c.order != nil && c.order.dragging || c.drag != nil && c.drag.item != nil {
 			if pc, ok := ctx.(widget.PointerCapturer); ok {
 				pc.ReleasePointer(c)
 			}
+		}
+		if c.drag != nil && c.drag.item != nil {
+			c.drag = nil
 		}
 		c.order, c.hover = nil, nil
 		c.redraw()
@@ -200,6 +205,9 @@ func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) { //nolint:gocyc
 			canvas.StrokeRect(p, c.highlight, 1)
 		}
 	}
+	if c.drag != nil && c.drag.item != nil && c.drag.moved {
+		c.drawItemDrag(canvas, c.drag.item)
+	}
 	if c.order != nil {
 		c.drawOrder(canvas)
 	}
@@ -222,21 +230,13 @@ func (c *Canvas) drawLabel(canvas widget.Canvas, n *screen.Node, r geometry.Rect
 	if tag.Min.Y < c.Bounds().Min.Y {
 		tag = geometry.NewRect(r.Min.X, r.Max.Y+3, w, 18)
 	}
-	if button := c.orderButton(n); !button.IsEmpty() {
-		c.drawOrderButton(canvas, button)
-		tag = geometry.NewRect(button.Max.X+6, button.Min.Y+4, w, 18)
-		if tag.Max.X > c.Bounds().Max.X {
-			return
-		}
-	}
 	canvas.DrawRoundRect(tag, c.highlight, 3)
 	canvas.DrawText(text, tag, 11, c.labelInk, false, widget.TextAlignCenter)
 }
 
 // shown returns where a widget is drawn.
 func (c *Canvas) shown(n *screen.Node) geometry.Rect {
-	r := c.ed.Rect(n)
-	return geometry.FromPointSize(c.toCanvas(r.Min), geometry.Sz(r.Width()*c.scale, r.Height()*c.scale))
+	return c.canvasRect(c.ed.Rect(n))
 }
 
 func (c *Canvas) toCanvas(p geometry.Point) geometry.Point {
@@ -356,7 +356,7 @@ func (c *Canvas) Event(ctx widget.Context, ev event.Event) bool {
 		}
 		return c.mouse(ctx, e)
 	case *event.WheelEvent:
-		if !e.Modifiers().IsCtrl() && c.orderWheel(e) {
+		if !e.Modifiers().IsCtrl() && (c.orderWheel(e) || c.scrollChoices(e)) {
 			return true
 		}
 		if e.Modifiers().IsCtrl() {
@@ -367,11 +367,11 @@ func (c *Canvas) Event(ctx widget.Context, ev event.Event) bool {
 		if !ctx.IsFocused(c) || e.KeyType == event.KeyRelease {
 			return false
 		}
-		if c.order != nil && c.order.dragging {
+		if c.order != nil && c.order.dragging || c.drag != nil && c.drag.item != nil {
 			if e.Key != event.KeyEscape {
 				return true
 			}
-			c.order = nil
+			c.order, c.drag = nil, nil
 			c.redraw()
 			if pc, ok := ctx.(widget.PointerCapturer); ok {
 				pc.ReleasePointer(c)
@@ -409,13 +409,30 @@ func (c *Canvas) mouse(ctx widget.Context, e *event.MouseEvent) bool {
 		}
 		return true
 	case e.IsRelease() && c.drag != nil:
-		c.release()
+		c.releasePress(ctx, e)
 		return true
 	case e.IsLeave() && c.drag == nil && c.hover != nil:
 		c.hover = nil
 		c.redraw()
 	}
 	return false
+}
+
+func (c *Canvas) releasePress(ctx widget.Context, e *event.MouseEvent) {
+	d := c.drag
+	if pc, ok := ctx.(widget.PointerCapturer); ok {
+		pc.ReleasePointer(c)
+	}
+	if d.item != nil {
+		c.drag = nil
+		c.finishItemDrag(d, c.toScreen(e.GlobalPosition.Add(d.global)))
+		c.redraw()
+	} else {
+		c.release()
+		if n := c.ed.Selected(); !d.moved && d.handle == (handle{}) && len(c.ed.choices(n)) > 1 && n.Type == typeDropdown {
+			c.toggleOrder()
+		}
+	}
 }
 
 func (c *Canvas) handleAt(p geometry.Point) (handle, bool) {
@@ -433,6 +450,10 @@ func (c *Canvas) cursor(p geometry.Point) widget.CursorType {
 	h, ok := c.handleAt(p)
 	switch {
 	case !ok:
+		at := c.toScreen(p)
+		if c.ed.choiceLayout(c.ed.NodeAt(at)).hit(at) >= 0 {
+			return widget.CursorMove
+		}
 		return widget.CursorDefault
 	case h.y == 0:
 		return widget.CursorResizeEW
@@ -461,6 +482,12 @@ func (c *Canvas) press(e *event.MouseEvent) {
 		handle: h, node: path, from: c.toScreen(e.Position), rect: c.ed.Rect(n), merge: fmt.Sprint("drag ", drags),
 		x: float32(c.ed.value(n, "x").Num()), y: float32(c.ed.value(n, "y").Num()), global: e.Position.Sub(e.GlobalPosition),
 	}
+	if !ok && !e.Modifiers().IsShift() {
+		l := c.ed.choiceLayout(n)
+		if i := l.hit(c.drag.from); i >= 0 {
+			c.drag.item = &itemDrag{layout: l, source: i, at: c.drag.from}
+		}
+	}
 }
 
 func snap(v float32) float32 { return float32(math.Round(float64(v)/Grid)) * Grid }
@@ -481,6 +508,11 @@ func (c *Canvas) move(p geometry.Point) {
 		return
 	}
 	d.moved = true
+	if d.item != nil {
+		d.item.at = p
+		c.redraw()
+		return
+	}
 	n := c.ed.File().At(d.node)
 	if n == nil {
 		c.drag = nil
