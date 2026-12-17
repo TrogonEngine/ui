@@ -121,3 +121,29 @@ func TestCanvasReorder(t *testing.T) {
 		t.Errorf("undo: %s", w.ed.Text())
 	}
 }
+
+func TestOrderFitsCompactCanvas(t *testing.T) {
+	w := show(t, open(t, `GridView { items: ["A","B","C","D","E","F","G","H","I","J"] }`))
+	w.Window().HandleResize(960, 436)
+	w.ed.Select(at(w.ed))
+	w.draw(t, "")
+	c := w.canvas
+	click := func(r geometry.Rect) {
+		point := w.place(c.toScreen(r.Center()))
+		w.send(event.MousePress, point)
+		w.send(event.MouseRelease, point)
+	}
+	click(c.orderButton(w.ed.Selected()))
+	if c.order == nil {
+		t.Fatal("no item menu")
+	}
+	w.draw(t, "")
+	rows := c.orderRows()
+	if !c.Bounds().ContainsRect(orderBox(rows)) || !orderBox(rows).ContainsRect(orderDone(rows)) {
+		t.Fatal("clipped menu", rows, c.Bounds())
+	}
+	click(orderDone(rows))
+	if c.order != nil || w.ed.CanUndo() {
+		t.Fatal("Done did not close cleanly")
+	}
+}

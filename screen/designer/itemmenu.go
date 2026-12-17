@@ -22,12 +22,12 @@ type itemMenu struct {
 
 const (
 	orderWidth = 96
-	orderHead  = 36
+	orderHead  = 42
 	orderPad   = 8
 )
 
 func (c *Canvas) orderButton(n *screen.Node) geometry.Rect {
-	if len(c.ed.choices(n)) < 2 {
+	if c.order != nil || len(c.ed.choices(n)) < 2 {
 		return geometry.Rect{}
 	}
 	b, r := c.Bounds().Expand(-4), c.shown(n)
@@ -43,15 +43,12 @@ func (c *Canvas) orderButton(n *screen.Node) geometry.Rect {
 }
 
 func (c *Canvas) drawOrderButton(canvas widget.Canvas, button geometry.Rect) {
-	label, ink, back := "Reorder", c.highlight, widget.Hex(0x1C2026)
-	if c.order != nil {
-		label, ink, back = "Done", c.labelInk, c.highlight
-	}
-	canvas.DrawRoundRect(button, back, 5)
+	ink := c.highlight
+	canvas.DrawRoundRect(button, widget.Hex(0x1C2026), 5)
 	canvas.StrokeRoundRect(button, c.highlight, 5, 1)
 	named("ui-grip").paint(canvas, geometry.NewRect(button.Min.X+6, button.Min.Y, 16, button.Height()), 14, ink, ink)
 	button.Min.X += 28
-	canvas.DrawText(label, button, rowFont, ink, true, widget.TextAlignLeft)
+	canvas.DrawText("Reorder", button, rowFont, ink, true, widget.TextAlignLeft)
 }
 
 // Keep rows in editor units, independently of Fit, preview DPI or zoom.
@@ -80,20 +77,38 @@ func (m *itemMenu) index(rows geometry.Rect, at geometry.Point) int {
 	return m.first + int((at.Y-rows.Min.Y)/rowHeight)
 }
 
+func orderBox(rows geometry.Rect) geometry.Rect {
+	box := rows.Expand(orderPad)
+	box.Min.Y = rows.Min.Y - orderHead
+	return box
+}
+
+func orderDone(rows geometry.Rect) geometry.Rect {
+	return geometry.NewRect(rows.Max.X-52, rows.Min.Y-orderHead/2-13, 52, 26)
+}
+
 func (c *Canvas) drawOrder(canvas widget.Canvas) {
 	m := c.order
 	items := c.ed.choices(m.node)
 	rows := c.orderRows()
-	box := rows.Expand(orderPad)
-	box.Min.Y = rows.Min.Y - orderHead
+	box := orderBox(rows)
 	on := widget.Hex(0xEAEFF4)
 	canvas.DrawRoundRect(box.TranslateXY(0, 3), widget.ColorBlack.WithAlpha(.32), 8)
 	canvas.DrawRoundRect(box, widget.Hex(0x20242A), 8)
 	canvas.StrokeRoundRect(box, on.WithAlpha(.24), 8, 1)
-	title := geometry.NewRect(rows.Min.X+6, box.Min.Y, rows.Width()-12, orderHead)
-	canvas.DrawText("Drag to reorder", title, rowFont, on, true, widget.TextAlignLeft)
+	// Keep Done inside the menu. At narrow widths it may cover the
+	// entire selection, including the button that opened it.
+	done := orderDone(rows)
+	canvas.DrawRoundRect(done, c.highlight.WithAlpha(.14), 5)
+	canvas.DrawText("Done", done, rowFont, c.highlight, true, widget.TextAlignCenter)
+	title := geometry.NewRect(rows.Min.X+6, box.Min.Y, rows.Width()-70, orderHead)
 	end := m.first + int(rows.Height())/rowHeight
-	canvas.DrawText(fmt.Sprintf("%d–%d / %d", m.first+1, end, len(items)), title, 11, on.WithAlpha(.7), false, widget.TextAlignRight)
+	canvas.PushClip(title)
+	canvas.DrawText("Drag to reorder", title, rowFont, on, true, widget.TextAlignLeft)
+	if end-m.first < len(items) && title.Width() >= 158 {
+		canvas.DrawText(fmt.Sprintf("%d–%d / %d", m.first+1, end, len(items)), title, 11, on.WithAlpha(.7), false, widget.TextAlignRight)
+	}
+	canvas.PopClip()
 	for i := m.first; i < end; i++ {
 		r := geometry.NewRect(rows.Min.X, rows.Min.Y+float32(i-m.first)*rowHeight, rows.Width(), rowHeight)
 		ink := on
@@ -156,16 +171,13 @@ func (c *Canvas) orderMouse(ctx widget.Context, e *event.MouseEvent) bool {
 		return true
 	}
 	if e.IsPress() && e.IsLeftButton() {
-		if m != nil && c.pressOrderRow(ctx, e) {
+		if m != nil {
+			c.pressOrderRow(ctx, e)
 			return true
 		}
 		b := c.orderButton(c.ed.Selected())
 		if !b.IsEmpty() && b.Contains(e.Position) {
 			ctx.RequestFocus(c)
-			c.toggleOrder()
-			return true
-		}
-		if m != nil {
 			c.toggleOrder()
 			return true
 		}
@@ -181,12 +193,16 @@ func (c *Canvas) orderMouse(ctx widget.Context, e *event.MouseEvent) bool {
 	return false
 }
 
-func (c *Canvas) pressOrderRow(ctx widget.Context, e *event.MouseEvent) bool {
-	m := c.order
+func (c *Canvas) pressOrderRow(ctx widget.Context, e *event.MouseEvent) {
 	rows := c.orderRows()
+	if orderDone(rows).Contains(e.Position) || !orderBox(rows).Contains(e.Position) {
+		c.toggleOrder()
+		return
+	}
+	m := c.order
 	i := m.index(rows, e.Position)
 	if i < 0 {
-		return false
+		return
 	}
 	ctx.RequestFocus(c)
 	m.focus, m.target, m.dragging = i, i, true
@@ -195,7 +211,6 @@ func (c *Canvas) pressOrderRow(ctx widget.Context, e *event.MouseEvent) bool {
 		pc.CapturePointer(c)
 	}
 	c.redraw()
-	return true
 }
 
 func (c *Canvas) orderWheel(e *event.WheelEvent) bool {
