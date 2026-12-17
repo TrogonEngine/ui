@@ -6,6 +6,8 @@ import (
 	"github.com/trogonengine/ui/screen"
 )
 
+const typeDropdown = "Dropdown"
+
 // Only choices written in this file have an order the designer owns. A
 // repeated List and the contents of a live binding belong to the program.
 func (e *Editor) choices(n *screen.Node) []screen.Value {
@@ -13,7 +15,7 @@ func (e *Editor) choices(n *screen.Node) []screen.Value {
 		return nil
 	}
 	switch n.Type {
-	case "Dropdown", "Radio", "GridView", "ListView":
+	case typeDropdown, "Radio", "GridView", "ListView":
 		return e.value(n, "items").List
 	}
 	return nil

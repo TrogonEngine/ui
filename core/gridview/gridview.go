@@ -1327,3 +1327,15 @@ var (
 	_ a11y.Accessible      = (*Widget)(nil)
 	_ gesture.GestureAware = (*Widget)(nil)
 )
+
+// ItemBounds returns a cell's rectangle in viewport coordinates after layout,
+// before clipping. An invalid index has empty bounds.
+func (w *Widget) ItemBounds(index int) geometry.Rect {
+	cols := w.effectiveColumns()
+	if index < 0 || index >= w.cfg.ResolvedItemCount() || cols < 1 {
+		return geometry.Rect{}
+	}
+	x := float32(index%cols) * (w.cfg.itemWidth + w.cfg.gap)
+	y := float32(index/cols)*(w.cfg.itemHeight+w.cfg.gap) - w.currentScrollY()
+	return geometry.NewRect(x, y, w.cfg.itemWidth, w.cfg.itemHeight)
+}

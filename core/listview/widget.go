@@ -484,3 +484,13 @@ var (
 	_ a11y.Accessible      = (*Widget)(nil)
 	_ gesture.GestureAware = (*Widget)(nil)
 )
+
+// ItemBounds returns a row's rectangle in viewport coordinates after layout,
+// before clipping. An invalid index has empty bounds.
+func (w *Widget) ItemBounds(index int) geometry.Rect {
+	if index < 0 || index >= w.heights.count {
+		return geometry.Rect{}
+	}
+	return geometry.NewRect(0, w.heights.offsetAt(index)-w.currentScrollY(),
+		max(0, w.viewportWidth-w.scroll.ScrollbarInset()), w.heights.heightAt(index))
+}

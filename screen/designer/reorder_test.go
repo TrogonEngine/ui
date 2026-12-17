@@ -82,7 +82,9 @@ func TestCanvasReorder(t *testing.T) {
 	point := func(r geometry.Rect) geometry.Point { return w.place(c.toScreen(r.Center())) }
 	click(w.place(w.ed.Rect(at(w.ed, 0)).Center()))
 	w.draw(t, "")
-	click(point(c.orderButton(w.ed.Selected())))
+	if c.order == nil || c.orderRows().Min.Y < c.shown(w.ed.Selected()).Max.Y {
+		t.Fatal("dropdown did not open beneath the control")
+	}
 	if c.order == nil {
 		t.Fatal("no item menu")
 	}
@@ -133,17 +135,95 @@ func TestOrderFitsCompactCanvas(t *testing.T) {
 		w.send(event.MousePress, point)
 		w.send(event.MouseRelease, point)
 	}
-	click(c.orderButton(w.ed.Selected()))
+	w.Window().Context().RequestFocus(c)
+	w.key(event.KeyEnter, 0)
 	if c.order == nil {
 		t.Fatal("no item menu")
 	}
 	w.draw(t, "")
 	rows := c.orderRows()
-	if !c.Bounds().ContainsRect(orderBox(rows)) || !orderBox(rows).ContainsRect(orderDone(rows)) {
+	if !c.Bounds().ContainsRect(c.orderBox(rows)) || !c.orderBox(rows).ContainsRect(orderDone(rows)) {
 		t.Fatal("clipped menu", rows, c.Bounds())
 	}
 	click(orderDone(rows))
 	if c.order != nil || w.ed.CanUndo() {
 		t.Fatal("Done did not close cleanly")
+	}
+}
+
+func TestDragChoicesInPlace(t *testing.T) {
+	for _, tc := range []struct {
+		kind     string
+		from, to geometry.Point
+	}{
+		{"ListView { rowHeight: 40;", geometry.Pt(54, 20), geometry.Pt(54, 100)},
+		{"GridView { cellWidth: 70; cellHeight: 45; gap: 8;", geometry.Pt(31, 20), geometry.Pt(33, 75)},
+		{"Radio { direction: horizontal;", geometry.Pt(12, 14), geometry.Pt(12, 14)},
+	} {
+		w := show(t, open(t, `Stack { `+tc.kind+` items: ["A","B","C"]; width: 202; height: 164; padding: 12; margin: 8; anchor: center } }`))
+		c := w.canvas
+		c.SetZoom(.75)
+		w.draw(t, "")
+		n := at(w.ed, 0)
+		l := w.ed.choiceLayout(n)
+		if l == nil {
+			t.Fatal("missing layout", tc.kind)
+		}
+		from, to := tc.from.Add(l.rect.Min), tc.to.Add(l.rect.Min)
+		if l.radio != nil {
+			from, to = l.bounds(0).Center(), l.bounds(2).Center()
+		}
+		if l.hit(from) != 0 || l.hit(to) != 2 {
+			t.Fatalf("%s: %v, %v to %v", tc.kind, l.rect, l.hit(from), l.hit(to))
+		}
+		initial := w.ed.Text()
+		w.drag(from, to)
+		if c.order != nil || w.ed.Text() != initial {
+			t.Fatal("opened another menu or edited before release")
+		}
+		w.key(event.KeyEscape, 0)
+		w.send(event.MouseRelease, w.mouse)
+		if w.ed.CanUndo() {
+			t.Fatal("Escape committed a move")
+		}
+		w.drag(from, to)
+		w.send(event.MouseRelease, geometry.Pt(0, 0))
+		if w.ed.CanUndo() {
+			t.Fatal("release outside committed a move")
+		}
+		w.drag(from, to)
+		w.send(event.MouseRelease, w.mouse)
+		if at(w.ed, 0).Get("items").List[2].Text != "A" || c.order != nil || w.ed.Rect(at(w.ed, 0)) != w.ed.Rect(w.ed.Selected()) {
+			t.Fatalf("%s: %s", tc.kind, w.ed.Text())
+		}
+		w.key(event.KeyZ, event.ModCtrl)
+		if w.ed.Text() != initial || w.ed.CanUndo() {
+			t.Fatalf("expected a single undo for %s", tc.kind)
+		}
+	}
+}
+
+func TestDragScrollAndMoveWidget(t *testing.T) {
+	w := show(t, open(t, `Stack { ListView { items: ["A","B","C","D"]; x: 80; y: 60; width: 140; height: 80; rowHeight: 40 } }`))
+	area := w.ed.Rect(at(w.ed, 0))
+	origin := area.Min.Add(geometry.Pt(48, 20))
+	start := w.place(origin)
+	end := w.place(origin.Add(geometry.Pt(0, 40)))
+	w.send(event.MousePress, start)
+	w.send(event.MouseMove, end)
+	w.Window().HandleEvent(event.NewWheelEvent(geometry.Pt(0, -1), end, end, 0))
+	w.draw(t, "")
+	w.send(event.MouseRelease, end)
+	if got := at(w.ed, 0).Get("items").List[2].Text; got != "A" {
+		t.Fatal("wheel did not reach row 3", w.ed.Text())
+	}
+	w.ed.Undo()
+	w.draw(t, "")
+	w.Window().HandleEvent(event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft, start, start, event.ModShift))
+	to := start.Add(geometry.Pt(30, 0))
+	w.send(event.MouseMove, to)
+	w.send(event.MouseRelease, to)
+	if n := at(w.ed, 0); w.ed.Rect(n) == area || n.Get("items").List[0].Text != "A" {
+		t.Fatal("Shift must move the whole list", w.ed.Text())
 	}
 }
