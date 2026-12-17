@@ -42,3 +42,17 @@ func TestListPalette(t *testing.T) {
 		}
 	}
 }
+
+func TestScreenOverview(t *testing.T) {
+	ed := open(t, "Stack { Column { ListView { id: places }; GridView { id: supplies } } }")
+	w := NewInspector(ed, jade())
+	all := texts(w)
+	for _, want := range []string{"a.screen", "1280 × 720   ·   4 widgets", "Stack", "places   ·   ListView", "supplies   ·   GridView"} {
+		if !slices.Contains(all, want) {
+			t.Errorf("missing %s from %v", want, all)
+		}
+	}
+	if ed.Selected() != nil || ed.Dirty() {
+		t.Fatal("the overview changed the document")
+	}
+}

@@ -261,6 +261,9 @@ func TestEveryWidgetDraws(t *testing.T) {
 					src += `mirror: ["#fff"]; `
 				case p.Name == "name":
 					value = `"close"`
+				case p.Name == iconsProp:
+					src += `items: ["One","Two","Three"]; cellHeight: 80; `
+					value = `["p.png", "", "p.png"]`
 				case p.Name == "source":
 					value = `"p.png"`
 				case need != "":

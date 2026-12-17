@@ -91,7 +91,7 @@ func NewPalette(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pane
 		list.ClearChildren()
 		switch {
 		case len(items) == 0:
-			list.AddChild(primitives.Box(s.text("Nothing is called so.", rowFont).Color(s.color("onSurface").WithAlpha(.6))).PaddingXY(itemIcon, 12))
+			list.AddChild(primitives.Box(s.text("No matching widgets", rowFont).Color(s.color("onSurface").WithAlpha(.6))).PaddingXY(itemIcon, 12))
 			return
 		case searched: // the best first
 			list.AddChild(primitives.Box(grid(items)).PaddingTop(panelPadding).CrossAlign(primitives.CrossAxisStretch))

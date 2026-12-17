@@ -97,7 +97,7 @@ func TestChoiceProperties(t *testing.T) {
 		`ListView { items: ["A"]; selected: 1.5 }`,
 		`GridView { items: ["A"]; selected: -2 }`,
 		`ListView { rowHeight: 0 }`, `GridView { cellHeight: -1 }`,
-		`GridView { gap: -1 }`, `GridView { cellWidth: 0 }`,
+		`GridView { icons: ["missing.png"] }`, `GridView { icons: [1] }`, `GridView { gap: -1 }`, `GridView { cellWidth: 0 }`,
 		`ListView { items: [1] }`,
 	} {
 		if _, err := Load("bad.screen", Options{Files: folder("bad.screen", src)}); err == nil {

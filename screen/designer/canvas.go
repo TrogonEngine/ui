@@ -27,8 +27,9 @@ type Canvas struct {
 	// OnSave runs on Ctrl+S.
 	OnSave func()
 
-	ed   *Editor
-	zoom float32 // 0 fits the screen into the canvas
+	ed                  *Editor
+	highlight, labelInk widget.Color
+	zoom                float32 // 0 fits the screen into the canvas
 
 	picture     *image.RGBA // the screen at scale
 	pictureOf   widget.Widget
@@ -64,7 +65,7 @@ const Grid = 4
 
 // NewCanvas makes the view of the screen.
 func NewCanvas(ed *Editor) *Canvas {
-	c := &Canvas{ed: ed, scale: 1}
+	c := &Canvas{ed: ed, scale: 1, highlight: accent, labelInk: widget.Hex(0x0B1017)}
 	c.SetVisible(true)
 	c.SetEnabled(true)
 	c.SetSelf(c)
@@ -169,21 +170,21 @@ func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) { //nolint:gocyc
 		canvas.StrokeRect(c.shown(p.Node), warn, 1)
 	}
 	if c.hover != nil && c.drag == nil {
-		canvas.StrokeRect(c.shown(c.hover), accent.WithAlpha(.6), 1)
+		canvas.StrokeRect(c.shown(c.hover), c.highlight.WithAlpha(.65), 1)
 	}
 	if d := c.drag; d != nil && d.moved && d.to != nil {
-		canvas.StrokeRect(c.shown(d.to), accent.WithAlpha(.6), 1)
+		canvas.StrokeRect(c.shown(d.to), c.highlight.WithAlpha(.65), 1)
 		m := d.mark
-		canvas.DrawRect(geometry.FromPointSize(c.toCanvas(m.Min), geometry.Sz(max(3, m.Width()*c.scale), max(3, m.Height()*c.scale))), accent)
+		canvas.DrawRect(geometry.FromPointSize(c.toCanvas(m.Min), geometry.Sz(max(3, m.Width()*c.scale), max(3, m.Height()*c.scale))), c.highlight)
 	}
 	if n := c.ed.Selected(); n != nil {
 		r := c.shown(n)
-		canvas.StrokeRect(r, accent, 2)
+		canvas.StrokeRect(r, c.highlight, 2)
 		c.drawLabel(canvas, n, r)
 		for _, h := range c.handles(n) {
 			p := h.place(r)
 			canvas.DrawRect(p, widget.ColorWhite)
-			canvas.StrokeRect(p, accent, 1)
+			canvas.StrokeRect(p, c.highlight, 1)
 		}
 	}
 }
@@ -205,8 +206,8 @@ func (c *Canvas) drawLabel(canvas widget.Canvas, n *screen.Node, r geometry.Rect
 	if tag.Min.Y < c.Bounds().Min.Y {
 		tag = geometry.NewRect(r.Min.X, r.Max.Y+3, w, 18)
 	}
-	canvas.DrawRoundRect(tag, accent, 3)
-	canvas.DrawText(text, tag, 11, widget.Hex(0x0B1017), false, widget.TextAlignCenter)
+	canvas.DrawRoundRect(tag, c.highlight, 3)
+	canvas.DrawText(text, tag, 11, c.labelInk, false, widget.TextAlignCenter)
 }
 
 // shown returns where a widget is drawn.

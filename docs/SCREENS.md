@@ -42,6 +42,8 @@ root := screen.Open("settings.screen", screen.Options{
 
 ## Lists and grids
 
+With no widget selected, the inspector shows the current canvas dimensions and the number of widgets. Select the root or jump to a widget by its ID under **Named widgets**. Give important controls an `id` such as `destination` to make them easy to find.
+
 In the screen designer, open **Add → Lists**. Use **ListView** for a scrollable column of choices or **GridView** for tiles. Both draw only the visible part of the collection. Choose **List** when each item needs its own layout and actions, as in the folder example above.
 
 ```qml
@@ -69,9 +71,11 @@ Row {
 }
 ```
 
+For an inventory, set `icons: ["items/key.png", "", "items/map.png"]` on the grid. Paths are relative to the screen file. Each tile uses the icon at its own index. Empty or omitted slots stay text-only. Use a `cellHeight` of 80 or more for large icons. Compact tiles keep the label when space is tight.
+
 Give each view a width and height to define its viewport. The grid fits as many columns as it can. Set `divider: false` to hide the lines between list rows. In the inspector, enter comma-separated labels for `items` or a binding such as `{bag.names}`. If a label contains a comma, use the quoted list form, for example `["Port, North", "Pier"]`.
 
-A click or the arrow keys change the single selection. The first item is index `0`, and `-1` means no selection. A literal sets the initial selection. To share changes with the game, supply `bag.names` as a `[]string` or a signal of that type, and `bag.index` as a writable `state.NewSignal(-1)` in `Data.Values`. Register `bag.pick` in `Data.Actions` to read the updated index after a selection changes. Set `enabled: false` to prevent interaction.
+The default game look marks the selected row or tile in mint. The active selection turns amber as keyboard focus moves between controls. A click or the arrow keys change the single selection. The first item is index `0`, and `-1` means no selection. A literal sets the initial selection. To share changes with the game, supply `bag.names` as a `[]string` or a signal of that type, and `bag.index` as a writable `state.NewSignal(-1)` in `Data.Values`. Register `bag.pick` in `Data.Actions` to read the updated index after a selection changes. Set `enabled: false` to prevent interaction.
 
 ## Sizes
 
