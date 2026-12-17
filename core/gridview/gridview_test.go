@@ -1283,3 +1283,26 @@ func (t testCellContent) Render(ctx gridview.CellContext) widget.Widget {
 	}
 	return nil
 }
+
+func TestClickInsideScrolledOffsetGrid(t *testing.T) {
+	selected := state.NewSignal(-1)
+	scroll := state.NewSignal(float32(0))
+	gv := gridview.New(
+		gridview.ItemCount(30), gridview.Columns(3),
+		gridview.ItemSize(80, 40), gridview.Gap(0),
+		gridview.SelectionModeOpt(gridview.SelectionSingle),
+		gridview.SelectedIndexSignal(selected), gridview.ScrollYSignal(scroll),
+	)
+	ctx := widget.NewContext()
+	gv.Layout(ctx, geometry.Tight(geometry.Sz(260, 120)))
+	gv.SetBounds(geometry.NewRect(300, 150, 260, 120))
+	gv.Draw(ctx, &mockCanvas{})
+	scroll.Set(80)
+	gv.Draw(ctx, &mockCanvas{})
+	pos := geometry.Pt(420, 170) // second column, third row
+	gv.Event(ctx, event.NewMouseEvent(event.MouseMove, event.ButtonNone, 0, pos, pos, 0))
+	gv.Event(ctx, event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft, pos, pos, 0))
+	if got := selected.Get(); got != 7 {
+		t.Fatalf("clicked cell %d, want 7", got)
+	}
+}

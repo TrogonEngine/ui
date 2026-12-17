@@ -243,6 +243,10 @@ func TestEveryWidgetDraws(t *testing.T) {
 				src := typ.Name + " { "
 				need := map[string]string{"Icon": `name: "close"`, "Image": `source: "p.png"`}[typ.Name]
 				switch {
+				case p.Name == "selected" && p.Kind == KindNumber:
+					value = "0"
+				case p.Name == "cellWidth", p.Name == "cellHeight", p.Name == "rowHeight":
+					value = "32"
 				case p.Name == "columns", p.Name == "seed", p.Name == "count", p.Name == "segments":
 					value = "3"
 				case typ.IsLook() && p.Kind == KindNumber && p.Name != "scale":

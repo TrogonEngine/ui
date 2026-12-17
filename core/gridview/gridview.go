@@ -1043,11 +1043,8 @@ func handleContentMouseEvent(gv *Widget, ctx widget.Context, e *event.MouseEvent
 
 // handleContentMouseMove updates the hovered cell index based on mouse position.
 func handleContentMouseMove(gv *Widget, ctx widget.Context, e *event.MouseEvent) bool {
-	scrollY := gv.currentScrollY()
-	contentX := e.Position.X - gv.Bounds().Min.X
-	contentY := e.Position.Y - gv.Bounds().Min.Y + scrollY
-
-	idx := gv.cellIndexAtPoint(contentX, contentY)
+	// ScrollView already transformed the event into content coordinates.
+	idx := gv.cellIndexAtPoint(e.Position.X, e.Position.Y)
 
 	if idx != gv.hoveredIndex {
 		gv.hoveredIndex = idx
@@ -1065,11 +1062,8 @@ func handleContentMousePress(gv *Widget, ctx widget.Context, e *event.MouseEvent
 		return false
 	}
 
-	scrollY := gv.currentScrollY()
-	contentX := e.Position.X - gv.Bounds().Min.X
-	contentY := e.Position.Y - gv.Bounds().Min.Y + scrollY
-
-	idx := gv.cellIndexAtPoint(contentX, contentY)
+	// ScrollView already transformed the event into content coordinates.
+	idx := gv.cellIndexAtPoint(e.Position.X, e.Position.Y)
 	if idx < 0 {
 		return false
 	}
