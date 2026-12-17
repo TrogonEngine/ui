@@ -27,7 +27,7 @@ func TestChoiceViews(t *testing.T) {
 			}}, "choice.screen", tc.name+` { id: choices; items: bag.items; selected: bag.index; label: "Fruit"; onChange: bag.pick; enabled: bag.ready }`)
 			win := offscreen.NewWindow(v.Root)
 			defer win.Close()
-			win.Resize(310, 120, 1)
+			win.Resize(310, 84, 1)
 			win.Draw()
 			w := v.Widget("choices")
 			list := w.(interface {
@@ -38,9 +38,12 @@ func TestChoiceViews(t *testing.T) {
 				t.Fatal(list.GetItemCount(), list.AccessibilityLabel())
 			}
 			pos := geometry.Pt(tc.x, tc.y)
-			win.App.Window().HandleEvent(event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft, pos, pos, 0))
-			win.App.Window().HandleEvent(event.NewMouseEvent(event.MouseRelease, event.ButtonLeft, 0, pos, pos, 0))
-			win.Draw()
+			click := func() {
+				win.App.Window().HandleEvent(event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft, pos, pos, 0))
+				win.App.Window().HandleEvent(event.NewMouseEvent(event.MouseRelease, event.ButtonLeft, 0, pos, pos, 0))
+				win.Draw()
+			}
+			click()
 			if selected.Get() != 1 || changed != 1 {
 				t.Errorf("click selected %d, callback %d", selected.Get(), changed)
 			}
@@ -50,7 +53,11 @@ func TestChoiceViews(t *testing.T) {
 				win.App.Window().HandleEvent(event.NewKeyEvent(event.KeyRelease, k, 0, 0))
 				win.Draw()
 			}
+			scroll := w.Children()[0].(interface{ ScrollOffset() (float32, float32) })
 			key(event.KeyEnd)
+			if _, y := scroll.ScrollOffset(); y <= 0 {
+				t.Error("End did not scroll to the last item")
+			}
 			if selected.Get() != 5 || changed != 5 {
 				t.Errorf("End selected %d, callback %d", selected.Get(), changed)
 			}
@@ -69,6 +76,13 @@ func TestChoiceViews(t *testing.T) {
 			win.Draw()
 			if list.GetItemCount() != 2 {
 				t.Fatal("lost update")
+			}
+			if _, y := scroll.ScrollOffset(); y != 0 {
+				t.Errorf("offset %v hides the replacement items", y)
+			}
+			click()
+			if selected.Get() != 1 || changed != 1 {
+				t.Errorf("second item unreachable after shrink: selected %d", selected.Get())
 			}
 			key(event.KeyHome)
 			if selected.Get() != 0 || changed != 0 {

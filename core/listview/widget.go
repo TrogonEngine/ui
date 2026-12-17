@@ -168,6 +168,12 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	w.viewportWidth = size.Width
 	w.viewportHeight = size.Height
 
+	// Fewer items or a larger viewport can leave a stale scroll position
+	// beyond the last row. Keep selection owned by the application.
+	if bottom := max(0, w.heights.totalHeight()-size.Height); w.currentScrollY() > bottom {
+		w.setScrollY(bottom)
+	}
+
 	// Layout the internal scroll view with concrete (non-infinite) constraints.
 	svConstraints := geometry.Tight(size)
 	widget.LayoutChild(w.scroll, ctx, svConstraints)
