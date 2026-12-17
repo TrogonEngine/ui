@@ -1258,6 +1258,7 @@ func (m *mockCanvas) ClipBounds() geometry.Rect                    { return geom
 func (m *mockCanvas) ReplayScene(_ widget.SceneCache)              {}
 
 type testPainter struct {
+	lastSelection       gridview.CellPaintState
 	cellBackgroundCalls int
 	selectionCalls      int
 	emptyStateCalls     int
@@ -1266,7 +1267,8 @@ type testPainter struct {
 func (p *testPainter) PaintCellBackground(_ widget.Canvas, _ gridview.CellPaintState) {
 	p.cellBackgroundCalls++
 }
-func (p *testPainter) PaintSelection(_ widget.Canvas, _ gridview.CellPaintState) {
+func (p *testPainter) PaintSelection(_ widget.Canvas, cell gridview.CellPaintState) {
+	p.lastSelection = cell
 	p.selectionCalls++
 }
 func (p *testPainter) PaintEmptyState(_ widget.Canvas, _ geometry.Rect) {
@@ -1287,7 +1289,8 @@ func (t testCellContent) Render(ctx gridview.CellContext) widget.Widget {
 func TestClickInsideScrolledOffsetGrid(t *testing.T) {
 	selected := state.NewSignal(-1)
 	scroll := state.NewSignal(float32(0))
-	gv := gridview.New(
+	p := &testPainter{}
+	gv := gridview.New(gridview.PainterOpt(p),
 		gridview.ItemCount(30), gridview.Columns(3),
 		gridview.ItemSize(80, 40), gridview.Gap(0),
 		gridview.SelectionModeOpt(gridview.SelectionSingle),
@@ -1304,5 +1307,11 @@ func TestClickInsideScrolledOffsetGrid(t *testing.T) {
 	gv.Event(ctx, event.NewMouseEvent(event.MousePress, event.ButtonLeft, event.ButtonStateLeft, pos, pos, 0))
 	if got := selected.Get(); got != 7 {
 		t.Fatalf("clicked cell %d, want 7", got)
+	}
+	gv.Draw(ctx, &mockCanvas{})
+	// The scroll view translates the painter's content coordinates once.
+	center := p.lastSelection.Bounds.Center().Add(gv.Bounds().Min).Sub(geometry.Pt(0, scroll.Get()))
+	if center != pos || p.lastSelection.Index != selected.Get() {
+		t.Fatalf("selected cell %d painted at %v, clicked at %v", p.lastSelection.Index, center, pos)
 	}
 }

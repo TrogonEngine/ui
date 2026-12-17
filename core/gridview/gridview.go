@@ -1161,10 +1161,7 @@ func (w *Widget) drawVisibleCells(ctx widget.Context, canvas widget.Canvas) {
 	// Update cell widget cache.
 	w.cache.update(startIdx, endIdx, w.cfg.cellContent, selectedIdx, w.hoveredIndex, cols, ctx)
 
-	contentWidth := w.viewportWidth - w.scroll.ScrollbarInset()
-	_ = contentWidth // Used for future cell width scaling.
-
-	// Draw each visible cell.
+	// These are content coordinates. ScrollView already translated the canvas.
 	for idx := startIdx; idx < endIdx; idx++ {
 		cellW := w.cache.widgetAt(idx - startIdx)
 
@@ -1172,7 +1169,7 @@ func (w *Widget) drawVisibleCells(ctx widget.Context, canvas widget.Canvas) {
 		col := idx % cols
 
 		x := float32(col) * (w.cfg.itemWidth + w.cfg.gap)
-		y := float32(row)*(w.cfg.itemHeight+w.cfg.gap) - scrollY
+		y := float32(row) * (w.cfg.itemHeight + w.cfg.gap)
 
 		cellBounds := geometry.NewRect(x, y, w.cfg.itemWidth, w.cfg.itemHeight)
 
