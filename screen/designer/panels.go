@@ -183,6 +183,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 	s = s.withDefaults()
 	var rows []row
 	of := "-" // what the rows are for
+	var overview overviewKey
 	scope, updateScope := s.scopeMenu(ed)
 	scopePart := whole(scope).Show(false)
 	title, body := primitives.VBox(), primitives.VBox().Gap(2).CrossAlign(primitives.CrossAxisStretch)
@@ -235,12 +236,14 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 				now += " " + p.Name
 			}
 		}
-		if now != of {
+		key := overviewKey{ed.File(), ed.Size()}
+		if now != of || n == nil && overview != key {
+			overview = key
 			of, rows = now, nil
 			title.ClearChildren()
 			body.ClearChildren()
 			if n == nil {
-				title.AddChild(s.text("Select a widget to see its properties.", 12))
+				title.AddChild(s.overview(ed))
 				return
 			}
 			title.AddChild(primitives.HBox(s.picture(ed.icon(n.Type), 20), s.text(n.Type, 15).Bold()).Gap(8).CrossAlign(primitives.CrossAxisCenter))
@@ -587,6 +590,9 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 func New(ed *Editor, s Style, save func()) *Designer {
 	s = s.withDefaults()
 	canvas := NewCanvas(ed)
+	if ink := s.color("onPrimary"); !ink.IsTransparent() {
+		canvas.highlight, canvas.labelInk = s.accent(), ink
+	}
 	canvas.OnSave = save
 	surface := s.color("surface")
 	side := func(width float32, parts ...widget.Widget) widget.Widget {

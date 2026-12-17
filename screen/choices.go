@@ -2,6 +2,7 @@ package screen
 
 import (
 	"math"
+	"path"
 
 	"github.com/trogonengine/ui/core/gridview"
 	"github.com/trogonengine/ui/core/listview"
@@ -12,6 +13,8 @@ import (
 
 const (
 	itemsProp    = "items"
+	iconsProp    = "icons"
+	tileGapProp  = "gap"
 	selectedProp = "selected"
 	labelProp    = "label"
 	onChangeProp = "onChange"
@@ -85,13 +88,22 @@ func choiceSize(a *Args, name string, def float32) float32 {
 	return n
 }
 
+func listViewProps() []Prop {
+	return choiceProps(
+		Prop{Name: "rowHeight", Kind: KindNumber, Doc: "Height of a row. The default is 40."},
+		Prop{Name: "divider", Kind: KindBool, Doc: "Draw lines between rows. On by default."},
+	)
+}
+
 func newListView(a *Args) widget.Widget {
 	c := newChoices(a)
 	height := choiceSize(a, "rowHeight", 40)
 	options := []listview.Option{
 		listview.ScrollYSignal(state.NewSignal(float32(0))),
 		listview.ItemCountReadonlySignal(c.count),
-		listview.BuildItem(func(row listview.ItemContext) widget.Widget { return c.label(row.Index).Height(height) }),
+		listview.BuildItem(func(row listview.ItemContext) widget.Widget {
+			return c.label(row.Index).PaddingRight(24).Height(height)
+		}),
 		listview.FixedItemHeight(height),
 		listview.Divider(a.Bool("divider", true)),
 		listview.SelectionModeOpt(listview.SelectionSingle),
@@ -110,20 +122,68 @@ func newListView(a *Args) widget.Widget {
 	return listview.New(options...)
 }
 
+// gridIcons loads literal asset paths once per screen build, not during
+// drawing. Repeated filenames share one image and one file watcher entry.
+func gridIcons(a *Args) []primitives.ImageSource {
+	names := a.values[iconsProp].List
+	if len(names) == 0 {
+		return nil
+	}
+	icons := make([]primitives.ImageSource, len(names))
+	cache := make(map[string]primitives.ImageSource)
+	for i, entry := range names {
+		if entry.Text == "" {
+			continue
+		}
+		if a.Files() == nil {
+			a.Failf(iconsProp, "tile icons need a file system")
+			return nil
+		}
+		name := path.Join(path.Dir(a.b.name), entry.Text)
+		if cache[name] == nil {
+			img, err := readImage(a, name)
+			if err != nil {
+				a.Failf(iconsProp, "cannot show %s: %v", entry.Text, err)
+				return nil
+			}
+			cache[name] = primitives.Picture(img)
+		}
+		icons[i] = cache[name]
+	}
+	return icons
+}
+
+func gridViewProps() []Prop {
+	return choiceProps(
+		Prop{Name: iconsProp, Kind: KindTexts, Doc: "PNG or JPEG paths, one per tile. Empty slots show just the label."},
+		Prop{Name: "cellWidth", Kind: KindNumber, Doc: "Width of a tile. The default is 96."},
+		Prop{Name: "cellHeight", Kind: KindNumber, Doc: "Height of a tile. The default is 56."},
+		Prop{Name: tileGapProp, Kind: KindNumber, Doc: "Space between tiles. The default is 6."},
+	)
+}
+
 func newGridView(a *Args) widget.Widget {
 	c := newChoices(a)
-	gap := a.Number("gap", 6)
+	gap := a.Number(tileGapProp, 6)
 	if gap < 0 {
-		a.Failf("gap", "gap cannot be negative")
+		a.Failf(tileGapProp, "gap cannot be negative")
 		gap = 0
 	}
+	width, height := choiceSize(a, "cellWidth", 96), choiceSize(a, "cellHeight", 56)
+	icons := gridIcons(a)
+	iconSize := min(48, width-24, height-max(c.style.Size, 16)-18)
 	options := []gridview.Option{
 		gridview.ScrollYSignal(state.NewSignal(float32(0))),
 		gridview.ItemCountReadonlySignal(c.count),
 		gridview.BuildCell(func(i int, _ gridview.CellContext) widget.Widget {
-			return c.label(i).MainAlign(primitives.MainAxisCenter)
+			label := c.label(i).MainAlign(primitives.MainAxisCenter)
+			if i >= len(icons) || icons[i] == nil || iconSize < 12 {
+				return label
+			}
+			icon := primitives.Image(icons[i]).Size(iconSize, iconSize)
+			return primitives.VBox(icon, label).Gap(4).CrossAlign(primitives.CrossAxisCenter).MainAlign(primitives.MainAxisCenter)
 		}),
-		gridview.ItemSize(choiceSize(a, "cellWidth", 96), choiceSize(a, "cellHeight", 56)),
+		gridview.ItemSize(width, height),
 		gridview.ColumnsAuto(true), gridview.Gap(gap),
 		gridview.SelectionModeOpt(gridview.SelectionSingle),
 		gridview.SelectedIndexSignal(c.selected),

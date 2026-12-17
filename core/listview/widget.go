@@ -49,6 +49,7 @@ type Widget struct {
 
 	// Interaction state.
 	hoveredIndex int
+	paintedFocus bool
 
 	// End-reached guard to avoid duplicate calls per scroll position.
 	endReachedFired bool
@@ -190,6 +191,13 @@ func (*Widget) LayoutFlex(bool) widget.Flex {
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if !w.IsVisible() {
 		return
+	}
+
+	// A row has its own repaint boundary. Invalidate it here, outside the
+	// focus manager's lock, when keyboard focus moves between controls.
+	if focused := w.IsFocused(); w.paintedFocus != focused {
+		w.paintedFocus = focused
+		w.markItemDirty(w.cfg.ResolvedSelectedIndex())
 	}
 
 	bounds := w.Bounds()

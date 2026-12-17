@@ -48,6 +48,7 @@ func Look() *screen.Look {
 	c.Outline, c.OutlineVariant = cream.WithAlpha(.4), cream.WithAlpha(.16)
 
 	l := screen.MaterialLook(t)
+	l.ListView, l.GridView = listPainter{}, gridPainter{}
 	l.Text["display"] = screen.TextStyle{Size: 44, Bold: true, Color: cream}
 	l.Text["heading"] = screen.TextStyle{Size: 30, Bold: true, Color: cream}
 	l.Text["title"] = screen.TextStyle{Size: 24, Bold: true, Color: cream}

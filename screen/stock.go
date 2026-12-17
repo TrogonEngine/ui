@@ -96,9 +96,9 @@ func NewLibrary() *Library {
 				return align(a, box(a, primitives.Grid(int(n), a.Children...)))
 			}},
 		{Name: "ListView", Group: "Lists", Example: `ListView { width: 280; height: 160; items: ["Forest", "Harbor", "Summit", "Valley", "Grotto"]; selected: 0 }`, Doc: "Scrollable list of selectable text rows. Renders visible items only.",
-			Props: choiceProps(Prop{Name: "rowHeight", Kind: KindNumber, Doc: "Height of a row. The default is 40."}, Prop{Name: "divider", Kind: KindBool, Doc: "Draw lines between rows. On by default."}), New: newListView},
+			Props: listViewProps(), New: newListView},
 		{Name: "GridView", Group: "Lists", Example: `GridView { width: 318; height: 130; items: ["Apple", "Pear", "Berry", "Melon", "Plum", "Peach"]; selected: 0 }`, Doc: "Scrollable inventory list of selectable tiles. The column count follows the available width.",
-			Props: choiceProps(Prop{Name: "cellWidth", Kind: KindNumber, Doc: "Width of a tile. The default is 96."}, Prop{Name: "cellHeight", Kind: KindNumber, Doc: "Height of a tile. The default is 56."}, Prop{Name: "gap", Kind: KindNumber, Doc: "Space between tiles. The default is 6."}), New: newGridView},
+			Props: gridViewProps(), New: newGridView},
 		{Name: "List", Group: "Lists", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
 			Props: props([]Prop{
 				{Name: "items", Kind: KindItems, Live: true, Doc: "The items. In the widget inside, item.name is a value of one."},
