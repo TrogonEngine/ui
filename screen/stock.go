@@ -42,7 +42,6 @@ var (
 	//nolint:goconst // a table
 	boxProps = []Prop{
 		{Name: "style", Kind: KindBoxStyle, Doc: "A container style of the look, such as panel."},
-		{Name: "padding", Kind: KindSides, Doc: "Space inside the edges."},
 		{Name: "gap", Kind: KindNumber, Doc: "Space between the children."},
 		{Name: "background", Kind: KindColor, Doc: "Fill color."},
 		{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
@@ -86,7 +85,7 @@ func NewLibrary() *Library {
 			}},
 		{Name: "Hud", Group: "Layout", Example: `Hud { gap: 8 }`, hud: true, Children: ManyChildren, Props: boxProps, New: newHud,
 			Doc: "The parts of a HUD, each at its anchor. Those at the same one stand in a column, the first one next to the edge, unless they have an x or a y. The user can arrange those with an id."},
-		autoGridType(), wrapType(),
+		autoGridType(), wrapType(), relativeType(),
 		gridType(),
 		{Name: "ListView", Group: "Lists", Example: `ListView { width: 280; height: 160; items: ["Forest", "Harbor", "Summit", "Valley", "Grotto"]; selected: 0 }`, Doc: "Scrollable list of selectable text rows. Renders visible items only.",
 			Props: listViewProps(), New: newListView},
@@ -99,7 +98,7 @@ func NewLibrary() *Library {
 				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, or the limit when minCellWidth is set."},
 				{Name: "minCellWidth", Kind: KindNumber, Doc: "Use an adaptive grid for vertical lists, with this minimum column width."},
 			}, circleProps, boxProps, lineProps[1:2]), New: newList},
-		{Name: "SafeArea", Group: "Layout", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
+		{Name: safeAreaName, Group: "Layout", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
 			Props: []Prop{{Name: "margin", Kind: KindNumber, Doc: "The part of the width and the height that stays free at each edge. The default is 0.05."}},
 			New: func(a *Args) widget.Widget {
 				m := a.Number("margin", .05)
@@ -251,6 +250,7 @@ func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 	} else if borderColor.IsTransparent() {
 		borderColor = a.Look().Colors["outline"]
 	}
+	a.padded = true
 	pad := a.Sides("padding", s.Padding)
 	return b.Hug(true).Background(background).Rounded(a.Number("radius", s.Radius)).
 		PaddingLeft(pad.Left).PaddingTop(pad.Top).PaddingRight(pad.Right).PaddingBottom(pad.Bottom).
@@ -271,7 +271,7 @@ func gridType() *Type {
 }
 
 func autoGridType() *Type {
-	return &Type{Name: "AutoGrid", Group: "Auto layout", Example: `AutoGrid { width: fill; minCellWidth: 144; gap: 12 }`,
+	return &Type{Name: "AutoGrid", Group: autoLayoutGroup, Example: `AutoGrid { width: fill; minCellWidth: 144; gap: 12 }`,
 		Doc: "Fits equal columns to the available width and flows remaining children to new rows.", Children: ManyChildren,
 		Props: props([]Prop{
 			{Name: "minCellWidth", Kind: KindNumber, Doc: "Preferred minimum width of each column in points. The default is 144."},
@@ -280,7 +280,7 @@ func autoGridType() *Type {
 }
 
 func wrapType() *Type {
-	return &Type{Name: "Wrap", Group: "Auto layout", Example: `Wrap { width: fill; gap: 8 }`,
+	return &Type{Name: "Wrap", Group: autoLayoutGroup, Example: `Wrap { width: fill; gap: 8 }`,
 		Doc: "Keeps each child's own width and starts a new line when it runs out of space.", Children: ManyChildren,
 		Props: props(lineProps[1:], boxProps), New: func(a *Args) widget.Widget {
 			return line(a, primitives.HBox(a.Children...)).Wrap(true)

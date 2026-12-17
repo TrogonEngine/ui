@@ -103,11 +103,12 @@ type Type struct {
 	// [Args.Failf]. nil is 64 by 64.
 	Size func(a *Args) geometry.Size
 
-	look  *looks.Look // makes several effects for a font size
-	rows  bool        // whether New makes the widgets inside, for each row
-	fills bool        // whether the widget inside fills it
-	hud   bool        // whether the widgets inside are parts of a Hud
-	group bool        // whether it stands for the effects inside
+	look     *looks.Look // makes several effects for a font size
+	relative bool        // child positions can refer to siblings
+	rows     bool        // whether New makes the widgets inside, for each row
+	fills    bool        // whether the widget inside fills it
+	hud      bool        // whether the widgets inside are parts of a Hud
+	group    bool        // whether it stands for the effects inside
 }
 
 // IsEffect reports whether the type stands inside a Text or a Button, and not
@@ -127,6 +128,10 @@ func (t *Type) common() []Prop {
 	if t.IsEffect() {
 		return nil
 	}
+	if t.Name == safeAreaName {
+		last := len(commonProps) - 1
+		return commonProps[:last:last]
+	} // its margin is a fraction
 	return commonProps
 }
 
@@ -156,7 +161,11 @@ func (t *Type) props() []string {
 	return names
 }
 
-var anchors = []string{"topLeft", "top", "topRight", "left", wordCenter, "right", "bottomLeft", "bottom", "bottomRight"}
+const wordLeft = "left"
+const wordRight = "right"
+const safeAreaName = "SafeArea"
+
+var anchors = []string{"topLeft", "top", "topRight", wordLeft, wordCenter, wordRight, "bottomLeft", "bottom", "bottomRight"}
 
 // commonProps are the properties that every widget has.
 var commonProps = []Prop{
@@ -168,10 +177,16 @@ var commonProps = []Prop{
 	{Name: "minHeight", Kind: KindNumber, Doc: "The least height."},
 	{Name: "maxHeight", Kind: KindNumber, Doc: "The greatest height."},
 	{Name: "weight", Kind: KindNumber, Doc: "How large the share of a filling widget is compared with others. The default is 1."},
-	{Name: "anchor", Kind: KindChoice, Choices: anchors, Doc: "Where the widget stands in a Stack or a Hud, or a whole screen in the window."},
+	{Name: "anchor", Kind: KindChoice, Choices: anchors, Doc: "Where the widget stands in a Stack, Relative or Hud, or a whole screen in the window."},
 	{Name: "x", Kind: KindNumber, Doc: "Distance from the left or right edge the widget is anchored to, or from the center."},
 	{Name: "y", Kind: KindNumber, Doc: "Distance from the top or bottom edge the widget is anchored to, or from the center."},
 	{Name: "visible", Kind: KindBool, Live: true, Doc: "Hidden widgets take no space."},
+	{Name: "xTarget", Kind: KindID, Doc: "In Relative, the sibling that sets the horizontal position."},
+	{Name: "xAlign", Kind: KindChoice, Choices: []string{"rightOf", "leftOf", wordLeft, wordCenter, wordRight}, Doc: "Horizontal placement against xTarget. The default is rightOf."},
+	{Name: "yTarget", Kind: KindID, Doc: "In Relative, the sibling that sets the vertical position."},
+	{Name: "yAlign", Kind: KindChoice, Choices: []string{"below", "above", "top", wordCenter, "bottom"}, Doc: "Vertical placement against yTarget. The default is below."},
+	{Name: "padding", Kind: KindSides, Doc: "Space inside the declared size, in points."},
+	{Name: "margin", Kind: KindSides, Doc: "Space outside the widget, in points. Use one value, horizontal and vertical, or left, top, right and bottom."},
 }
 
 // Library holds the widgets that screen files may use. Make one with
