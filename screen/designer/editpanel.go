@@ -53,7 +53,7 @@ func newEditPanel(ed *Editor, s Style) *editPanel {
 			s.button("Cancel", button.TextOnly, func() { _ = ed.CancelLook() }), // Message has the error
 			s.button("Done", button.Filled, func() { _ = ed.DoneLook() })).Gap(6).CrossAlign(primitives.CrossAxisCenter),
 		s.text("", 11).Color(quiet).MaxLines(3).ContentSignal(p.used),
-	).Gap(4).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch)
+	).Gap(fieldGap).PaddingXY(panelInset, 12).CrossAlign(primitives.CrossAxisStretch)
 
 	some := func() bool { return p.list.selected() >= 0 }
 	tool := func(icon, name string, do func() error, can func() bool) widget.Widget {
@@ -67,7 +67,7 @@ func newEditPanel(ed *Editor, s Style) *editPanel {
 
 	p.look = newLookPanel(p.sub, s)
 	p.lookPart = whole(p.look).Show(false)
-	p.BoxWidget = lines(6, tools, p.list, p.adder(), p.lookPart, p.props, p.options).PaddingXY(12, 8)
+	p.BoxWidget = lines(8, tools, p.list, p.adder(), p.lookPart, p.props, p.options).PaddingXY(panelInset, 12)
 	p.SetSelf(p)
 	return p
 }

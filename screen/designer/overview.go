@@ -13,7 +13,7 @@ import (
 // overview is the inspector when nothing is selected. Named widgets double
 // as shortcuts into a deeply nested screen, even when a branch is collapsed.
 func (s Style) overview(ed *Editor) widget.Widget {
-	panel := primitives.VBox().Gap(6).PaddingTop(6).CrossAlign(primitives.CrossAxisStretch)
+	panel := primitives.VBox().Gap(8).PaddingTop(2).CrossAlign(primitives.CrossAxisStretch)
 	subtle := s.color("onSurface").WithAlpha(.74)
 	panel.AddChild(s.text(ed.Name(), 16).Bold().MaxLines(1).Ellipsis())
 	f := ed.File()
@@ -40,7 +40,7 @@ func (s Style) overview(ed *Editor) widget.Widget {
 	add := func(n *screen.Node, name string) {
 		p := itemPainter{toolPainter{style: s, icon: ed.icon(n.Type)}}
 		b := button.New(button.Text(name), button.A11yHint("Select "+name), button.PainterOpt(p), button.OnClick(func() { ed.Select(n) }))
-		panel.AddChild(primitives.Sized(b, primitives.Fill(), primitives.Fixed(30)))
+		panel.AddChild(primitives.Sized(b, primitives.Fill(), primitives.Fixed(itemHeight)))
 	}
 	panel.AddChild(s.section("Root"))
 	add(f.Root, f.Root.Type)

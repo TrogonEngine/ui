@@ -12,7 +12,7 @@ import (
 )
 
 // toolSize is the width and the height of a button that is only an icon.
-const toolSize = 26
+const toolSize = 30
 
 // tool makes a button that is an icon, with its name in a tooltip. can is
 // whether it does something now, and may be nil.
@@ -73,10 +73,10 @@ func (itemPainter) ButtonHeight(button.Size) float32 { return itemHeight }
 func (itemPainter) ButtonPadding(button.Size) (x, y float32) { return (itemText + itemEnd) / 2, 0 }
 
 const (
-	itemHeight = 28
-	itemIcon   = 6  // before the icon
-	itemText   = 29 // before the name
-	itemEnd    = 6  // after it
+	itemHeight = 30
+	itemIcon   = 8  // before the icon
+	itemText   = 30 // before the name
+	itemEnd    = 4  // after it
 )
 
 func (p itemPainter) PaintButton(canvas widget.Canvas, st button.PaintState) {
@@ -128,7 +128,7 @@ func newItemGrid(names []string) *itemGrid {
 	return g
 }
 
-const itemGap = 2
+const itemGap = 4
 
 func (g *itemGrid) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
 	if c.MaxWidth < geometry.Infinity {

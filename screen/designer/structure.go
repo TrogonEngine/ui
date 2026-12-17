@@ -158,7 +158,7 @@ func (s Style) structureBar(tree *treeview.Widget, root state.Signal[*treeview.T
 		}
 	}, nil)
 	title := primitives.HBox(s.text("Structure", 13).Bold(), s.text("", 12).ContentSignal(count).Color(s.color("onSurface").WithAlpha(.65))).Gap(8).CrossAlign(primitives.CrossAxisCenter)
-	row := primitives.HBox(primitives.Expanded(title), expand, collapse).PaddingXY(10, 4).CrossAlign(primitives.CrossAxisCenter)
+	row := primitives.HBox(primitives.Expanded(title), expand, collapse).Gap(4).PaddingXY(panelInset, 6).CrossAlign(primitives.CrossAxisCenter)
 	line := func() widget.Widget { return primitives.Box().Height(1).Background(s.color("onSurface").WithAlpha(.1)) }
 	return primitives.VBox(line(), row, line()).CrossAlign(primitives.CrossAxisStretch)
 }
