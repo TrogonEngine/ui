@@ -314,6 +314,10 @@ func TestValuesReadBack(t *testing.T) {
 		{screen.KindNumber, "-1.5", "-1.5"}, {screen.KindNumber, "player.hp", "player.hp"}, {screen.KindSize, "fill", "fill"}, {screen.KindColor, `"#f80"`, "#f80"},
 		{screen.KindColor, "primary", "primary"}, {screen.KindSides, "[8, 16]", "8, 16"}, {screen.KindSides, "8", "8"},
 		{screen.KindTexts, `["One", "Two words"]`, "One, Two words"}, {screen.KindTexts, "video.modes", "{video.modes}"},
+		{screen.KindTexts, `["Port, North", "Pier"]`, `["Port, North", "Pier"]`},
+		{screen.KindTexts, `["{player.name}"]`, `["{player.name}"]`},
+		{screen.KindTexts, `[" North ", ""]`, `[" North ", ""]`},
+		{screen.KindTexts, `[]`, `[]`},
 		{screen.KindColors, `["#f80", primary, "#0008"]`, "#f80, primary, #0008"}, {screen.KindNumbers, "[0, 0.5, 1]", "0, 0.5, 1"},
 		{screen.KindAny, `"x"`, `"x"`}, {screen.KindAny, "player.hp", "player.hp"},
 	} {

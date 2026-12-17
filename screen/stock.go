@@ -4,7 +4,6 @@ import (
 	"image"
 	_ "image/jpeg" // pictures of an Image
 	_ "image/png"
-	"math"
 	"path"
 	"strconv"
 	"strings"
@@ -96,7 +95,11 @@ func NewLibrary() *Library {
 				}
 				return align(a, box(a, primitives.Grid(int(n), a.Children...)))
 			}},
-		{Name: "List", Group: "Layout", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
+		{Name: "ListView", Group: "Lists", Example: `ListView { width: 280; height: 160; items: ["Forest", "Harbor", "Summit", "Valley", "Grotto"]; selected: 0 }`, Doc: "Scrollable list of selectable text rows. Renders visible items only.",
+			Props: choiceProps(Prop{Name: "rowHeight", Kind: KindNumber, Doc: "Height of a row. The default is 40."}, Prop{Name: "divider", Kind: KindBool, Doc: "Draw lines between rows. On by default."}), New: newListView},
+		{Name: "GridView", Group: "Lists", Example: `GridView { width: 318; height: 130; items: ["Apple", "Pear", "Berry", "Melon", "Plum", "Peach"]; selected: 0 }`, Doc: "Scrollable inventory list of selectable tiles. The column count follows the available width.",
+			Props: choiceProps(Prop{Name: "cellWidth", Kind: KindNumber, Doc: "Width of a tile. The default is 96."}, Prop{Name: "cellHeight", Kind: KindNumber, Doc: "Height of a tile. The default is 56."}, Prop{Name: "gap", Kind: KindNumber, Doc: "Space between tiles. The default is 6."}), New: newGridView},
+		{Name: "List", Group: "Lists", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
 			Props: props([]Prop{
 				{Name: "items", Kind: KindItems, Live: true, Doc: "The items. In the widget inside, item.name is a value of one."},
 				{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "circle"}, Doc: "The default is vertical."},
@@ -288,9 +291,11 @@ func label(a *Args) state.ReadonlySignal[string] {
 	return mapSignal(s, func(v string) string { return strings.ReplaceAll(format, "{}", v) })
 }
 
+const bodyStyle = "body"
+
 func newText(a *Args) widget.Widget {
 	t := primitives.Text("").ContentSignal(label(a))
-	s := a.Look().Text["body"]
+	s := a.Look().Text[bodyStyle]
 	if a.Has("style") {
 		s = a.Look().Text[a.String("style")]
 	}
@@ -523,14 +528,7 @@ func newTextField(a *Args) widget.Widget {
 }
 
 func newDropdown(a *Args) widget.Widget {
-	s := set(a, "selected", a.LiveNumber("selected", -1))
-	if a.named("selected") {
-		s = state.NewSignal(0.0)
-	}
-	selected := settable[float64, int]{
-		mapped[float64, int]{s.AsReadonly(), func(v float64) int { return int(math.Round(v)) }}, s,
-		func(v int) float64 { return float64(v) },
-	}
+	selected := selectedIndex(a)
 	o := []dropdown.Option{
 		dropdown.ItemsReadonlySignal(a.LiveTexts("items")), dropdown.SelectedSignal(selected),
 		dropdown.Placeholder(a.String("placeholder")), dropdown.Searchable(a.Bool("searchable", false)),

@@ -40,6 +40,39 @@ root := screen.Open("settings.screen", screen.Options{
 }).Watch(300 * time.Millisecond)
 ```
 
+## Lists and grids
+
+In the screen designer, open **Add → Lists**. Use **ListView** for a scrollable column of choices or **GridView** for tiles. Both draw only the visible part of the collection. Choose **List** when each item needs its own layout and actions, as in the folder example above.
+
+```qml
+Row {
+    gap: 16
+    ListView {
+        width: 240
+        height: 160
+        rowHeight: 40
+        label: "Destination"
+        items: ["Pine Ridge", "Moon Bay", "High Pass"]
+        selected: 1
+    }
+    GridView {
+        width: 318
+        height: 160
+        cellWidth: 96
+        cellHeight: 54
+        gap: 6
+        label: "Supplies"
+        items: bag.names
+        selected: bag.index
+        onChange: bag.pick
+    }
+}
+```
+
+Give each view a width and height to define its viewport. The grid fits as many columns as it can. Set `divider: false` to hide the lines between list rows. In the inspector, enter comma-separated labels for `items` or a binding such as `{bag.names}`. If a label contains a comma, use the quoted list form, for example `["Port, North", "Pier"]`.
+
+A click or the arrow keys change the single selection. The first item is index `0`, and `-1` means no selection. A literal sets the initial selection. To share changes with the game, supply `bag.names` as a `[]string` or a signal of that type, and `bag.index` as a writable `state.NewSignal(-1)` in `Data.Values`. Register `bag.pick` in `Data.Actions` to read the updated index after a selection changes. Set `enabled: false` to prevent interaction.
+
 ## Sizes
 
 | `width` or `height` | |

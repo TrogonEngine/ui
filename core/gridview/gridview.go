@@ -500,6 +500,12 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	// Compute effective column count.
 	w.effectiveCols = w.computeEffectiveColumns()
 
+	// Fewer items or a larger viewport can leave a stale scroll position
+	// beyond the last row. Keep selection owned by the application.
+	if bottom := max(0, w.totalContentHeight()-size.Height); w.currentScrollY() > bottom {
+		w.setScrollY(bottom)
+	}
+
 	// Layout the internal scroll view with concrete constraints.
 	svConstraints := geometry.Tight(size)
 	widget.LayoutChild(w.scroll, ctx, svConstraints)
@@ -1043,11 +1049,8 @@ func handleContentMouseEvent(gv *Widget, ctx widget.Context, e *event.MouseEvent
 
 // handleContentMouseMove updates the hovered cell index based on mouse position.
 func handleContentMouseMove(gv *Widget, ctx widget.Context, e *event.MouseEvent) bool {
-	scrollY := gv.currentScrollY()
-	contentX := e.Position.X - gv.Bounds().Min.X
-	contentY := e.Position.Y - gv.Bounds().Min.Y + scrollY
-
-	idx := gv.cellIndexAtPoint(contentX, contentY)
+	// ScrollView already transformed the event into content coordinates.
+	idx := gv.cellIndexAtPoint(e.Position.X, e.Position.Y)
 
 	if idx != gv.hoveredIndex {
 		gv.hoveredIndex = idx
@@ -1065,11 +1068,8 @@ func handleContentMousePress(gv *Widget, ctx widget.Context, e *event.MouseEvent
 		return false
 	}
 
-	scrollY := gv.currentScrollY()
-	contentX := e.Position.X - gv.Bounds().Min.X
-	contentY := e.Position.Y - gv.Bounds().Min.Y + scrollY
-
-	idx := gv.cellIndexAtPoint(contentX, contentY)
+	// ScrollView already transformed the event into content coordinates.
+	idx := gv.cellIndexAtPoint(e.Position.X, e.Position.Y)
 	if idx < 0 {
 		return false
 	}
@@ -1167,10 +1167,7 @@ func (w *Widget) drawVisibleCells(ctx widget.Context, canvas widget.Canvas) {
 	// Update cell widget cache.
 	w.cache.update(startIdx, endIdx, w.cfg.cellContent, selectedIdx, w.hoveredIndex, cols, ctx)
 
-	contentWidth := w.viewportWidth - w.scroll.ScrollbarInset()
-	_ = contentWidth // Used for future cell width scaling.
-
-	// Draw each visible cell.
+	// These are content coordinates. ScrollView already translated the canvas.
 	for idx := startIdx; idx < endIdx; idx++ {
 		cellW := w.cache.widgetAt(idx - startIdx)
 
@@ -1178,7 +1175,7 @@ func (w *Widget) drawVisibleCells(ctx widget.Context, canvas widget.Canvas) {
 		col := idx % cols
 
 		x := float32(col) * (w.cfg.itemWidth + w.cfg.gap)
-		y := float32(row)*(w.cfg.itemHeight+w.cfg.gap) - scrollY
+		y := float32(row) * (w.cfg.itemHeight + w.cfg.gap)
 
 		cellBounds := geometry.NewRect(x, y, w.cfg.itemWidth, w.cfg.itemHeight)
 
