@@ -801,7 +801,7 @@ func (e *Editor) Wrap(container string) error {
 			return wrap(f, container)
 		}
 		c := &screen.Node{Type: container}
-		for _, p := range []string{"anchor", "x", "y"} { // the place is the container's now
+		for _, p := range append([]string{"anchor", "x", "y"}, linkNames...) { // the place is the container's now
 			set(c, p, n.Get(p))
 			n.Unset(p)
 		}
@@ -910,7 +910,11 @@ func (e *Editor) Move(n, to *screen.Node, index int) error {
 	old, _ := e.file.Parent(n)
 	return e.Change("", func(f *screen.File) *screen.Node {
 		n := f.At(from)
-		if f.Move(n, f.At(dest), index) && old != to && !stays {
+		if !f.Move(n, f.At(dest), index) || old == to {
+			return n
+		}
+		clearLinks(n)
+		if !stays {
 			n.Unset("anchor") // means nothing there
 			n.Unset("x")
 			n.Unset("y")
@@ -958,7 +962,7 @@ func (e *Editor) Items() []Item {
 		if text == "" {
 			text = t.Name + " {}"
 		}
-		if t.Name == "Image" {
+		if t.Name == imageType {
 			text = e.imageExample()
 			if text == "" {
 				continue

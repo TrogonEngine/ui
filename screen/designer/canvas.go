@@ -270,6 +270,17 @@ func (c *Canvas) handles(n *screen.Node) []handle {
 // anchor returns the side a widget is anchored to: -1 the left or the top,
 // 0 the middle, 1 the right or the bottom.
 func (c *Canvas) anchor(n *screen.Node) (x, y int) {
+	x, y = c.parentAnchor(n)
+	if c.ed.value(n, "xTarget").Kind != screen.NoValue {
+		x = -1
+	}
+	if c.ed.value(n, "yTarget").Kind != screen.NoValue {
+		y = -1
+	}
+	return x, y
+}
+
+func (c *Canvas) parentAnchor(n *screen.Node) (x, y int) {
 	if !c.free(n) {
 		return -1, -1
 	}
@@ -299,7 +310,7 @@ const typeStack = "Stack"
 
 // anchors reports whether children of a container have an anchor, an x and a
 // y. A Hud has too, but its children also stand in an order.
-func anchors(container string) bool { return container == typeStack || container == "Hud" }
+func anchors(container string) bool { return freeContainer(container) || container == "Hud" }
 
 // free reports whether a widget stands where its x and y say.
 func (c *Canvas) free(n *screen.Node) bool {
@@ -307,7 +318,7 @@ func (c *Canvas) free(n *screen.Node) bool {
 	if parent == nil {
 		return c.ed.value(n, "anchor").Kind != screen.NoValue
 	}
-	return parent.Type == typeStack
+	return freeContainer(parent.Type)
 }
 
 // Event edits the screen.
@@ -411,6 +422,13 @@ func (c *Canvas) press(e *event.MouseEvent) {
 
 func snap(v float32) float32 { return float32(math.Round(float64(v)/Grid)) * Grid }
 
+func (c *Canvas) margin(n *screen.Node) geometry.Insets {
+	if w, ok := c.ed.view.WidgetOf(n).(interface{ Margin() geometry.Insets }); ok {
+		return w.Margin()
+	}
+	return geometry.Insets{}
+}
+
 // move follows the pointer. Sizes and free places change at once, and a
 // place among others is only shown until the release.
 func (c *Canvas) move(p geometry.Point) {
@@ -434,7 +452,8 @@ func (c *Canvas) move(p geometry.Point) {
 			}
 			return max(Grid, snap(was+by))
 		}
-		w, h := size(d.handle.x, ax, d.rect.Width(), by.X), size(d.handle.y, ay, d.rect.Height(), by.Y)
+		margin := c.margin(n)
+		w, h := size(d.handle.x, ax, d.rect.Width()-margin.Horizontal(), by.X), size(d.handle.y, ay, d.rect.Height()-margin.Vertical(), by.Y)
 		c.set(d, func(n *screen.Node) {
 			if d.handle.x != 0 {
 				c.ed.put(n, "width", screen.NumberValue(float64(w)))
@@ -492,7 +511,7 @@ func (c *Canvas) target(n *screen.Node, p geometry.Point) (to *screen.Node, inde
 		return nil, 0, mark
 	}
 	kids := to.Kids()
-	if to.Type == typeStack {
+	if freeContainer(to.Type) {
 		return to, len(kids), geometry.NewRect(p.X, p.Y, 8/c.scale, 8/c.scale)
 	}
 	multi := to.Type == "AutoGrid" || to.Type == "Grid" || to.Type == "Wrap"
@@ -538,7 +557,7 @@ func (c *Canvas) release() {
 	c.drag = nil
 	c.ed.EndMerge()
 	if n := c.ed.File().At(d.node); d.to != nil && n != nil {
-		if d.to.Type == typeStack {
+		if freeContainer(d.to.Type) {
 			_ = c.drop(d) // Message has the error
 		} else {
 			_ = c.ed.Move(n, d.to, d.index)
@@ -556,6 +575,7 @@ func (c *Canvas) drop(d *drag) error {
 	return c.ed.Change("", func(f *screen.File) *screen.Node {
 		n := f.At(d.node)
 		f.Move(n, f.At(to), d.index)
+		clearLinks(n)
 		n.Unset("anchor")
 		c.ed.put(n, "x", screen.NumberValue(float64(x)))
 		c.ed.put(n, "y", screen.NumberValue(float64(y)))

@@ -214,11 +214,12 @@ type form struct {
 // scope is where the names in a node come from: the properties of the form
 // it is in.
 type scope struct {
-	file  string
-	props map[string]bound
-	node  *Node    // that uses the form, in the screen's own file; nil outside forms
-	part  *hudPart // of a Hud that it is in
-	ids   string   // before the ids in the form
+	location *placement // the direct child of a Relative container
+	file     string
+	props    map[string]bound
+	node     *Node    // that uses the form, in the screen's own file; nil outside forms
+	part     *hudPart // of a Hud that it is in
+	ids      string   // before the ids in the form
 
 	row   bool           // whether it is a row of a List
 	item  map[string]any // its values
@@ -384,9 +385,18 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 		a.effects = b.effects(n, a.kids, s)
 		a.kids = nil
 	}
+	if t.relative {
+		a.positions = make([]placement, len(a.kids))
+	}
 	if !t.rows {
-		for _, kid := range a.kids {
+		for i, kid := range a.kids {
 			in := s
+			if t.relative {
+				child := *s
+				child.location = &a.positions[i]
+				child.location.node = kid
+				in = &child
+			}
 			if t.hud {
 				part := *s
 				part.part = b.partOf(kid, s)
@@ -597,6 +607,7 @@ func (b *builder) typeNames() []string {
 
 // finish applies the properties that every widget has.
 func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) widget.Widget {
+	a.recordPlacement(s.location, n)
 	out := b.place(n, s, a, w, top)
 
 	node := n
@@ -623,6 +634,7 @@ func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) 
 // place gives a widget its size and its place, if it has any of its own.
 func (b *builder) place(n *Node, s *scope, a *Args, w widget.Widget, top bool) widget.Widget {
 	width, height := a.extent("width", "minWidth", "maxWidth"), a.extent("height", "minHeight", "maxHeight")
+	margin, pad := a.spacing()
 	anchored, part := a.Has("anchor"), s.part != nil && s.part.node == n
 	if top && !anchored {
 		if !a.Has("width") {
@@ -632,7 +644,7 @@ func (b *builder) place(n *Node, s *scope, a *Args, w widget.Widget, top bool) w
 			height = primitives.Fill()
 		}
 	}
-	if !part && !top && !anchored && !a.Has("x") && !a.Has("y") && !a.Has("visible") &&
+	if margin.IsZero() && pad.IsZero() && !part && !top && !anchored && !a.Has("x") && !a.Has("y") && !a.Has("visible") &&
 		width == (primitives.Extent{}) && height == (primitives.Extent{}) {
 		return w
 	}
@@ -640,7 +652,7 @@ func (b *builder) place(n *Node, s *scope, a *Args, w widget.Widget, top bool) w
 		w = b.zoom(s.part, primitives.Sized(w, width, height))
 		width, height = primitives.Extent{}, primitives.Extent{}
 	}
-	sized := primitives.Sized(w, width, height).
+	sized := primitives.Sized(w, width, height).Spacing(margin, pad).
 		Anchor(choice[primitives.Anchor](a, "anchor")).
 		Offset(a.Number("x", 0), a.Number("y", 0))
 	if a.Has("visible") {
@@ -816,7 +828,9 @@ func (b *builder) checkLive(p *Prop, v bound) {
 // Args are the values of a widget, for [Type.New]. They have been checked,
 // and the methods return def for a property that is not set.
 type Args struct {
-	Children []widget.Widget
+	padded    bool // box already applied its own padding
+	Children  []widget.Widget
+	positions []placement
 
 	b      *builder
 	node   *Node
@@ -917,6 +931,23 @@ func (a *Args) Sides(prop string, def float32) geometry.Insets {
 		return geometry.Insets{Left: n(0), Top: n(1), Right: n(2), Bottom: n(3)}
 	}
 	return geometry.UniformInsets(def)
+}
+
+func (a *Args) spacing() (margin, padding geometry.Insets) {
+	if a.node.Type != safeAreaName {
+		margin = a.Sides("margin", 0)
+	}
+	padding = a.Sides("padding", 0)
+	if margin.Min(geometry.Insets{}) != (geometry.Insets{}) {
+		a.Failf("margin", "margin cannot be negative")
+	}
+	if padding.Min(geometry.Insets{}) != (geometry.Insets{}) {
+		a.Failf("padding", "padding cannot be negative")
+	}
+	if a.padded {
+		padding = geometry.Insets{}
+	}
+	return margin, padding
 }
 
 // Action returns what a name does, or nil.

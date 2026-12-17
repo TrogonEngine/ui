@@ -110,6 +110,39 @@ AutoGrid {
 
 **Wrap** keeps the individual widths and starts a new line when the next child would overflow. Use it for tags or a row of actions. Use **Grid** for a fixed column count. To repeat a custom widget for game records, set `minCellWidth` on a vertical **List**. Its optional `columns` value caps the number that fit.
 
+### Relative placement
+
+**Add → Auto layout → Relative** positions children against the parent or another child. Give the reference widget an `id`. Select its sibling and use **Relative placement** in the inspector to choose the target for each axis.
+
+```qml
+Relative {
+    width: fill
+    height: fill
+    gap: 8
+    padding: 24
+    Text { id: title; anchor: top; text: "Expedition" }
+    Button {
+        text: "Start"
+        xTarget: title
+        xAlign: center
+        yTarget: title
+        yAlign: below
+        margin: [12, 6]
+    }
+}
+```
+
+| Axis | Sibling | Placement |
+|---|---|---|
+| Horizontal | `xTarget` | `rightOf` (default), `leftOf`, `left`, `center`, `right` |
+| Vertical | `yTarget` | `below` (default), `above`, `top`, `center`, `bottom` |
+
+The parent’s `gap` separates adjacent widgets. On linked axes `x` and `y` add signed offsets. Unlinked axes and links to hidden widgets use the parent anchor. Targets can appear later in the file. The editor rejects unknown names and cycles on the same axis.
+
+### Spacing
+
+Set **margin** for space outside the widget and **padding** for room inside. Use one number for all sides, two for horizontal and vertical, or four in left, top, right, bottom order. For example, `margin: [12, 8]` places 12 points on each side and 8 above and below. A fixed width includes padding. The margin adds to that width. A filling widget shares the available space including its margins. `SafeArea.margin` keeps its special meaning as a fraction of the screen.
+
 ## Display scale
 
 The designer resolution is in pixels. **Auto DPI** follows the host display. Select a percentage to preview another device. At 200% a 1280 × 720 screen has 640 × 360 layout points. The preview relays the new size to all widgets and reevaluates `when` rules. **Fit** and zoom only change magnification.

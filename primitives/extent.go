@@ -144,12 +144,13 @@ func extentOf(w widget.Widget, horizontal, main bool) Extent {
 // [Stack].
 type SizedWidget struct {
 	wrapper
-	width, height Extent
-	anchor        Anchor
-	offset        geometry.Point
-	hidden        bool
-	show          state.ReadonlySignal[bool]
-	place         state.ReadonlySignal[Place]
+	width, height   Extent
+	margin, padding geometry.Insets
+	anchor          Anchor
+	offset          geometry.Point
+	hidden          bool
+	show            state.ReadonlySignal[bool]
+	place           state.ReadonlySignal[Place]
 }
 
 // Place is where a widget stands in a [Stack] or a [Dock]. See
@@ -178,6 +179,18 @@ func (s *SizedWidget) SetExtent(width, height Extent) {
 	relayout(s, &s.width, width)
 	relayout(s, &s.height, height)
 }
+
+// Spacing reserves margin outside the declared size and padding inside it.
+// Fixed extents keep their declared size between the margins. Fill and
+// percentage extents share the available room, including the margins.
+func (s *SizedWidget) Spacing(margin, padding geometry.Insets) *SizedWidget {
+	relayout(s, &s.margin, margin)
+	relayout(s, &s.padding, padding)
+	return s
+}
+
+// Margin returns the insets outside the declared size.
+func (s *SizedWidget) Margin() geometry.Insets { return s.margin }
 
 // Anchor sets where the widget stands in a [Stack]. The default is the top
 // left corner.
@@ -275,9 +288,17 @@ func shown(children []widget.Widget) []widget.Widget {
 
 // Layout lays the child out in its width and height.
 func (s *SizedWidget) Layout(ctx widget.Context, c geometry.Constraints) geometry.Size {
-	c.MinWidth, c.MaxWidth = s.width.within(c.MinWidth, c.MaxWidth)
-	c.MinHeight, c.MaxHeight = s.height.within(c.MinHeight, c.MaxHeight)
-	return s.layout(ctx, c)
+	c.MinWidth, c.MaxWidth = s.extent(true, false).within(c.MinWidth, c.MaxWidth)
+	c.MinHeight, c.MaxHeight = s.extent(false, false).within(c.MinHeight, c.MaxHeight)
+	insets := s.margin.Add(s.padding)
+	if insets.IsZero() {
+		return s.layout(ctx, c)
+	}
+	content := widget.LayoutChild(s.child, ctx, c.Deflate(insets))
+	setBounds(s.child, geometry.FromPointSize(insets.TopLeft(), content))
+	size := c.Constrain(content.Add(insets.Size()))
+	s.SetBounds(geometry.FromPointSize(s.Position(), size))
+	return size
 }
 
 // LayoutFlex returns how the widget follows the space it gets.
@@ -286,8 +307,16 @@ func (s *SizedWidget) LayoutFlex(horizontal bool) widget.Flex {
 }
 
 func (s *SizedWidget) extent(horizontal, _ bool) Extent {
+	e, extra := s.height, s.margin.Vertical()
 	if horizontal {
-		return s.width
+		e, extra = s.width, s.margin.Horizontal()
 	}
-	return s.height
+	if e.mode == extentFixed {
+		e.size += extra
+	}
+	if e.max > 0 {
+		e.max += extra
+	}
+	e.min += extra
+	return e
 }

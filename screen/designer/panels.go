@@ -97,7 +97,7 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 				on := s.color("onSurface")
 				ed.icon(n.Type).paint(canvas, at, iconSize, on.WithAlpha(.75), s.accent())
 			}
-		}), treeview.ItemHeight(24), treeview.IndentWidth(14), treeview.A11yLabel("Structure"),
+		}), treeview.ItemHeight(27), treeview.IndentWidth(16), treeview.ShowLines(true), treeview.A11yLabel("Structure"),
 		treeview.OnSelect(func(n *treeview.TreeNode) {
 			if p, ok := n.Data.(screen.Path); ok && ed.File() != nil {
 				ed.Select(ed.File().At(p))
@@ -107,9 +107,15 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 	tree := treeview.New(o...)
 	closed := map[string]bool{}
 	var text string
-	return follow(ed, primitives.Box(primitives.Expanded(tree)), func() {
+	count := state.NewSignal("")
+	body := primitives.Box(primitives.Expanded(tree)).PaddingXY(6, 4).CrossAlign(primitives.CrossAxisStretch)
+	panel := primitives.VBox(s.structureBar(tree, root, count), primitives.Expanded(body)).CrossAlign(primitives.CrossAxisStretch)
+	return follow(ed, panel, func() {
 		if root.Get() != nil && text == ed.Text() {
-			selected.Set(pathID(ed.selected))
+			if id := pathID(ed.selected); id != selected.Get() {
+				selected.Set(id)
+				reveal(tree, root.Get(), ed.selected)
+			}
 			return
 		}
 		text = ed.Text()
@@ -124,12 +130,19 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 		if r := root.Get(); r != nil {
 			note(r)
 		}
+		num := 0
 		var build func(n *screen.Node, p screen.Path) *treeview.TreeNode
 		build = func(n *screen.Node, p screen.Path) *treeview.TreeNode {
+			num++
 			id := pathID(p)
-			t := &treeview.TreeNode{ID: id, Label: caption(n), Expanded: !closed[id], Data: slices.Clone(p)}
-			for i, kid := range n.Kids() {
-				t.Children = append(t.Children, build(kid, append(p, i)))
+			t := &treeview.TreeNode{ID: id, Label: structureLabel(n), Expanded: !closed[id], Data: slices.Clone(p)}
+			kids := n.Kids()
+			for i, kid := range kids {
+				child := build(kid, append(p, i))
+				if _, known := closed[child.ID]; !known && n.Type == "AutoGrid" && len(kids) > 6 {
+					child.Expanded = false
+				}
+				t.Children = append(t.Children, child)
 			}
 			return t
 		}
@@ -138,7 +151,9 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 		} else {
 			root.Set(&treeview.TreeNode{Label: "(mistakes in the file)"})
 		}
+		count.Set(strconv.Itoa(num))
 		selected.Set(pathID(ed.selected))
+		reveal(tree, root.Get(), ed.selected)
 	})
 }
 
@@ -224,18 +239,7 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 		n := ed.Selected()
 		scopePart.Show(n != nil)
 		updateScope()
-		var now string
-		var own, common []screen.Prop
-		if n != nil {
-			if own, common = ed.Props(n); n == ed.Look() {
-				own = nil // they are in the section
-			}
-			common = slices.DeleteFunc(common, func(p screen.Prop) bool { return !ed.applies(n, p.Name) })
-			now = pathID(ed.selected) + n.Type
-			for _, p := range common {
-				now += " " + p.Name
-			}
-		}
+		now, groups := ed.inspectorGroups(n)
 		key := overviewKey{ed.File(), ed.Size()}
 		if now != of || n == nil && overview != key {
 			overview = key
@@ -247,11 +251,11 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 				return
 			}
 			title.AddChild(primitives.HBox(s.picture(ed.icon(n.Type), 20), s.text(n.Type, 15).Bold()).Gap(8).CrossAlign(primitives.CrossAxisCenter))
-			for i, group := range [][]screen.Prop{own, common} {
+			for i, group := range groups {
 				if len(group) == 0 {
 					continue
 				}
-				body.AddChild(s.section([]string{"Properties", "Size and place"}[i]))
+				body.AddChild(s.section([]string{"Relative placement", "Properties", "Spacing", "Size and place"}[i]))
 				for _, p := range group {
 					r := s.row(ed, p, ed.defaultOf(n, p.Name), func(v screen.Value) error { return ed.Set(p.Name, v) })
 					rows = append(rows, r)
@@ -265,6 +269,36 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 		}
 	}))
 	return primitives.VBox(topPart, primitives.Expanded(content)).CrossAlign(primitives.CrossAxisStretch)
+}
+
+// inspectorGroups separates placement and spacing from widget-specific
+// properties. The key changes if sibling ids change the available choices.
+func (e *Editor) inspectorGroups(n *screen.Node) (string, [][]screen.Prop) {
+	if n == nil {
+		return "", nil
+	}
+	own, props := e.Props(n)
+	if n == e.Look() {
+		own = nil
+	}
+	key := pathID(e.selected) + n.Type
+	links := e.linkProps(n)
+	for _, p := range links {
+		key += p.Name + strings.Join(p.Choices, "/")
+	}
+	var spacing, common []screen.Prop
+	for _, p := range props {
+		switch {
+		case linkProp(p.Name), p.Name == "margin" && n.Type == "SafeArea":
+			continue
+		case p.Kind == screen.KindSides:
+			spacing = append(spacing, p)
+		case e.applies(n, p.Name):
+			key += " " + p.Name
+			common = append(common, p)
+		}
+	}
+	return key, [][]screen.Prop{links, own, spacing, common}
 }
 
 // applies reports whether a property means something for a node, so that the
@@ -326,6 +360,9 @@ func (s Style) row(ed *Editor, p screen.Prop, def screen.Value, change func(v sc
 		control, r.show = s.choice(append([]string{unset}, choices...), change, func(choice string) *glyph { return named(p.Name + "-" + choice) })
 	} else {
 		hint := placeholder(p)
+		if p.Kind == screen.KindSides {
+			hint = "Left, top, right, bottom"
+		}
 		if def.Kind != screen.NoValue {
 			hint = showValue(p.Kind, def)
 		}
@@ -612,9 +649,9 @@ func New(ed *Editor, s Style, save func()) *Designer {
 	d := &Designer{ed: ed, canvas: canvas, BoxWidget: primitives.VBox(
 		bar(NewToolbar(ed, canvas, s, save)),
 		primitives.Expanded(primitives.HBox(
-			side(230,
+			side(260,
 				s.heading("Add"), primitives.Sized(NewPalette(ed, s), primitives.Fill(), primitives.Fill().Weight(2)),
-				s.heading("Structure"), primitives.Sized(NewOutline(ed, s), primitives.Fill(), primitives.Fill().Weight(3))),
+				primitives.Sized(NewOutline(ed, s), primitives.Fill(), primitives.Fill().Weight(3))),
 			primitives.Expanded(canvas),
 			side(300, s.heading("Inspector"), primitives.Sized(NewInspector(ed, s), primitives.Fill(), primitives.Fill())),
 		).Gap(1)),

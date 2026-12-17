@@ -31,7 +31,7 @@ func (s Style) withDefaults() Style {
 	if s.Tree == nil {
 		t, on := material3.NewDark(widget.Hex(0x6750A4)), s.color("onSurface")
 		t.Colors.Primary, t.Colors.OnSurface, t.Colors.OnSurfaceVariant = s.accent(), on, on.WithAlpha(.7)
-		s.Tree = material3.TreeViewPainter{Theme: t}
+		s.Tree = structurePainter{material3.TreeViewPainter{Theme: t}, on, s.accent()}
 	}
 	return s
 }

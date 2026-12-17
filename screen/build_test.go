@@ -276,7 +276,12 @@ func TestEveryWidgetDraws(t *testing.T) {
 				case EffectChildren:
 					src += `; Shadow { y: 2 }`
 				}
-				files := folder("a.screen", src+" }")
+				src += " }"
+				switch p.Name {
+				case "xTarget", "yTarget", "xAlign", "yAlign":
+					src = "Relative { Text { id: me }; " + src + " }"
+				}
+				files := folder("a.screen", src)
 				files["p.png"] = &fstest.MapFile{Data: pic.Bytes()}
 				v, err := Load("a.screen", Options{Files: files, Data: Data{Preview: true}})
 				if err != nil {
