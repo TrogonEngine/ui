@@ -19,6 +19,7 @@ import (
 //   - Dragging moves it: to another place among its siblings, into another
 //     container, or freely in a Stack.
 //   - The handles change its width and height.
+//   - Reorder (Enter) opens literal choices for drag and drop or Alt+Up/Down.
 //   - Arrow keys move it, Delete removes it, and Ctrl+Z, Y, C, X, V and D
 //     undo, redo, copy, cut, paste and duplicate.
 type Canvas struct {
@@ -39,6 +40,7 @@ type Canvas struct {
 	origin      geometry.Point // of the screen, from the canvas's corner
 	hover       *screen.Node
 	drag        *drag
+	order       *itemMenu
 	removeWatch []func()
 }
 
@@ -87,8 +89,16 @@ func (c *Canvas) redraw() {
 }
 
 // Mount follows the editor.
-func (c *Canvas) Mount(widget.Context) {
-	c.removeWatch = []func(){c.ed.OnChange(func() { c.hover = nil; c.redraw() }), listen(&c.ed.onPreview, c.redraw)}
+func (c *Canvas) Mount(ctx widget.Context) {
+	c.removeWatch = []func(){c.ed.OnChange(func() {
+		if c.order != nil && c.order.dragging {
+			if pc, ok := ctx.(widget.PointerCapturer); ok {
+				pc.ReleasePointer(c)
+			}
+		}
+		c.order, c.hover = nil, nil
+		c.redraw()
+	}), listen(&c.ed.onPreview, c.redraw)}
 }
 
 // Unmount stops following it.
@@ -163,6 +173,9 @@ func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) { //nolint:gocyc
 	canvas.DrawImage(c.picture, frame.Min)
 	canvas.StrokeRect(frame, widget.Hex(0x3A414C), 1)
 
+	if c.order != nil && (c.order.node != c.ed.Selected() || len(c.ed.choices(c.order.node)) < 2) {
+		c.order = nil
+	}
 	if c.ed.look != nil {
 		return // nothing covers the look that is being changed
 	}
@@ -187,6 +200,9 @@ func (c *Canvas) Draw(ctx widget.Context, canvas widget.Canvas) { //nolint:gocyc
 			canvas.StrokeRect(p, c.highlight, 1)
 		}
 	}
+	if c.order != nil {
+		c.drawOrder(canvas)
+	}
 }
 
 func abs(v int) int { return max(v, -v) }
@@ -205,6 +221,13 @@ func (c *Canvas) drawLabel(canvas widget.Canvas, n *screen.Node, r geometry.Rect
 	tag := geometry.NewRect(r.Min.X, r.Min.Y-20, w, 18)
 	if tag.Min.Y < c.Bounds().Min.Y {
 		tag = geometry.NewRect(r.Min.X, r.Max.Y+3, w, 18)
+	}
+	if button := c.orderButton(n); !button.IsEmpty() {
+		c.drawOrderButton(canvas, button)
+		tag = geometry.NewRect(button.Max.X+6, button.Min.Y+4, w, 18)
+		if tag.Max.X > c.Bounds().Max.X {
+			return
+		}
 	}
 	canvas.DrawRoundRect(tag, c.highlight, 3)
 	canvas.DrawText(text, tag, 11, c.labelInk, false, widget.TextAlignCenter)
@@ -328,14 +351,34 @@ func (c *Canvas) Event(ctx widget.Context, ev event.Event) bool {
 	}
 	switch e := ev.(type) {
 	case *event.MouseEvent:
+		if c.drag == nil && c.orderMouse(ctx, e) {
+			return true
+		}
 		return c.mouse(ctx, e)
 	case *event.WheelEvent:
+		if !e.Modifiers().IsCtrl() && c.orderWheel(e) {
+			return true
+		}
 		if e.Modifiers().IsCtrl() {
 			c.SetZoom(c.scale / c.ed.PixelRatio() * float32(math.Pow(1.1, float64(e.Delta.Y))))
 			return true
 		}
 	case *event.KeyEvent:
-		return ctx.IsFocused(c) && e.KeyType != event.KeyRelease && c.key(e)
+		if !ctx.IsFocused(c) || e.KeyType == event.KeyRelease {
+			return false
+		}
+		if c.order != nil && c.order.dragging {
+			if e.Key != event.KeyEscape {
+				return true
+			}
+			c.order = nil
+			c.redraw()
+			if pc, ok := ctx.(widget.PointerCapturer); ok {
+				pc.ReleasePointer(c)
+			}
+			return true
+		}
+		return c.key(e)
 	}
 	return false
 }
@@ -588,6 +631,13 @@ func (c *Canvas) key(e *event.KeyEvent) bool {
 	ed := c.ed
 	if e.Modifiers().IsCtrl() || e.Modifiers().IsSuper() {
 		return c.shortcut(e)
+	}
+	if c.order != nil {
+		return c.orderKey(e)
+	}
+	if e.Key == event.KeyEnter && c.drag == nil && len(ed.choices(ed.Selected())) > 1 {
+		c.toggleOrder()
+		return true
 	}
 	step := map[event.Key]geometry.Point{
 		event.KeyLeft: geometry.Pt(-1, 0), event.KeyRight: geometry.Pt(1, 0), event.KeyUp: geometry.Pt(0, -1), event.KeyDown: geometry.Pt(0, 1),

@@ -361,6 +361,14 @@ go run ./cmd/uiscreen docs                      # every widget and property
 
 Package `screen/designer` is that editor as a widget, for other programs. It keeps comments and the order of properties.
 
+### Reorder menu entries and list items
+
+Select a **Dropdown**, **Radio**, **ListView** or **GridView** on the canvas. Choose **Reorder** or press **Enter**, then drag an entry to its new position. The line shows where it will land. Scroll the menu to reach more items. Release outside the rows or press **Esc** to cancel a drag. Choose **Done** to close the menu.
+
+Use **Up** and **Down** to pick an entry and **Alt+Up** or **Alt+Down** to move it. **Ctrl+Z** reverses one move, including its icon and numeric selection. The designer edits literal lists of two or more choices. For a live binding or a repeating **List**, change the order in the data source.
+
+### Add widgets
+
 What can be added stands under headings with an icon each, and a tooltip says what it is. Type in the field above to search, and Enter adds the best. A type that a program registers can bring both with `Type.Group` and `Type.Icon`, the text of an SVG file:
 
 ```go
