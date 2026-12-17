@@ -91,6 +91,40 @@ The default game look marks the selected row or tile in mint. The active selecti
 
 All sizes are points. A point has as many pixels as the display, the system's settings and the program's own scale ask for, so nothing in a file depends on the resolution.
 
+## Auto layout
+
+Choose **Add → Auto layout** in the designer. **AutoGrid** puts its children into equal columns. It subtracts padding and gaps from the available width and fits as many columns as it can, up to `maxColumns`. A parent narrower than one column gets a single column. Hidden children leave no empty slots.
+
+```qml
+AutoGrid {
+    width: fill
+    minCellWidth: 144
+    maxColumns: 4
+    padding: 16
+    gap: 12
+    Button { text: "Map" }
+    Button { text: "Journal" }
+    Button { text: "Supplies" }
+}
+```
+
+**Wrap** keeps the individual widths and starts a new line when the next child would overflow. Use it for tags or a row of actions. Use **Grid** for a fixed column count. To repeat a custom widget for game records, set `minCellWidth` on a vertical **List**. Its optional `columns` value caps the number that fit.
+
+## Display scale
+
+The designer resolution is in pixels. **Auto DPI** follows the host display. Select a percentage to preview another device. At 200% a 1280 × 720 screen has 640 × 360 layout points. The preview relays the new size to all widgets and reevaluates `when` rules. **Fit** and zoom only change magnification.
+
+For a game, supply the render window as `Display` so the UI follows its framebuffer and scale as the window moves between monitors.
+
+```go
+ui := game.New(game.Options{
+    Options: screen.Options{Files: files},
+    Display: window,
+})
+```
+
+Call `ui.Step(dt)` each frame. Send pointer positions in framebuffer pixels. For a host that reports changes through events, leave `Display` unset and call `ui.ResizeDPI(width, height, pixelsPerPoint)` on each size or scale change. The player's `ui.SetScale` multiplies this density. Games that use a fixed design height can continue using `ui.Resize(width, height)`.
+
 ## Sizes of the screen
 
 `when` has values for some sizes only. They replace those outside, and the last block that applies wins.

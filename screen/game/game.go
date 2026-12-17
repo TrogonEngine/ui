@@ -4,7 +4,7 @@
 //	ui := game.New(game.Options{Options: screen.Options{Files: files, Data: data}, Menu: "pause"})
 //	ui.Show("hud")
 //	// For every frame:
-//	ui.Resize(width, height)
+//	ui.Resize(width, height) // optional when Options.Display follows a window
 //	if ui.Button(game.Accept, true) { /* the game does not get it */ }
 //	ui.Step(dt)
 //	img, changed := ui.Image()
@@ -75,10 +75,21 @@ var keys = map[Button]event.Key{
 	Next: event.KeyTab, Previous: event.KeyTab,
 }
 
+// Display supplies framebuffer pixels and the system display scale.
+// A render/window.Plugin implements this interface.
+type Display interface {
+	FramebufferSize() (width, height int)
+	ScaleFactor() float64
+}
+
 // Options configure [New]. Files is the folder of the screens, and the
 // forms of this package need not be in it.
 type Options struct {
 	screen.Options
+
+	// Display follows the window size and DPI during Step and Image.
+	// Leave it nil to use Resize and the reference Height.
+	Display Display
 
 	// Height is the height of the window in points. Screens are as large on
 	// every display, and a point has as many pixels as it needs. The default
@@ -109,6 +120,7 @@ type Options struct {
 type UI struct {
 	o      Options
 	size   image.Point // in pixels
+	dpi    float64     // zero uses the reference height
 	huds   []*layer
 	menus  []*layer
 	down   map[Button]*layer // the screen that took the press, or nil for the game
@@ -166,6 +178,7 @@ func New(o Options) *UI {
 		u.change("opacity", func(h *HUD) { h.Opacity = float32(min(max(v, .1), 1)) })
 	})
 	u.o.Data = u.data(o.Data)
+	u.syncDisplay()
 	return u
 }
 
@@ -237,16 +250,15 @@ func (u *UI) SetTextSettings(s primitives.TextSettings) {
 func (u *UI) TextSettings() primitives.TextSettings { return u.o.Text }
 
 // SetScale makes all texts and controls larger or smaller, such as from an
-// options menu. 1 is the size that [Options.Height] gives, and the limits are .5
+// options menu. 1 uses the display scale or [Options.Height], and the limits are .5
 // and 3. Screens then have less or more room, and their when blocks follow that.
 func (u *UI) SetScale(scale float32) {
 	if scale = sane(scale); scale == u.o.Scale {
 		return
 	}
-	u.o.Scale, u.stale = scale, true
-	for l := range u.layers() {
-		u.fit(l)
-	}
+	before := u.scale()
+	u.o.Scale = scale
+	u.refit(before)
 }
 
 // Scale returns what [UI.SetScale] has set.
@@ -527,6 +539,7 @@ func (u *UI) Scroll(x, y float32) bool {
 
 // Step lets time pass, for a held button and for screens that appear.
 func (u *UI) Step(dt time.Duration) {
+	u.syncDisplay()
 	for l := range u.layers() {
 		if l.shown < u.o.Fade {
 			l.shown += dt
@@ -546,25 +559,65 @@ func (u *UI) Step(dt time.Duration) {
 	}
 }
 
-// Resize sets the size of the game's window in pixels.
+// Resize uses the reference height to scale the screen to framebuffer pixels.
 func (u *UI) Resize(width, height int) {
-	if size := image.Pt(max(1, width), max(1, height)); size != u.size {
-		u.size, u.stale = size, true
-		for l := range u.layers() {
-			u.fit(l)
+	u.resize(width, height, 0)
+}
+
+// ResizeDPI sets the framebuffer size in pixels and the number of pixels
+// per point. Use this for a host that passes window changes explicitly.
+func (u *UI) ResizeDPI(width, height int, scale float64) {
+	if !(scale > 0) || math.IsInf(scale, 0) {
+		scale = 1
+	}
+	u.resize(width, height, max(.25, min(scale, 8)))
+}
+
+func (u *UI) syncDisplay() {
+	if d := u.o.Display; d != nil {
+		if w, h := d.FramebufferSize(); w > 0 && h > 0 {
+			u.ResizeDPI(w, h, d.ScaleFactor())
 		}
+	}
+}
+
+func (u *UI) resize(width, height int, dpi float64) {
+	size := image.Pt(max(1, width), max(1, height))
+	if u.size != size || u.dpi != dpi {
+		before := u.scale()
+		u.size, u.dpi = size, dpi
+		u.refit(before)
+	}
+}
+
+func (u *UI) refit(before float64) {
+	u.stale = true
+	// Keep a stationary pointer over the same physical pixel.
+	k := float32(before / u.scale())
+	u.at = geometry.Pt(u.at.X*k, u.at.Y*k)
+	for l := range u.layers() {
+		u.fit(l)
 	}
 }
 
 // scale returns the pixels of a point.
 func (u *UI) scale() float64 {
-	return float64(u.size.Y) / float64(u.o.Height) * float64(u.o.Scale)
+	k := u.dpi
+	if k == 0 {
+		k = float64(u.size.Y) / float64(u.o.Height)
+	}
+	return k * float64(u.o.Scale)
 }
 
 func (u *UI) fit(l *layer) {
 	k := u.scale()
 	if l.hud {
 		k *= float64(u.hud.scale())
+	}
+	if u.dpi != 0 {
+		// Cover fractional edges. Image clips the last point to the framebuffer.
+		l.window.Resize(int(math.Ceil(float64(u.size.X)/k)), int(math.Ceil(float64(u.size.Y)/k)), k)
+		return
 	}
 	l.window.Resize(int(float64(u.size.X)/k+.5), int(float64(u.size.Y)/k+.5), k)
 }
@@ -574,6 +627,7 @@ func (u *UI) fit(l *layer) {
 // is nothing, and nil without screens. Its alpha is premultiplied. The next
 // change draws into the same image.
 func (u *UI) Image() (img *image.RGBA, changed bool) {
+	u.syncDisplay()
 	changed, u.stale = u.stale, false
 	none := true
 	for l := range u.drawn() {

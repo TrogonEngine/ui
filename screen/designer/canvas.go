@@ -119,8 +119,8 @@ const margin = 24
 // arrange decides the scale and the place of the screen.
 func (c *Canvas) arrange() {
 	size, all := c.ed.Size(), c.Bounds().Size()
-	if c.scale = c.zoom; c.scale == 0 {
-		c.scale = max(.05, min(1, (all.Width-2*margin)/size.Width, (all.Height-2*margin)/size.Height))
+	if c.scale = c.zoom * c.ed.PixelRatio(); c.scale == 0 {
+		c.scale = max(.05, min(c.ed.PixelRatio(), (all.Width-2*margin)/size.Width, (all.Height-2*margin)/size.Height))
 	}
 	c.origin = geometry.Pt(
 		float32(math.Round(float64(all.Width-size.Width*c.scale)/2)),
@@ -320,7 +320,7 @@ func (c *Canvas) Event(ctx widget.Context, ev event.Event) bool {
 		return c.mouse(ctx, e)
 	case *event.WheelEvent:
 		if e.Modifiers().IsCtrl() {
-			c.SetZoom(c.scale * float32(math.Pow(1.1, float64(e.Delta.Y))))
+			c.SetZoom(c.scale / c.ed.PixelRatio() * float32(math.Pow(1.1, float64(e.Delta.Y))))
 			return true
 		}
 	case *event.KeyEvent:
@@ -495,10 +495,11 @@ func (c *Canvas) target(n *screen.Node, p geometry.Point) (to *screen.Node, inde
 	if to.Type == typeStack {
 		return to, len(kids), geometry.NewRect(p.X, p.Y, 8/c.scale, 8/c.scale)
 	}
-	across := to.Type == "Row" || to.Type == "Grid" // the next one stands to the right
+	multi := to.Type == "AutoGrid" || to.Type == "Grid" || to.Type == "Wrap"
+	across := to.Type == "Row" || multi
 	for index = range kids {
 		k := c.ed.Rect(kids[index])
-		if across && (p.Y < k.Min.Y && to.Type == "Grid" || p.Y <= k.Max.Y && p.X < k.Center().X || to.Type == "Row" && p.X < k.Center().X) ||
+		if across && (multi && p.Y < k.Min.Y || (!multi || p.Y <= k.Max.Y) && p.X < k.Center().X) ||
 			!across && p.Y < k.Center().Y {
 			break
 		}
