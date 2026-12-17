@@ -69,7 +69,7 @@ Row {
 }
 ```
 
-Give each view a width and height to define its viewport. The grid fits as many columns as it can. Set `divider: false` to hide the lines between list rows. In the inspector, enter comma-separated labels for `items` or a binding such as `{bag.names}`.
+Give each view a width and height to define its viewport. The grid fits as many columns as it can. Set `divider: false` to hide the lines between list rows. In the inspector, enter comma-separated labels for `items` or a binding such as `{bag.names}`. If a label contains a comma, use the quoted list form, for example `["Port, North", "Pier"]`.
 
 A click or the arrow keys change the single selection. The first item is index `0`, and `-1` means no selection. A literal sets the initial selection. To share changes with the game, supply `bag.names` as a `[]string` or a signal of that type, and `bag.index` as a writable `state.NewSignal(-1)` in `Data.Values`. Register `bag.pick` in `Data.Actions` to read the updated index after a selection changes. Set `enabled: false` to prevent interaction.
 
