@@ -69,6 +69,7 @@ type BoxWidget struct {
 	crossAlignSet      bool // a row without it stretches
 	wrap, hug          bool
 	kind               boxKind
+	cellWidth          float32                // preferred minimum for an adaptive grid, zero for fixed columns
 	columns            int                    // of a grid
 	arc                arc                    // of a circle
 	problems           []widget.LayoutProblem // of the last layout

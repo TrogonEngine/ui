@@ -521,8 +521,8 @@ var Sizes = []struct {
 	Size geometry.Size
 }{
 	{"1280 × 720", geometry.Sz(1280, 720)}, {"1920 × 1080", geometry.Sz(1920, 1080)}, {"2560 × 1080 wide", geometry.Sz(2560, 1080)},
-	{"1280 × 800 handheld", geometry.Sz(1280, 800)}, {"1024 × 768", geometry.Sz(1024, 768)}, {"800 × 600", geometry.Sz(800, 600)},
-	{"480 × 640 panel", geometry.Sz(480, 640)}, {"390 × 844 phone", geometry.Sz(390, 844)}, {"844 × 390 phone", geometry.Sz(844, 390)},
+	{"3840 × 2160 4K", geometry.Sz(3840, 2160)}, {"1280 × 800 handheld", geometry.Sz(1280, 800)}, {"1024 × 768", geometry.Sz(1024, 768)}, {"800 × 600", geometry.Sz(800, 600)},
+	{"1080 × 2340 phone", geometry.Sz(1080, 2340)}, {"480 × 640 panel", geometry.Sz(480, 640)}, {"390 × 844 phone", geometry.Sz(390, 844)}, {"844 × 390 phone", geometry.Sz(844, 390)},
 }
 
 // NewToolbar makes the row of commands. save is nil if the program has its
@@ -560,13 +560,20 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 		tool("ui-unwrap", "Unwrap what is in it", run(ed.Unwrap), func() bool { n, parent, _ := where(); return parent != nil && len(n.Kids()) > 0 }))
 	group(tool("ui-duplicate", "Duplicate", run(ed.Duplicate), inside), tool("ui-delete", "Delete", run(ed.Delete), inside))
 
-	size, zoom := state.NewSignal(0), state.NewSignal(0)
+	size, dpi, zoom := state.NewSignal(0), state.NewSignal(0), state.NewSignal(0)
+	ratios := []float32{0, 1, 1.25, 1.5, 1.75, 2, 2.5, 3}
+	densities := []string{"Auto DPI", "100% DPI", "125% DPI", "150% DPI", "175% DPI", "200% DPI", "250% DPI", "300% DPI"}
 	names := make([]string, len(Sizes))
 	for i, x := range Sizes {
 		names[i] = x.Name
 	}
 	scales := []float32{0, .5, 1, 2}
-	group(s.menu(primitives.Fixed(160), size, names, nil, func(i int, _ string) { ed.SetSize(Sizes[i].Size) }),
+	group(s.menu(primitives.Fixed(160), size, names, nil, func(i int, _ string) {
+		ed.SetDevice(Device{Pixels: Sizes[i].Size, Scale: ed.Device().Scale})
+	}),
+		s.menu(primitives.Fixed(112), dpi, densities, nil, func(i int, _ string) {
+			ed.SetDevice(Device{Pixels: ed.Device().Pixels, Scale: ratios[i]})
+		}),
 		s.menu(primitives.Fixed(80), zoom, []string{"Fit", "50%", "100%", "200%"}, nil, func(i int, _ string) { canvas.SetZoom(scales[i]) }))
 
 	parts := make([]widget.Widget, len(all))
@@ -576,11 +583,12 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	bar := primitives.HBox(parts...).Gap(12).PaddingXY(8, 4).CrossAlign(primitives.CrossAxisCenter).Wrap(true)
 	return follow(ed, bar, func() {
 		bar.SetNeedsRedraw(true) // for what can be done now
+		dpi.Set(slices.Index(ratios, ed.Device().Scale))
 		size.Set(slices.IndexFunc(Sizes, func(x struct {
 			Name string
 			Size geometry.Size
 		}) bool {
-			return x.Size == ed.Size()
+			return x.Size == ed.Device().Pixels
 		}))
 	})
 }

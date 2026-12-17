@@ -61,7 +61,16 @@ func Grid(columns int, children ...widget.Widget) *BoxWidget {
 	return b
 }
 
-// Columns sets the number of columns of a [Grid].
+// AutoGrid lays out children in as many equal columns as fit the inner
+// width, up to the number of visible children. A narrow parent gets one
+// column. An unconstrained parent gets one row at the preferred cell width.
+func AutoGrid(minCellWidth float32, children ...widget.Widget) *BoxWidget {
+	b := Grid(1, children...)
+	b.cellWidth, b.columns = max(1, minCellWidth), 0
+	return b
+}
+
+// Columns sets the number of columns of a [Grid] or caps an [AutoGrid].
 func (b *BoxWidget) Columns(n int) *BoxWidget {
 	relayout(b, &b.columns, max(1, n))
 	return b
@@ -176,9 +185,8 @@ func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geome
 		return b.finish(c, geometry.Size{})
 	}
 	gap := b.style.Gap
-	count := float32(b.columns)
-
-	column := b.gridColumn(ctx, children, inner)
+	columns, column := b.gridDimensions(ctx, children, inner)
+	count := float32(columns)
 	cell := func(i int, high float32) geometry.Constraints {
 		l := geometry.Constraints{MaxWidth: column, MaxHeight: high}
 		if b.crossAlign == CrossAxisStretch || !b.crossAlignSet {
@@ -189,12 +197,12 @@ func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geome
 		}
 		return l
 	}
-	heights, used := b.gridRows(ctx, children, inner, cell)
+	heights, used := b.gridRows(ctx, children, inner, columns, cell)
 
 	var top float32
 	for i, w := range children {
-		r, col := i/b.columns, float32(i%b.columns)
-		if i > 0 && i%b.columns == 0 {
+		r, col := i/columns, float32(i%columns)
+		if i > 0 && i%columns == 0 {
 			top += heights[r-1] + gap
 		}
 		l := cell(i, heights[r])
@@ -219,6 +227,25 @@ func (b *BoxWidget) layoutGrid(ctx widget.Context, c geometry.Constraints) geome
 		}
 	}
 	return b.finish(c, geometry.Sz(column*count+gap*(count-1), used))
+}
+
+// Determine the column count for each pass. Measuring at a different
+// width must never mutate the configured column limit.
+func (b *BoxWidget) gridDimensions(ctx widget.Context, children []widget.Widget, inner geometry.Constraints) (int, float32) {
+	if b.cellWidth == 0 {
+		return b.columns, b.gridColumn(ctx, children, inner)
+	}
+	n := len(children)
+	if b.columns > 0 {
+		n = min(n, b.columns)
+	}
+	if !inner.HasBoundedWidth() {
+		return n, b.cellWidth
+	}
+	gap := b.style.Gap
+	fit := (inner.MaxWidth + gap) / max(1, b.cellWidth+gap)
+	n = max(1, int(min(float32(n), fit)))
+	return n, max(0, inner.MaxWidth-gap*float32(n-1)) / float32(n)
 }
 
 // gridColumn returns the width of the columns of a grid.
@@ -249,12 +276,12 @@ func (b *BoxWidget) gridColumn(ctx widget.Context, children []widget.Widget, inn
 // gridRows returns the heights of the rows of a grid, and what they and the
 // gaps take. They are as high as their highest child, and share the height
 // that is left over if a child of theirs fills.
-func (b *BoxWidget) gridRows(ctx widget.Context, children []widget.Widget, inner geometry.Constraints, cell func(i int, high float32) geometry.Constraints) (heights []float32, used float32) {
-	rows := (len(children) + b.columns - 1) / b.columns
+func (b *BoxWidget) gridRows(ctx widget.Context, children []widget.Widget, inner geometry.Constraints, columns int, cell func(i int, high float32) geometry.Constraints) (heights []float32, used float32) {
+	rows := (len(children)-1)/columns + 1
 	heights = make([]float32, rows)
 	filling := make([]bool, rows)
 	for i, w := range children {
-		r := i / b.columns
+		r := i / columns
 		if extentOf(w, false, false).flex(w, false) == widget.FlexFill && inner.HasBoundedHeight() {
 			filling[r] = true
 			continue

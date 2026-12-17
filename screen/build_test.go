@@ -245,9 +245,9 @@ func TestEveryWidgetDraws(t *testing.T) {
 				switch {
 				case p.Name == "selected" && p.Kind == KindNumber:
 					value = "0"
-				case p.Name == "cellWidth", p.Name == "cellHeight", p.Name == "rowHeight":
+				case p.Name == "minCellWidth", p.Name == "cellWidth", p.Name == "cellHeight", p.Name == "rowHeight":
 					value = "32"
-				case p.Name == "columns", p.Name == "seed", p.Name == "count", p.Name == "segments":
+				case p.Name == "maxColumns", p.Name == "columns", p.Name == "seed", p.Name == "count", p.Name == "segments":
 					value = "3"
 				case typ.IsLook() && p.Kind == KindNumber && p.Name != "scale":
 					for _, o := range typ.TextLook().Options {

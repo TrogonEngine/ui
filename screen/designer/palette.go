@@ -33,7 +33,7 @@ const (
 )
 
 // headings is the order in which they come. Others follow.
-var headings = []string{effectGroup, "Lists", "Layout", "Text and media", "Controls", "Values"}
+var headings = []string{effectGroup, "Auto layout", "Lists", "Layout", "Text and media", "Controls", "Values"}
 
 func headingOf(it Item) string {
 	switch {

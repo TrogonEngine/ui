@@ -86,15 +86,8 @@ func NewLibrary() *Library {
 			}},
 		{Name: "Hud", Group: "Layout", Example: `Hud { gap: 8 }`, hud: true, Children: ManyChildren, Props: boxProps, New: newHud,
 			Doc: "The parts of a HUD, each at its anchor. Those at the same one stand in a column, the first one next to the edge, unless they have an x or a y. The user can arrange those with an id."},
-		{Name: "Grid", Group: "Layout", Example: `Grid { columns: 3; padding: 8; gap: 8 }`, Doc: "Children in equal columns, row by row.", Children: ManyChildren,
-			Props: props(boxProps, lineProps[1:2], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
-			New: func(a *Args) widget.Widget {
-				n := a.Number("columns", 2)
-				if n < 1 || n != float32(int(n)) {
-					a.Failf("columns", "columns must be a whole number from 1")
-				}
-				return align(a, box(a, primitives.Grid(int(n), a.Children...)))
-			}},
+		autoGridType(), wrapType(),
+		gridType(),
 		{Name: "ListView", Group: "Lists", Example: `ListView { width: 280; height: 160; items: ["Forest", "Harbor", "Summit", "Valley", "Grotto"]; selected: 0 }`, Doc: "Scrollable list of selectable text rows. Renders visible items only.",
 			Props: listViewProps(), New: newListView},
 		{Name: "GridView", Group: "Lists", Example: `GridView { width: 318; height: 130; items: ["Apple", "Pear", "Berry", "Melon", "Plum", "Peach"]; selected: 0 }`, Doc: "Scrollable inventory list of selectable tiles. The column count follows the available width.",
@@ -103,7 +96,8 @@ func NewLibrary() *Library {
 			Props: props([]Prop{
 				{Name: "items", Kind: KindItems, Live: true, Doc: "The items. In the widget inside, item.name is a value of one."},
 				{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "circle"}, Doc: "The default is vertical."},
-				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, for a grid. The default is 1."},
+				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, or the limit when minCellWidth is set."},
+				{Name: "minCellWidth", Kind: KindNumber, Doc: "Use an adaptive grid for vertical lists, with this minimum column width."},
 			}, circleProps, boxProps, lineProps[1:2]), New: newList},
 		{Name: "SafeArea", Group: "Layout", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
 			Props: []Prop{{Name: "margin", Kind: KindNumber, Doc: "The part of the width and the height that stays free at each edge. The default is 0.05."}},
@@ -262,6 +256,55 @@ func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 		PaddingLeft(pad.Left).PaddingTop(pad.Top).PaddingRight(pad.Right).PaddingBottom(pad.Bottom).
 		Gap(a.Number("gap", s.Gap)).BorderStyle(a.Number("border", s.BorderWidth), borderColor).
 		ShadowLevel(int(a.Number("shadow", float32(s.Shadow))))
+}
+
+func gridType() *Type {
+	return &Type{Name: "Grid", Group: "Layout", Example: `Grid { columns: 3; padding: 8; gap: 8 }`, Doc: "Children in equal columns, row by row.", Children: ManyChildren,
+		Props: props(boxProps, lineProps[1:2], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
+		New: func(a *Args) widget.Widget {
+			n := a.Number("columns", 2)
+			if n < 1 || n != float32(int(n)) {
+				a.Failf("columns", "columns must be a whole number from 1")
+			}
+			return align(a, box(a, primitives.Grid(int(n), a.Children...)))
+		}}
+}
+
+func autoGridType() *Type {
+	return &Type{Name: "AutoGrid", Group: "Auto layout", Example: `AutoGrid { width: fill; minCellWidth: 144; gap: 12 }`,
+		Doc: "Fits equal columns to the available width and flows remaining children to new rows.", Children: ManyChildren,
+		Props: props([]Prop{
+			{Name: "minCellWidth", Kind: KindNumber, Doc: "Preferred minimum width of each column in points. The default is 144."},
+			{Name: "maxColumns", Kind: KindNumber, Doc: "Limit the number of columns. Leave empty for no limit."},
+		}, lineProps[1:2], boxProps), New: newAutoGrid}
+}
+
+func wrapType() *Type {
+	return &Type{Name: "Wrap", Group: "Auto layout", Example: `Wrap { width: fill; gap: 8 }`,
+		Doc: "Keeps each child's own width and starts a new line when it runs out of space.", Children: ManyChildren,
+		Props: props(lineProps[1:], boxProps), New: func(a *Args) widget.Widget {
+			return line(a, primitives.HBox(a.Children...)).Wrap(true)
+		}}
+}
+
+func cellWidth(a *Args) float32 {
+	width := a.Number("minCellWidth", 144)
+	if width < 1 {
+		a.Failf("minCellWidth", "minCellWidth must be at least 1")
+	}
+	return width
+}
+
+func newAutoGrid(a *Args) widget.Widget {
+	grid := primitives.AutoGrid(cellWidth(a), a.Children...)
+	if a.Has("maxColumns") {
+		n := a.Number("maxColumns", 0)
+		if n < 1 || n != float32(int(n)) {
+			a.Failf("maxColumns", "maxColumns must be a positive whole number")
+		}
+		grid.Columns(int(n))
+	}
+	return align(a, box(a, grid))
 }
 
 func align(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
