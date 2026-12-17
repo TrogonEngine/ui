@@ -207,5 +207,5 @@ func (s Style) scopeMenu(ed *Editor) (w widget.Widget, update func()) {
 		index.Set(max(0, slices.Index(items, "When "+ed.Scope())))
 	}
 	update()
-	return primitives.HBox(s.label("Changes for"), primitives.Expanded(place)).Gap(6).CrossAlign(primitives.CrossAxisCenter), update
+	return primitives.HBox(s.label("Changes for"), primitives.Expanded(place)).Gap(8).CrossAlign(primitives.CrossAxisCenter), update
 }

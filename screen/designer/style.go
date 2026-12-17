@@ -58,14 +58,14 @@ func (s Style) text(text string, size float32) *primitives.TextWidget {
 // heading is the title of a panel, with a line below it.
 func (s Style) heading(text string) widget.Widget {
 	return primitives.VBox(
-		primitives.Box(s.text(text, 13).Bold()).PaddingXY(12, 8),
+		primitives.Box(s.text(text, 13).Bold()).PaddingXY(panelInset, 12),
 		primitives.Box().Height(1).Background(s.color("onSurface").WithAlpha(.1)),
 	).CrossAlign(primitives.CrossAxisStretch)
 }
 
 // section is the title of a group in a panel.
 func (s Style) section(text string) widget.Widget {
-	return primitives.Box(s.text(text, 12).Bold().Color(s.color("onSurface").WithAlpha(.7))).PaddingTop(8).PaddingBottom(2)
+	return primitives.Box(s.text(text, 12).Bold().Color(s.color("onSurface").WithAlpha(.7))).PaddingTop(10).PaddingBottom(2)
 }
 
 func (s Style) button(text string, variant button.Variant, do func()) *button.Widget {
@@ -104,10 +104,12 @@ func (s Style) scrollToFocus(content *follower) widget.Widget {
 // The inspector shows many properties at once, so its controls are lower
 // than those of a theme.
 const (
-	rowHeight = 26
-	rowFont   = 12
-	// panelPadding is around lists whose items have a space of their own.
-	panelPadding = 6
+	rowHeight  = 30
+	rowFont    = 12
+	fieldGap   = 6
+	panelInset = 16
+	// Align icons inside list items with the panel heading.
+	panelPadding = panelInset - itemIcon
 )
 
 // menu makes a dropdown that fits into a row. icon returns that of an item, or
@@ -169,9 +171,9 @@ type fieldPainter struct {
 
 func (p fieldPainter) ContentPadding() (horizontal, vertical float32) {
 	if p.search {
-		return 28, 4
+		return 32, 6
 	}
-	return 8, 4
+	return 10, 6
 }
 func (fieldPainter) TextFieldFontSize() float32 { return rowFont }
 
@@ -184,7 +186,7 @@ func (p fieldPainter) PaintTextField(canvas widget.Canvas, st *textfield.PaintSt
 	}
 	p.DefaultPainter.PaintTextField(canvas, &c)
 	if p.search {
-		named("ui-search").paint(canvas, geometry.NewRect(c.Bounds.Min.X+6, c.Bounds.Min.Y, iconSize, c.Bounds.Height()), 14, on.WithAlpha(.6), on)
+		named("ui-search").paint(canvas, geometry.NewRect(c.Bounds.Min.X+8, c.Bounds.Min.Y, iconSize, c.Bounds.Height()), 14, on.WithAlpha(.6), on)
 	}
 	if c.Focused && c.DisplayText == "" { // what it is without a text, as before
 		canvas.DrawText(c.Placeholder, c.ContentRect, rowFont, on.WithAlpha(.25), false, widget.TextAlignLeft)
@@ -204,7 +206,7 @@ func (p menuPainter) MenuStyle() dropdown.MenuStyle {
 	if d, ok := p.style.Look.Dropdown.(dropdown.MenuStyler); ok {
 		m = d.MenuStyle()
 	}
-	m.ItemHeight, m.FontSize, m.Padding, m.Radius = rowHeight, rowFont, 8, 4
+	m.ItemHeight, m.FontSize, m.Padding, m.Radius = rowHeight, rowFont, 10, 4
 	return m
 }
 

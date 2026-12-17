@@ -97,7 +97,7 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 				on := s.color("onSurface")
 				ed.icon(n.Type).paint(canvas, at, iconSize, on.WithAlpha(.75), s.accent())
 			}
-		}), treeview.ItemHeight(27), treeview.IndentWidth(16), treeview.ShowLines(true), treeview.A11yLabel("Structure"),
+		}), treeview.ItemHeight(rowHeight), treeview.IndentWidth(16), treeview.ShowLines(true), treeview.A11yLabel("Structure"),
 		treeview.OnSelect(func(n *treeview.TreeNode) {
 			if p, ok := n.Data.(screen.Path); ok && ed.File() != nil {
 				ed.Select(ed.File().At(p))
@@ -108,7 +108,7 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 	closed := map[string]bool{}
 	var text string
 	count := state.NewSignal("")
-	body := primitives.Box(primitives.Expanded(tree)).PaddingXY(6, 4).CrossAlign(primitives.CrossAxisStretch)
+	body := primitives.Box(primitives.Expanded(tree)).PaddingXY(10, 8).CrossAlign(primitives.CrossAxisStretch)
 	panel := primitives.VBox(s.structureBar(tree, root, count), primitives.Expanded(body)).CrossAlign(primitives.CrossAxisStretch)
 	return follow(ed, panel, func() {
 		if root.Get() != nil && text == ed.Text() {
@@ -201,10 +201,10 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 	var overview overviewKey
 	scope, updateScope := s.scopeMenu(ed)
 	scopePart := whole(scope).Show(false)
-	title, body := primitives.VBox(), primitives.VBox().Gap(2).CrossAlign(primitives.CrossAxisStretch)
+	title, body := primitives.VBox(), primitives.VBox().Gap(fieldGap).CrossAlign(primitives.CrossAxisStretch)
 	look := newLookPanel(ed, s)
 	lookPart := whole(look)
-	all := whole(primitives.VBox(title, lookPart, scopePart, body).Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch))
+	all := whole(primitives.VBox(title, lookPart, scopePart, body).Gap(4).PaddingXY(panelInset, 12).CrossAlign(primitives.CrossAxisStretch))
 	top, change := lines(0), lines(0)
 	topPart, changePart := whole(top).Show(false), whole(change).Show(false)
 	var session *lookEdit
@@ -375,7 +375,7 @@ func (s Style) row(ed *Editor, p screen.Prop, def screen.Value, change func(v sc
 		r.show = func(v screen.Value) { show(v); colors(v) }
 		parts = slices.Insert(parts, 1, swatch)
 	}
-	r.widget = primitives.HBox(parts...).Gap(6).CrossAlign(primitives.CrossAxisCenter)
+	r.widget = primitives.HBox(parts...).Gap(8).CrossAlign(primitives.CrossAxisCenter)
 	return r
 }
 
@@ -528,7 +528,7 @@ func NewStatus(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	line := state.NewSignal("")
 	text := s.text("", 12).MaxLines(2).Ellipsis().ContentSignal(line)
-	return follow(ed, primitives.Box(text).PaddingXY(12, 6), func() {
+	return follow(ed, primitives.Box(text).PaddingXY(panelInset, 8), func() {
 		said, fine := "", false
 		switch problems := ed.Problems(); {
 		case ed.Message() != "":
@@ -568,7 +568,7 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	s = s.withDefaults()
 	var all []*primitives.BoxWidget
 	group := func(w ...widget.Widget) {
-		all = append(all, primitives.HBox(w...).Gap(2).CrossAlign(primitives.CrossAxisCenter))
+		all = append(all, primitives.HBox(w...).Gap(6).CrossAlign(primitives.CrossAxisCenter))
 	}
 	tool := func(icon, name string, do func(), can func() bool) widget.Widget {
 		_, w := s.tool(icon, name, do, can)
@@ -617,7 +617,7 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	for i := range all {
 		parts[i] = all[i]
 	}
-	bar := primitives.HBox(parts...).Gap(12).PaddingXY(8, 4).CrossAlign(primitives.CrossAxisCenter).Wrap(true)
+	bar := primitives.HBox(parts...).Gap(16).PaddingXY(panelInset, 8).CrossAlign(primitives.CrossAxisCenter).Wrap(true)
 	return follow(ed, bar, func() {
 		bar.SetNeedsRedraw(true) // for what can be done now
 		dpi.Set(slices.Index(ratios, ed.Device().Scale))

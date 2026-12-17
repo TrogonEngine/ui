@@ -395,3 +395,21 @@ func TestFollowsTheFile(t *testing.T) {
 		t.Error("Ctrl+S does not save")
 	}
 }
+
+// Leave room for the scrollbar and keep neighboring inputs distinct even
+// when the editor is near its minimum size.
+func TestInspectorFieldSpacing(t *testing.T) {
+	w := show(t, open(t, sample))
+	w.ed.Select(at(w.ed, 2))
+	for _, size := range []geometry.Size{geometry.Sz(960, 460), geometry.Sz(1400, 860)} {
+		w.Window().HandleResize(int(size.Width), int(size.Height))
+		w.draw(t, "")
+		top, next := w.field(t, "width"), w.field(t, "height")
+		if h := top.Bounds().Height(); h < 30 || next.ScreenOrigin().Y-top.ScreenOrigin().Y-h < 6 {
+			t.Errorf("at %v the fields have height %v and start at %v and %v", size, h, top.ScreenOrigin(), next.ScreenOrigin())
+		}
+		if room := size.Width - top.ScreenOrigin().X - top.Bounds().Width(); room < 16 || room > 20 {
+			t.Errorf("at %v the right inset is %v", size, room)
+		}
+	}
+}
