@@ -2,17 +2,21 @@
 
 Desktop widgets, layout and GPU rendering in Go. Studio and the game screens of Waterworks are built with it.
 
-[Documentation](https://trogonengine.github.io/docs/ui/) · [All modules](https://trogonengine.github.io/docs/#modules) · Fork of [gogpu/ui](https://github.com/gogpu/ui)
+[All modules](https://trogonengine.github.io/docs/modules/) · [Changelog](https://trogonengine.github.io/docs/changelogs/ui/)
 
 ## Install
 
 **Requirements:** Go 1.27 or newer
+
+Run this command inside your Go module.
 
 ```sh
 go get github.com/trogonengine/ui@main
 ```
 
 ## Try it
+
+Run the widget gallery from the repository root.
 
 ```sh
 go run ./examples/gallery
@@ -22,7 +26,7 @@ The [gallery](examples/gallery/) compares the Material 3, DevTools, Fluent and C
 
 ## Screen files
 
-[Screen files](docs/SCREENS.md) describe a layout in text. They reload on save, and `uiscreen edit` opens one in a visual editor:
+[Screen files](https://trogonengine.github.io/docs/ui/screens/) describe a layout in text. They reload on save, and `uiscreen edit` opens one in a visual editor:
 
 ```sh
 go run ./cmd/uiscreen edit menu.screen
@@ -31,14 +35,14 @@ go run ./cmd/uiscreen edit menu.screen
 ## Without a window
 
 - [offscreen](offscreen/) renders widgets to a picture. Select a theme explicitly.
-- The [style module](style/) draws Studio and game controls on an RGBA image. It has its own `go.mod` and does not need the rest of the toolkit.
+- The [style module](https://trogonengine.github.io/docs/ui/style/) draws Studio and game controls on an RGBA image. It has its own `go.mod` and does not need the rest of the toolkit.
 
 ## Documentation
 
-- [Getting started](docs/GETTING_STARTED.md)
-- [Architecture](docs/ARCHITECTURE.md) and the [render pipeline](docs/RENDER-PIPELINE.md)
-- [Custom widgets and themes](docs/EXTENSIONS.md)
-- [Versioning](docs/VERSIONING.md)
+- [Getting started](https://trogonengine.github.io/docs/ui/getting-started/)
+- [Architecture](https://trogonengine.github.io/docs/ui/architecture/) and the [render pipeline](https://trogonengine.github.io/docs/ui/render-pipeline/)
+- [Custom widgets and themes](https://trogonengine.github.io/docs/ui/extensions/)
+- [Versioning](https://trogonengine.github.io/docs/ui/versioning/)
 
 ## Test
 
@@ -48,5 +52,7 @@ go -C style test ./...
 ```
 
 ## License
+
+Fork of [gogpu/ui](https://github.com/gogpu/ui).
 
 [MIT](LICENSE) · Andrey Kolkov and GoGPU contributors.
