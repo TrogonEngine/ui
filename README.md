@@ -6,7 +6,9 @@ Desktop widgets, layout and GPU rendering in Go. Studio and the game screens of 
 
 ## Install
 
-Use Go 1.27 or later. Run this command inside your Go module.
+**Requirements:** Go 1.27 or newer
+
+Run this command inside your Go module.
 
 ```sh
 go get github.com/trogonengine/ui@main
