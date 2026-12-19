@@ -318,3 +318,15 @@ func TestScope_TabFromNothing(t *testing.T) {
 	m.Previous()
 	expectFocus(t, m, "Shift+Tab", "b")
 }
+
+func TestEnterNestedScope(t *testing.T) {
+	a, b := placed("outside", 0, 0, 10, 10), placed("inside", 0, 0, 10, 10)
+	dialog := group("dialog", 100, b)
+	parent := group("screen", 0, a, dialog)
+	m := New(tree(parent))
+	m.SetScope(parent, Scope{})
+	m.SetScope(dialog, Scope{Trap: true})
+	m.Focus(a)
+	m.EnterScope(dialog)
+	expectFocus(t, m, "dialog", "inside")
+}

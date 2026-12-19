@@ -2,8 +2,9 @@ package desktop
 
 import (
 	"testing"
+	"unsafe"
 
-	gg "github.com/trogonengine/canvas"
+	"github.com/gogpu/gpucontext"
 	"github.com/trogonengine/ui/app"
 	"github.com/trogonengine/ui/compositor"
 )
@@ -34,13 +35,20 @@ func TestSurfaceResizePending_ForcesFullSurfaceFrameWithoutDirtyingBoundaries(t 
 	}
 }
 
+type testBoundaryAllocator struct {
+	fail bool
+}
+
+func (*testBoundaryAllocator) DeviceScale() float64 { return 1 }
+func (a *testBoundaryAllocator) CreateOffscreenTexture(int, int) (gpucontext.TextureView, func()) {
+	if a.fail {
+		return gpucontext.TextureView{}, nil
+	}
+	return gpucontext.NewTextureView(unsafe.Pointer(new(byte))), nil
+}
+
 func TestEnsureBoundaryTexture_DoesNotDirtyCleanSibling(t *testing.T) {
-	ctx := gg.NewContext(800, 600)
-	t.Cleanup(func() {
-		if err := ctx.Close(); err != nil {
-			t.Errorf("close context: %v", err)
-		}
-	})
+	ctx := &testBoundaryAllocator{}
 	rl := &renderLoop{
 		boundaryTextures: map[uint64]*boundaryTexEntry{
 			2: {width: 50, height: 50, sceneVersion: 3},
@@ -70,14 +78,11 @@ func TestEnsureBoundaryTexture_DoesNotDirtyCleanSibling(t *testing.T) {
 }
 
 func TestEnsureBoundaryTexture_ReleasesOnlySizeChangedEntry(t *testing.T) {
-	ctx := gg.NewContext(800, 600)
-	t.Cleanup(func() {
-		if err := ctx.Close(); err != nil {
-			t.Errorf("close context: %v", err)
-		}
-	})
+	ctx := &testBoundaryAllocator{}
 	releases := 0
+	tex, _ := ctx.CreateOffscreenTexture(50, 50)
 	existing := &boundaryTexEntry{
+		texture: tex,
 		width:   50,
 		height:  50,
 		release: func() { releases++ },
@@ -96,8 +101,18 @@ func TestEnsureBoundaryTexture_ReleasesOnlySizeChangedEntry(t *testing.T) {
 		t.Fatalf("same-size boundary released %d textures, want 0", releases)
 	}
 
-	if got := rl.ensureBoundaryTexture(1, 75, 50, ctx); got == existing {
-		t.Error("size-changed boundary retained its stale texture entry")
+	ctx.fail = true
+	if got := rl.ensureBoundaryTexture(1, 75, 50, ctx); got != nil || rl.boundaryTextures[1] != existing || releases != 0 {
+		t.Fatal("failed allocation modified the last good texture")
+	}
+	ctx.fail = false
+	got := rl.ensureBoundaryTexture(1, 75, 50, ctx)
+	if got == nil || got == existing || got.texture.IsNil() || releases != 0 {
+		t.Fatal("same-size retry failed to allocate a replacement while retaining the previous texture")
+	}
+	rl.publishBoundaryTexture(1, got, 2)
+	if rl.ensureBoundaryTexture(1, 75, 50, ctx) != got || got.sceneVersion != 2 {
+		t.Fatal("successful replacement was not reused")
 	}
 	if releases != 1 {
 		t.Fatalf("size change released %d textures, want only the changed entry", releases)

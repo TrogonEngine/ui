@@ -139,7 +139,7 @@ func newRenderer(provider gpucontext.DeviceProvider, uiApp *app.App) (*Renderer,
 	}
 	uiApp.Window().SetRenderMode(app.RenderModeHostManaged)
 	return &Renderer{
-		rl:     &renderLoop{uiApp: uiApp, hostTarget: true},
+		rl:     &renderLoop{uiApp: uiApp, hostTarget: true, headless: gg.Accelerator() == nil},
 		device: device,
 		queue:  queue,
 	}, nil
@@ -185,8 +185,14 @@ func (r *Renderer) Draw(t Target) error {
 	if rl.needsFrame(win) {
 		win.ClearAnimationFrame()
 		rl.frameCounter++
-		rl.renderBoundaries(win, cc)
-		r.renderScrim(cc, w, h)
+		if _, err := rl.renderBoundaries(win, cc); err != nil {
+			return err
+		}
+		if err := r.renderScrim(cc, w, h); err != nil {
+			rl.fullRedrawNeeded = true
+			win.Context().Invalidate()
+			return fmt.Errorf("desktop: draw the scrim: %w", err)
+		}
 		win.ClearAfterPaint()
 	}
 	if rl.layerTree == nil {
@@ -251,30 +257,35 @@ func warmUp(cc *gg.Context) {
 // renderScrim renders the modal scrim into a texture of its own. Drawn as a
 // shape on the view, it would put gg on its multisampled path, which clears
 // the view; as a texture it keeps the composite a blit.
-func (r *Renderer) renderScrim(cc *gg.Context, w, h int) {
+func (r *Renderer) renderScrim(cc *gg.Context, w, h int) error {
 	win := r.rl.uiApp.Window()
 	if !win.HasOverlays() {
 		r.releaseScrim()
-		return
+		return nil
 	}
-	pw, ph := scaleToPhysical(w, h, cc.DeviceScale())
-	if r.scrim == nil || r.scrim.width != pw || r.scrim.height != ph {
+	entry := r.rl.offscreenTexture(r.scrim, w, h, cc)
+	if entry == nil {
+		return fmt.Errorf("allocate scrim (%dx%d)", w, h)
+	}
+	if !entry.texture.IsNil() {
+		// Non-modal overlays draw no scrim: start from transparent.
+		err := r.clear(Target{View: entry.texture})
+		if err == nil && !r.rl.headless {
+			win.DrawOverlayScrim(render.NewCanvas(cc, w, h))
+			err = cc.FlushGPUWithView(entry.texture, uint32(entry.width), uint32(entry.height)) //nolint:gosec // positive physical extents
+		}
+		if err != nil {
+			if entry != r.scrim && entry.release != nil {
+				entry.release()
+			}
+			return err
+		}
+	}
+	if entry != r.scrim {
 		r.releaseScrim()
-		tex, release := cc.CreateOffscreenTexture(pw, ph)
-		r.scrim = &boundaryTexEntry{texture: tex, release: release, width: pw, height: ph}
+		r.scrim = entry
 	}
-	if r.scrim.texture.IsNil() {
-		return
-	}
-	// Non-modal overlays draw no scrim: start from transparent.
-	if err := r.clear(Target{View: r.scrim.texture}); err != nil {
-		log.Printf("desktop: Renderer scrim: %v", err)
-		return
-	}
-	win.DrawOverlayScrim(render.NewCanvas(cc, w, h))
-	if err := cc.FlushGPUWithView(r.scrim.texture, uint32(pw), uint32(ph)); err != nil { //nolint:gosec // pw, ph > 0
-		log.Printf("desktop: Renderer scrim: %v", err)
-	}
+	return nil
 }
 
 func (r *Renderer) releaseScrim() {

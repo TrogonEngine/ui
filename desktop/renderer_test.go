@@ -380,7 +380,15 @@ func TestRendererScrimResizesAndReleases(t *testing.T) {
 	}
 	r.cc = gg.NewContext(8, 8)
 	r.rl.uiApp.Window().Overlays().Push(overlay.NewContainer(primitives.Box(), geometry.Sz(8, 8)))
-	r.renderScrim(r.cc, 8, 8)
+	r.rl.headless = false
+	old := r.scrim
+	if err := r.renderScrim(r.cc, 8, 8); err == nil || r.scrim != old || released != 0 {
+		t.Fatal("failed resize discarded the previous scrim")
+	}
+	r.rl.headless = true
+	if err := r.renderScrim(r.cc, 8, 8); err != nil {
+		t.Fatal(err)
+	}
 	if released != 1 {
 		t.Errorf("a scrim of the wrong size was released %d times, want 1", released)
 	}
@@ -427,7 +435,9 @@ func TestRendererScrimStartsTransparent(t *testing.T) {
 	}
 	r.cc = gg.NewContext(fixtureSize, fixtureSize)
 	r.rl.uiApp.Window().Overlays().Push(overlay.NewContainer(primitives.Box(), geometry.Sz(fixtureSize, fixtureSize)))
-	r.renderScrim(r.cc, fixtureSize, fixtureSize)
+	if err := r.renderScrim(r.cc, fixtureSize, fixtureSize); err != nil {
+		t.Fatal(err)
+	}
 	if got := f.pixel(t, 3, 3); got != [4]byte{} {
 		t.Errorf("scrim pixel = %v, want transparent before the scrim is drawn", got)
 	}

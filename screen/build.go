@@ -146,13 +146,75 @@ func Build(name string, f *File, o Options) (*View, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, size := range v.Sizes()[1:] {
+	err = v.checkSizes(func(size geometry.Size) error {
 		o.Size = size
-		if _, err := build(name, f, o); err != nil {
-			return nil, err
-		}
+		_, err := build(name, f, o)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return v, nil
+}
+
+// checkSizes visits every reachable combination of when tests. Each numeric
+// comparison changes once. The diagonal may split a rectangle between those
+// breakpoints into portrait and landscape cases.
+func (v *View) checkSizes(check func(geometry.Size) error) error {
+	if len(v.tests) == 0 {
+		return nil
+	}
+	inf := float32(math.Inf(1))
+	widths, heights := []float32{1, inf}, []float32{1, inf}
+	orientation := false
+	for _, t := range v.tests {
+		if t.Op == "" {
+			orientation = true
+			continue
+		}
+		at := float32(t.Num.Num())
+		if t.Op == ">" || t.Op == "<=" {
+			at = math.Nextafter32(at, inf)
+		}
+		if at <= 1 || at >= inf {
+			continue
+		}
+		if t.Name == "width" {
+			widths = append(widths, at)
+		} else {
+			heights = append(heights, at)
+		}
+	}
+	slices.Sort(widths)
+	slices.Sort(heights)
+	widths, heights = slices.Compact(widths), slices.Compact(heights)
+	visit := func(w, h float32) error {
+		size := geometry.Sz(w, h)
+		if v.Suits(size) {
+			return nil // already validated by the first build
+		}
+		return check(size)
+	}
+	for i, w := range widths[:len(widths)-1] {
+		for j, h := range heights[:len(heights)-1] {
+			if err := visit(w, h); err != nil {
+				return err
+			}
+			if !orientation {
+				continue
+			}
+			if w < h && h < widths[i+1] {
+				if err := visit(h, h); err != nil {
+					return err
+				}
+			} else if w >= h && math.Nextafter32(w, inf) < heights[j+1] {
+				if err := visit(w, math.Nextafter32(w, inf)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func build(name string, f *File, o Options) (*View, error) {

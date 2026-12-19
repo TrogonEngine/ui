@@ -33,12 +33,13 @@ type Screen struct {
 	// new size brings other widgets, such as to find widgets by id again.
 	OnLoad func(error)
 
-	name    string
-	options Options
-	view    *View
-	views   []*View // all that were made since the file was read, for other sizes
-	err     error
-	ctx     widget.Context // while it is in a window
+	name      string
+	options   Options
+	view      *View
+	views     []*View // all that were made since the file was read, for other sizes
+	err       error
+	resizeErr error          // building a new size can read forms changed since load
+	ctx       widget.Context // while it is in a window
 
 	every   time.Duration
 	stop    func()
@@ -74,7 +75,12 @@ func (s *Screen) Widget(id string) widget.Widget {
 }
 
 // Err returns why the file could not be shown the last time it was read.
-func (s *Screen) Err() error { return s.err }
+func (s *Screen) Err() error {
+	if s.resizeErr != nil {
+		return s.resizeErr
+	}
+	return s.err
+}
 
 // Name returns the name of the file.
 func (s *Screen) Name() string { return s.name }
@@ -105,7 +111,7 @@ func (s *Screen) load() error {
 	s.changed.Store(false)
 	s.seen = s.stamp()
 	v, err := Load(s.name, s.options)
-	s.err = err
+	s.err, s.resizeErr = err, nil
 	switch {
 	case err == nil:
 		s.views = []*View{v}
@@ -168,12 +174,18 @@ func (s *Screen) suit(ctx widget.Context, size geometry.Size) {
 	if i < 0 {
 		v, err := build(s.name, s.view.File, s.options)
 		if err != nil {
-			return // a form was changed since, and the next reload tells
+			// A form may have changed since the last successful load.
+			s.resizeErr = err
+			if s.OnLoad != nil {
+				s.OnLoad(err)
+			}
+			return
 		}
 		i, s.views = len(s.views), append(s.views, v)
 	} else {
 		refill(ctx, s.views[i].Root)
 	}
+	s.resizeErr = nil
 	s.show(s.views[i])
 	if s.OnLoad != nil {
 		s.OnLoad(s.err)

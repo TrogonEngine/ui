@@ -98,6 +98,14 @@ func TestRenderLoop_SurfaceResizeRetainsBoundaryTextures(t *testing.T) {
 		uiApp:    uiApp,
 		canvas:   canvas,
 	}
+	// No accelerator is registered. A real draw must leave the resize and
+	// repaint pending instead of caching a nil texture for this size.
+	rl.draw(drawContext)
+	if len(rl.boundaryTextures) != 0 || !rl.fullRedrawNeeded || !rl.surfaceResizePending {
+		t.Fatal("failed allocation published a texture or consumed the pending frame")
+	}
+	// Continue the same frame with the CPU-only fixture.
+	rl.headless = true
 	rl.draw(drawContext)
 
 	if rl.surfaceResizePending {
