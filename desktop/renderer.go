@@ -267,25 +267,29 @@ func (r *Renderer) renderScrim(cc *gg.Context, w, h int) error {
 	if entry == nil {
 		return fmt.Errorf("allocate scrim (%dx%d)", w, h)
 	}
-	if !entry.texture.IsNil() {
-		// Non-modal overlays draw no scrim: start from transparent.
-		err := r.clear(Target{View: entry.texture})
-		if err == nil && !r.rl.headless {
-			win.DrawOverlayScrim(render.NewCanvas(cc, w, h))
-			err = cc.FlushGPUWithView(entry.texture, uint32(entry.width), uint32(entry.height)) //nolint:gosec // positive physical extents
+	if err := r.drawScrim(entry, cc, w, h); err != nil {
+		if entry != r.scrim && entry.release != nil {
+			entry.release()
 		}
-		if err != nil {
-			if entry != r.scrim && entry.release != nil {
-				entry.release()
-			}
-			return err
-		}
+		return err
 	}
 	if entry != r.scrim {
 		r.releaseScrim()
 		r.scrim = entry
 	}
 	return nil
+}
+
+func (r *Renderer) drawScrim(entry *boundaryTexEntry, cc *gg.Context, w, h int) error {
+	if entry.texture.IsNil() {
+		return nil
+	}
+	// Non-modal overlays draw no scrim: start from transparent.
+	if err := r.clear(Target{View: entry.texture}); err != nil || r.rl.headless {
+		return err
+	}
+	r.rl.uiApp.Window().DrawOverlayScrim(render.NewCanvas(cc, w, h))
+	return cc.FlushGPUWithView(entry.texture, uint32(entry.width), uint32(entry.height)) //nolint:gosec // positive physical extents
 }
 
 func (r *Renderer) releaseScrim() {

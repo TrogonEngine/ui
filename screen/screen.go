@@ -176,9 +176,7 @@ func (s *Screen) suit(ctx widget.Context, size geometry.Size) {
 		if err != nil {
 			// A form may have changed since the last successful load.
 			s.resizeErr = err
-			if s.OnLoad != nil {
-				s.OnLoad(err)
-			}
+			s.notifyLoad(err)
 			return
 		}
 		i, s.views = len(s.views), append(s.views, v)
@@ -187,8 +185,12 @@ func (s *Screen) suit(ctx widget.Context, size geometry.Size) {
 	}
 	s.resizeErr = nil
 	s.show(s.views[i])
+	s.notifyLoad(s.err)
+}
+
+func (s *Screen) notifyLoad(err error) {
 	if s.OnLoad != nil {
-		s.OnLoad(s.err)
+		s.OnLoad(err)
 	}
 }
 

@@ -165,29 +165,7 @@ func (v *View) checkSizes(check func(geometry.Size) error) error {
 		return nil
 	}
 	inf := float32(math.Inf(1))
-	widths, heights := []float32{1, inf}, []float32{1, inf}
-	orientation := false
-	for _, t := range v.tests {
-		if t.Op == "" {
-			orientation = true
-			continue
-		}
-		at := float32(t.Num.Num())
-		if t.Op == ">" || t.Op == "<=" {
-			at = math.Nextafter32(at, inf)
-		}
-		if at <= 1 || at >= inf {
-			continue
-		}
-		if t.Name == "width" {
-			widths = append(widths, at)
-		} else {
-			heights = append(heights, at)
-		}
-	}
-	slices.Sort(widths)
-	slices.Sort(heights)
-	widths, heights = slices.Compact(widths), slices.Compact(heights)
+	widths, heights, orientation := v.sizeBreakpoints(inf)
 	visit := func(w, h float32) error {
 		size := geometry.Sz(w, h)
 		if v.Suits(size) {
@@ -215,6 +193,33 @@ func (v *View) checkSizes(check func(geometry.Size) error) error {
 		}
 	}
 	return nil
+}
+
+func (v *View) sizeBreakpoints(inf float32) (widths, heights []float32, orientation bool) {
+	widths, heights = []float32{1, inf}, []float32{1, inf}
+
+	for _, t := range v.tests {
+		if t.Op == "" {
+			orientation = true
+			continue
+		}
+		at := float32(t.Num.Num())
+		if t.Op == ">" || t.Op == "<=" {
+			at = math.Nextafter32(at, inf)
+		}
+		if at <= 1 || at >= inf {
+			continue
+		}
+		if t.Name == "width" {
+			widths = append(widths, at)
+		} else {
+			heights = append(heights, at)
+		}
+	}
+	slices.Sort(widths)
+	slices.Sort(heights)
+	widths, heights = slices.Compact(widths), slices.Compact(heights)
+	return widths, heights, orientation
 }
 
 func build(name string, f *File, o Options) (*View, error) {

@@ -738,15 +738,7 @@ func (rl *renderLoop) renderSingleBoundaryFromLayer(pic *compositor.PictureLayer
 		return nil
 	}
 
-	// Skip non-visible boundaries (uninitialized origin or outside viewport).
-	// Update the entry's clip rect even when skipping, so the blit path uses
-	// the current (zero) clip instead of stale data from the last visible frame.
-	// Without this, collapsed Collapsible content bleeds through because the
-	// compositor blits stale textures with the old viewport clip (#147).
-	if !pic.IsRoot() && !isBoundaryLayerVisible(pic, bw, bh) {
-		if entry := rl.boundaryTextures[pic.BoundaryCacheKey()]; entry != nil {
-			rl.updateClipRect(entry, pic)
-		}
+	if rl.skipInvisibleBoundary(pic, bw, bh) {
 		return nil
 	}
 
@@ -796,6 +788,21 @@ func (rl *renderLoop) renderSingleBoundaryFromLayer(pic *compositor.PictureLayer
 	rl.updateClipRect(entry, pic)
 	rl.trackBoundaryDamage(pic, bw, bh)
 	return nil
+}
+
+func (rl *renderLoop) skipInvisibleBoundary(pic *compositor.PictureLayerImpl, bw, bh int) bool {
+	// Skip non-visible boundaries (uninitialized origin or outside viewport).
+	// Update the entry's clip rect even when skipping, so the blit path uses
+	// the current (zero) clip instead of stale data from the last visible frame.
+	// Without this, collapsed Collapsible content bleeds through because the
+	// compositor blits stale textures with the old viewport clip (#147).
+	if !pic.IsRoot() && !isBoundaryLayerVisible(pic, bw, bh) {
+		if entry := rl.boundaryTextures[pic.BoundaryCacheKey()]; entry != nil {
+			rl.updateClipRect(entry, pic)
+		}
+		return true
+	}
+	return false
 }
 
 // isBoundaryLayerVisible checks whether a non-root PictureLayer should
