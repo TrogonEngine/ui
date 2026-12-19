@@ -32,6 +32,19 @@ func TestButtons(t *testing.T) {
 	}
 }
 
+func TestNarrowButtonShadow(t *testing.T) {
+	s := studio.Default().Button(true, 0)
+	for _, width := range []int{11, 12, 13} {
+		dst := image.NewRGBA(image.Rect(0, 0, width, 30))
+		if err := style.Draw(dst, dst.Bounds(), dst.Bounds(), s, nil); err != nil {
+			t.Fatal(err)
+		}
+		if dst.RGBAAt(width/2, 15).A == 0 {
+			t.Errorf("empty button at width %d", width)
+		}
+	}
+}
+
 func BenchmarkButton(b *testing.B) {
 	dst := image.NewRGBA(image.Rect(0, 0, 160, 48))
 	theme := studio.Default()
