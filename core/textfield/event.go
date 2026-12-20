@@ -190,14 +190,9 @@ func handleCut(w *Widget, ctx widget.Context) bool {
 
 // handlePaste inserts clipboard text at the cursor position.
 func handlePaste(w *Widget, ctx widget.Context) bool {
-	text := w.sel.pasteFromClipboard()
-	if text == "" {
-		return true
+	if w.paste(w.sel.pasteFromClipboard()) {
+		ctx.InvalidateRect(w.Bounds())
 	}
-
-	w.deleteSelection()
-	w.insertText(text)
-	w.notifyChange(ctx)
 	return true
 }
 
@@ -350,7 +345,7 @@ func handleCharInput(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 
 	r := e.Rune
 	// Filter out control characters.
-	if r < ' ' {
+	if r < ' ' || r == 0x7f {
 		return false
 	}
 

@@ -459,6 +459,20 @@ SafeArea {
 }
 ```
 
+### Text fields
+
+A `TextField` in a menu gets characters from `ui.Type`, and the buttons `Erase`, `Delete`, `Home`, `End`, `SelectAll`, `Undo` and `Redo` edit it as Backspace, Delete, Home, End, Ctrl+A, Ctrl+Z and Ctrl+Y do. `Left` and `Right` move its caret, `Accept` submits it, and a held `Erase` or `Delete` repeats. `ui.Paste` puts the text of the platform's clipboard in, without line breaks and no longer than its `maxLength`. While `ui.TextInput()` reports true, give the keys of letters to `Type` and not to the game:
+
+```go
+if _, typing := ui.TextInput(); typing && r != 0 {
+	ui.Type(r)
+} else if b, ok := menuButtons[key]; ok {
+	ui.Button(b, down)
+}
+```
+
+An input method composes at the caret: set `Options.IME` to the platform's `gpucontext.IMEController`, which the focused field turns on and tells where its caret is, and give its events to `ui.IME`. `TextInput` has the same for a platform of another kind.
+
 ### A HUD that the player arranges
 
 In a `Hud`, children at the same anchor stand in a column instead of over each other, the first one next to the edge. One with an `x` or a `y` has a place of its own. The player can move each child with an `id` to the top, the bottom or anywhere else, and change its shape:
