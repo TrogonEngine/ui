@@ -2,6 +2,7 @@ package textfield
 
 import (
 	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/internal/grapheme"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -212,7 +213,7 @@ func handleArrowLeft(w *Widget, ctx widget.Context, shift, ctrl bool) bool {
 			start, _ := w.sel.OrderedRange()
 			newPos = start
 		} else {
-			newPos = clampPos(w.sel.cursor-1, len(runes))
+			newPos = grapheme.Prev(runes, w.sel.cursor)
 		}
 	}
 
@@ -238,7 +239,7 @@ func handleArrowRight(w *Widget, ctx widget.Context, shift, ctrl bool) bool {
 			_, end := w.sel.OrderedRange()
 			newPos = end
 		} else {
-			newPos = clampPos(w.sel.cursor+1, len(runes))
+			newPos = grapheme.Next(runes, w.sel.cursor)
 		}
 	}
 
@@ -293,12 +294,13 @@ func handleBackspace(w *Widget, ctx widget.Context) bool {
 	}
 
 	runes := w.textRunes()
-	pos := w.sel.cursor
-	newRunes := make([]rune, 0, len(runes)-1)
-	newRunes = append(newRunes, runes[:pos-1]...)
+	pos := min(w.sel.cursor, len(runes))
+	from := grapheme.Prev(runes, pos)
+	newRunes := make([]rune, 0, len(runes)-(pos-from))
+	newRunes = append(newRunes, runes[:from]...)
 	newRunes = append(newRunes, runes[pos:]...)
 	w.setText(string(newRunes))
-	w.sel.SetCursor(pos - 1)
+	w.sel.SetCursor(from)
 	w.notifyChange(ctx)
 	return true
 }
@@ -317,9 +319,10 @@ func handleDelete(w *Widget, ctx widget.Context) bool {
 	}
 
 	pos := w.sel.cursor
-	newRunes := make([]rune, 0, len(runes)-1)
+	to := grapheme.Next(runes, pos)
+	newRunes := make([]rune, 0, len(runes)-(to-pos))
 	newRunes = append(newRunes, runes[:pos]...)
-	newRunes = append(newRunes, runes[pos+1:]...)
+	newRunes = append(newRunes, runes[to:]...)
 	w.setText(string(newRunes))
 	w.notifyChange(ctx)
 	return true
