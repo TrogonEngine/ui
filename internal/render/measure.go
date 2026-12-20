@@ -47,7 +47,7 @@ func (m TextMeasurer) Width(s string) float32 {
 	if m.face == nil {
 		return float32(len([]rune(s))) * float32(m.size) * approxCharWidthRatio
 	}
-	runs := m.runs(s)
+	runs, _ := m.lineRuns(s)
 	return float32(math.Max(shapedWidth(runs), drawnWidth(runs)))
 }
 

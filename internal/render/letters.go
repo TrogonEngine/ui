@@ -138,13 +138,13 @@ func (l LetterLayout) Text() *textfx.Text {
 		if line.Text == "" {
 			continue
 		}
-		runs := faces.runs(line.Text)
+		runs, rtl := faces.lineRuns(line.Text)
 		advance, width := textRun.drawnWidth, drawnWidth
 		if l.shaped {
 			advance, width = textRun.shapedWidth, shapedWidth
 		}
 		b := line.Bounds
-		x, baseline := faces.origin(float64(b.Min.X), float64(b.Min.Y), float64(b.Width()), float64(b.Height()), width(runs), l.style.Align)
+		x, baseline := faces.origin(float64(b.Min.X), float64(b.Min.Y), float64(b.Width()), float64(b.Height()), width(runs), l.style.Align.Resolve(rtl))
 		for _, run := range runs {
 			at := point{x*p.scale + float64(l.phase.X), baseline*p.scale + float64(l.phase.Y)}
 			if l.shaped {

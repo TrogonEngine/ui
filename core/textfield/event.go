@@ -134,8 +134,14 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 	}
 	switch e.Key {
 	case event.KeyLeft:
+		if w.readsRight() {
+			return handleArrowRight(w, ctx, shift, ctrl)
+		}
 		return handleArrowLeft(w, ctx, shift, ctrl)
 	case event.KeyRight:
+		if w.readsRight() {
+			return handleArrowLeft(w, ctx, shift, ctrl)
+		}
 		return handleArrowRight(w, ctx, shift, ctrl)
 	case event.KeyHome:
 		return handleHome(w, ctx, shift)

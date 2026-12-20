@@ -114,7 +114,7 @@ func flPaintTFContent(canvas widget.Canvas, st *textfield.PaintState, colors tex
 		if st.Disabled {
 			color = colors.DisabledFg
 		}
-		canvas.DrawText(st.Placeholder, st.ContentRect, fontSize, color, false, flTFTextAlignLeft)
+		canvas.DrawText(st.Placeholder, st.ContentRect, fontSize, color, false, widget.TextAlignStart)
 		return
 	}
 
@@ -125,10 +125,10 @@ func flPaintTFContent(canvas widget.Canvas, st *textfield.PaintState, colors tex
 
 	// Selection highlight from pre-computed rect.
 	if st.ShowSelection {
-		canvas.DrawRect(st.SelectionRect, colors.SelectionBg)
+		st.PaintSelection(canvas, colors.SelectionBg)
 	}
 
-	canvas.DrawText(st.DisplayText, st.TextRect, fontSize, textColor, false, flTFTextAlignLeft)
+	st.PaintText(canvas, fontSize, textColor)
 }
 
 // flPaintTFCursorFromState draws the cursor using pre-computed CursorRect.

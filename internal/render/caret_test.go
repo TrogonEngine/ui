@@ -152,6 +152,11 @@ func (s visualShaper) Shape(string, text.Face) []text.ShapedGlyph {
 	return s
 }
 
+// runShaper shapes each text it knows as a visualShaper.
+type runShaper map[string]visualShaper
+
+func (s runShaper) Shape(t string, _ text.Face) []text.ShapedGlyph { return s[t] }
+
 func TestCaretOffsetsVisualOrder(t *testing.T) {
 	old := text.GetShaper()
 	t.Cleanup(func() { text.SetShaper(old) })
@@ -159,14 +164,16 @@ func TestCaretOffsetsVisualOrder(t *testing.T) {
 	recorded := NewSceneCanvas(scene.NewScene(), 400, 60)
 	for _, tc := range []struct {
 		name, input string
-		glyphs      visualShaper
+		glyphs      text.Shaper
 		want        []float32
 	}{
 		{"descending", "كتب", visualShaper{
 			{Cluster: 2, XAdvance: 13}, {Cluster: 1, XAdvance: 8}, {Cluster: 0, XAdvance: 5},
 		}, []float32{0, 5, 13, 26}},
-		{"mixed", "aאבb", visualShaper{
-			{Cluster: 0, XAdvance: 4}, {Cluster: 2, XAdvance: 9}, {Cluster: 1, XAdvance: 7}, {Cluster: 3, XAdvance: 3},
+		// Text that mixes directions is shaped one run of a direction at a
+		// time.
+		{"mixed", "aאבb", runShaper{
+			"a": {{Cluster: 0, XAdvance: 4}}, "אב": {{Cluster: 1, XAdvance: 9}, {Cluster: 0, XAdvance: 7}}, "b": {{Cluster: 0, XAdvance: 3}},
 		}, []float32{0, 4, 11, 20, 23}},
 		{"shared", "abcd", visualShaper{
 			{Cluster: 3, XAdvance: 5}, {Cluster: 1, XAdvance: 6}, {Cluster: 1, XAdvance: 2}, {Cluster: 0, XAdvance: 3},

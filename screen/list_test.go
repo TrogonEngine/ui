@@ -92,7 +92,7 @@ func TestListMistakes(t *testing.T) {
 		`List { items: app.items; Button { action: item.ran } }`:  "there is no action item.ran, did you mean item.run?",
 		`List { items: app.none; Text { txt: "a" } }`:             "Text has no property txt, did you mean text?",
 		`List { items: app.none; Text { text: item.any } }`:       "",
-		`List { items: app.two; Text { text: "a"; align: end } }`: "align takes one of left, center, right, not end",
+		`List { items: app.two; Text { text: "a"; align: top } }`: "align takes one of left, center, right, start, end, not top",
 		`List { items: app.name; Text { text: "a" } }`:            "app.name is a string",
 		`List { items: ["a"]; Text { text: "a" } }`:               "items takes the name of a list of items",
 		`List { items: app.items }`:                               "List needs one widget inside",

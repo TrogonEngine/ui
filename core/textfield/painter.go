@@ -53,7 +53,19 @@ type PaintState struct {
 	CursorRect geometry.Rect
 
 	// SelectionRect is the selection highlight rectangle (zero if no selection).
+	// For text that mixes directions it holds all of SelectionRects.
 	SelectionRect geometry.Rect
+
+	// SelectionRects are the rectangles of the selection, from left to
+	// right. Text that mixes directions can need several, because the
+	// characters of a selection are not always shown next to each other.
+	// Draw them with [PaintState.PaintSelection].
+	SelectionRects []geometry.Rect
+
+	// Direction is the direction of the text's paragraph, which the widget
+	// was given. Draw the text with [PaintState.PaintText] so that it is
+	// laid out as the caret and selection are.
+	Direction widget.ReadingDirection
 
 	// ShowCursor is true when the cursor should be drawn (focused, no selection, enabled).
 	ShowCursor bool
@@ -66,6 +78,29 @@ type PaintState struct {
 
 	// ColorScheme provides theme-derived colors. Zero value means use built-in defaults.
 	ColorScheme TextFieldColorScheme
+}
+
+// PaintSelection fills the rectangles of the selection.
+func (st *PaintState) PaintSelection(canvas widget.Canvas, color widget.Color) {
+	if len(st.SelectionRects) == 0 {
+		canvas.DrawRect(st.SelectionRect, color)
+		return
+	}
+	for _, r := range st.SelectionRects {
+		canvas.DrawRect(r, color)
+	}
+}
+
+// PaintText draws DisplayText into TextRect, from its left edge, in the
+// direction of the field.
+func (st *PaintState) PaintText(canvas widget.Canvas, fontSize float32, color widget.Color) {
+	if st.Direction != widget.ReadingAuto {
+		if sd, ok := canvas.(widget.StyledTextDrawer); ok {
+			sd.DrawStyledText(st.DisplayText, st.TextRect, widget.TextStyle{FontSize: fontSize, Color: color, Direction: st.Direction})
+			return
+		}
+	}
+	canvas.DrawText(st.DisplayText, st.TextRect, fontSize, color, false, widget.TextAlignLeft)
 }
 
 // LayoutMetrics allows theme painters to provide spatial metrics used by the
@@ -185,7 +220,7 @@ func paintContent(canvas widget.Canvas, st *PaintState, colors TextFieldColorSch
 		if st.Disabled {
 			color = colors.DisabledFg
 		}
-		canvas.DrawText(st.Placeholder, st.ContentRect, fontSize, color, false, textAlignLeft)
+		canvas.DrawText(st.Placeholder, st.ContentRect, fontSize, color, false, widget.TextAlignStart)
 		return
 	}
 
@@ -195,10 +230,10 @@ func paintContent(canvas widget.Canvas, st *PaintState, colors TextFieldColorSch
 	}
 
 	if st.ShowSelection {
-		canvas.DrawRect(st.SelectionRect, colors.SelectionBg)
+		st.PaintSelection(canvas, colors.SelectionBg)
 	}
 
-	canvas.DrawText(st.DisplayText, st.TextRect, fontSize, textColor, false, textAlignLeft)
+	st.PaintText(canvas, fontSize, textColor)
 }
 
 // paintCursorFromState draws the cursor using pre-computed CursorRect.
@@ -229,7 +264,6 @@ const (
 	defaultFocusBorderWidth float32 = 2
 	contentPaddingH         float32 = 12
 	contentPaddingV         float32 = 8
-	textAlignLeft                   = widget.TextAlignLeft
 	cursorWidth             float32 = 1.5
 	passwordMaskChar                = '\u2022' // bullet character
 )

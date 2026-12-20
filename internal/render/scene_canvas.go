@@ -341,6 +341,11 @@ func (c *SceneCanvas) CaretOffsets(s string, fontSize float32, bold bool) []floa
 	return resolveTextFaces(widget.TextStyle{FontSize: fontSize, Bold: bold}, c.textFonts).caretOffsets(s)
 }
 
+// RuneBoxes implements [widget.TextBoxPositioner].
+func (c *SceneCanvas) RuneBoxes(s string, style widget.TextStyle) ([]widget.RuneBox, float32, bool) {
+	return resolveTextFaces(style, c.textFonts).runeBoxes(s)
+}
+
 // DrawStyledText draws text within the given bounding rectangle using
 // fonts resolved from the global [FontRegistry]. This enables rendering
 // with custom fonts (CJK, icon fonts, etc.) loaded via the plugin system.
@@ -368,9 +373,9 @@ func (c *SceneCanvas) DrawStyledText(s string, bounds geometry.Rect, style widge
 	if faces.face == nil {
 		return
 	}
-	runs := faces.runs(s)
+	runs, rtl := faces.lineRuns(s)
 	x, baseline := faces.origin(float64(bounds.Min.X), float64(bounds.Min.Y),
-		float64(bounds.Width()), float64(bounds.Height()), shapedWidth(runs), style.Align)
+		float64(bounds.Width()), float64(bounds.Height()), shapedWidth(runs), style.Align.Resolve(rtl))
 
 	brush := scene.SolidBrush(ToGGColor(style.Color))
 	for i, run := range runs {
@@ -401,7 +406,8 @@ func (c *SceneCanvas) MeasureStyledText(s string, style widget.TextStyle) float3
 	if faces.face == nil {
 		return float32(len([]rune(s))) * style.FontSize * approxCharWidthRatio
 	}
-	return float32(shapedWidth(faces.runs(s)))
+	runs, _ := faces.lineRuns(s)
+	return float32(shapedWidth(runs))
 }
 
 // DrawImage draws an image at the specified position.

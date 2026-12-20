@@ -16,13 +16,13 @@ type TextAlign = widget.TextAlign
 // TextAlign constants mapped to widget.TextAlign values.
 const (
 	// TextAlignStart aligns text to the start edge (left in LTR, right in RTL).
-	TextAlignStart = widget.TextAlignLeft
+	TextAlignStart = widget.TextAlignStart
 
 	// TextAlignCenter centers text horizontally.
 	TextAlignCenter = widget.TextAlignCenter
 
 	// TextAlignEnd aligns text to the end edge (right in LTR, left in RTL).
-	TextAlignEnd = widget.TextAlignRight
+	TextAlignEnd = widget.TextAlignEnd
 )
 
 // TextOverflow specifies how text behaves when it exceeds its container.
