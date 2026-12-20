@@ -118,27 +118,35 @@ type Options struct {
 
 // UI is the user interface of a game. Its methods belong to one goroutine.
 type UI struct {
-	o      Options
-	size   image.Point // in pixels
-	dpi    float64     // zero uses the reference height
-	huds   []*layer
-	menus  []*layer
-	down   map[Button]*layer // the screen that took the press, or nil for the game
-	held   Button
-	repeat time.Duration // until the held button repeats; 0 is no button
-	at     geometry.Point
-	click  bool // the pointer is pressed in a screen
-	img    *image.RGBA
-	stale  bool // a screen has come or gone, or fades
-	hud    HUD
-	parts  state.Signal[screen.Parts] // what the screens follow
-	edit   *edit                      // while the player arranges the HUD
+	o        Options
+	size     image.Point // in pixels
+	dpi      float64     // zero uses the reference height
+	huds     []*layer
+	menus    []*layer
+	down     map[Button]*layer // the screen that took the press, or nil for the game
+	held     Button
+	repeat   time.Duration // until the held button repeats; 0 is no button
+	at       geometry.Point
+	click    bool // the pointer is pressed in a screen
+	img      *image.RGBA
+	damage   image.Rectangle // of img, by the last Image
+	composed []shownLayer    // what img shows
+	stale    bool            // a screen has come or gone, or fades
+	hud      HUD
+	parts    state.Signal[screen.Parts] // what the screens follow
+	edit     *edit                      // while the player arranges the HUD
 
 	past, future []HUD  // for UndoHUD and RedoHUD
 	merge        string // the name of the last change
 
 	// The values hud.scale and hud.opacity.
 	hudScale, hudOpacity state.Signal[float64]
+}
+
+// shownLayer is a layer as it is in the picture of all.
+type shownLayer struct {
+	l     *layer
+	alpha uint8
 }
 
 type layer struct {
@@ -625,32 +633,31 @@ func (u *UI) fit(l *layer) {
 // Image returns the picture of all screens, to draw over the game, and
 // whether it has changed since the last call. It is transparent where there
 // is nothing, and nil without screens. Its alpha is premultiplied. The next
-// change draws into the same image.
+// change draws into the same image; [UI.Damage] tells where.
 func (u *UI) Image() (img *image.RGBA, changed bool) {
 	u.syncDisplay()
+	u.damage = image.Rectangle{}
+	stale := u.stale
 	changed, u.stale = u.stale, false
 	none := true
+	var damage image.Rectangle
+	var pictures []*image.RGBA // drawing again would lose the damage
 	for l := range u.drawn() {
 		none = false
-		_, drawn := l.window.Draw()
+		picture, drawn := l.window.Draw()
 		changed = changed || drawn
+		damage = damage.Union(l.window.Damage())
+		pictures = append(pictures, picture)
 	}
 	if none {
+		u.composed = nil
 		return nil, changed
 	}
 	if !changed {
 		return u.img, false
 	}
-	if u.img == nil || u.img.Rect.Max != u.size {
-		u.img = image.NewRGBA(image.Rectangle{Max: u.size})
-	}
-	op := draw.Src
-	if u.edit != nil { // the parts stand out from the game
-		draw.Draw(u.img, u.img.Rect, image.NewUniform(color.NRGBA{A: 110}), image.Point{}, op)
-		op = draw.Over
-	}
+	shown := u.composed[:0:0]
 	for l := range u.drawn() {
-		picture, _ := l.window.Draw()
 		alpha := float32(1)
 		if l.shown < u.o.Fade {
 			alpha = float32(l.shown) / float32(u.o.Fade)
@@ -658,12 +665,42 @@ func (u *UI) Image() (img *image.RGBA, changed bool) {
 		if l.hud {
 			alpha *= u.hud.opacity()
 		}
-		draw.DrawMask(u.img, u.img.Rect, picture, image.Point{}, image.NewUniform(color.Alpha{A: uint8(255 * alpha)}), image.Point{}, op)
+		shown = append(shown, shownLayer{l, uint8(255 * alpha)})
+	}
+	// Only where a screen changed, if the same screens are shown as before.
+	if stale || u.edit != nil || u.img == nil || u.img.Rect.Max != u.size || !slices.Equal(shown, u.composed) {
+		damage = image.Rectangle{Max: u.size}
+	}
+	u.composed = shown
+	if u.img == nil || u.img.Rect.Max != u.size {
+		u.img = image.NewRGBA(image.Rectangle{Max: u.size})
+	}
+	if damage = damage.Intersect(u.img.Rect); damage.Empty() {
+		return u.img, true // drawn the same again
+	}
+	op := draw.Src
+	if u.edit != nil { // the parts stand out from the game
+		draw.Draw(u.img, damage, image.NewUniform(color.NRGBA{A: 110}), image.Point{}, op)
+		op = draw.Over
+	}
+	for i, s := range shown {
+		picture := pictures[i]
+		if s.alpha == 255 {
+			// Without a mask, draw copies or blends rows at once.
+			draw.Draw(u.img, damage, picture, damage.Min, op)
+		} else {
+			draw.DrawMask(u.img, damage, picture, damage.Min, image.NewUniform(color.Alpha{A: s.alpha}), image.Point{}, op)
+		}
 		op = draw.Over
 	}
 	u.outline()
+	u.damage = damage
 	return u.img, true
 }
+
+// Damage returns the part of the picture that the last [UI.Image] changed,
+// to upload only that. It is empty if nothing changed.
+func (u *UI) Damage() image.Rectangle { return u.damage }
 
 //go:embed forms/*.screen
 var forms embed.FS

@@ -42,6 +42,24 @@ type Canvas struct {
 
 	// Fonts of text that names none, and fallback for all text.
 	textFonts widget.TextFonts
+
+	// directBoundaries makes repaint boundaries draw their widgets here,
+	// see SetDrawBoundariesDirectly.
+	directBoundaries bool
+}
+
+// SetDrawBoundariesDirectly makes repaint boundaries draw their widgets into
+// this canvas, as other widgets do, instead of recording a scene and
+// replaying it. Without a GPU that is faster: the replay paints every glyph
+// as an outline, and draws all of a boundary although only a part is seen.
+// It implements [widget.DirectBoundaryCanvas].
+func (c *Canvas) SetDrawBoundariesDirectly(direct bool) {
+	c.directBoundaries = direct
+}
+
+// DrawsBoundariesDirectly reports what SetDrawBoundariesDirectly set.
+func (c *Canvas) DrawsBoundariesDirectly() bool {
+	return c.directBoundaries
 }
 
 // NewCanvas creates a new Canvas wrapping the given gg.Context.

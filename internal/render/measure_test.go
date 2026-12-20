@@ -113,3 +113,21 @@ func TestTextMeasurerWithoutAFace(t *testing.T) {
 		t.Errorf("Width of empty text = %v, want 0", got)
 	}
 }
+
+// Widths are kept, but a font registered later is measured with: the family
+// was resolved to Inter before, and is its own font now.
+func TestTextMeasurerKeepsWidthsUntilAFontIsRegistered(t *testing.T) {
+	style := widget.TextStyle{FontFamily: "MeasureLater", FontSize: 14}
+	m := NewTextMeasurer(nil, style)
+	before := m.Width("Wave")
+	if allocs := testing.AllocsPerRun(10, func() { m.Width("Wave") }); allocs > 0 {
+		t.Errorf("measuring a kept width allocates %v times", allocs)
+	}
+	if err := GlobalFontRegistry().Register("MeasureLater", font.Regular, font.Normal, fonts.InterBold); err != nil {
+		t.Fatal(err)
+	}
+	after := NewTextMeasurer(nil, style).Width("Wave")
+	if want := TextWidth(nil, "Wave", 14, true); after != want || after == before {
+		t.Errorf("Width = %v before and %v after the font, want %v", before, after, want)
+	}
+}

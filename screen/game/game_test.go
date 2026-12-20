@@ -55,7 +55,7 @@ type world struct {
 	log   string
 }
 
-func start(t *testing.T) *world {
+func start(t testing.TB) *world {
 	t.Helper()
 	w := &world{music: state.NewSignal(.5)}
 	item := func(name string, n int) map[string]any {
@@ -431,5 +431,52 @@ func TestTextSettings(t *testing.T) {
 	u.SetTextSettings(primitives.TextSettings{NoEffects: true})
 	if _, lines := count(); lines != 0 || !u.TextSettings().NoEffects {
 		t.Errorf("without effects again %d pixels are of the outline", lines)
+	}
+}
+
+// When one screen changes a little, only that part of the picture is made
+// again, and the picture is the same as one made anew.
+func TestImageDamage(t *testing.T) {
+	picture := func(w *world) *image.RGBA {
+		img, _ := w.Image()
+		return img
+	}
+	w := start(t)
+	w.Resize(1280, 720)
+	if err := errors.Join(w.Show("hud"), w.Open("bag")); err != nil {
+		t.Fatal(err)
+	}
+	if picture(w); w.Damage() != image.Rect(0, 0, 1280, 720) {
+		t.Errorf("the first picture damages %v", w.Damage())
+	}
+	for range 5 {
+		w.Image()
+	}
+	if _, changed := w.Image(); changed || !w.Damage().Empty() {
+		t.Errorf("without a change: %v, %v", changed, w.Damage())
+	}
+	w.music.Set(.9)
+	w.items.Set(w.items.Get()[:5])
+	img := picture(w)
+	if d := w.Damage(); d.Empty() || d.Dx()*d.Dy() > 1280*720/2 {
+		t.Errorf("a change in the bag damages %v", d)
+	}
+
+	fresh := start(t)
+	fresh.Resize(1280, 720)
+	fresh.items.Set(w.items.Get())
+	if err := errors.Join(fresh.Show("hud"), fresh.Open("bag")); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		fresh.Image()
+	}
+	want := picture(fresh)
+	for y := range img.Rect.Dy() {
+		for x := range img.Rect.Dx() {
+			if img.RGBAAt(x, y) != want.RGBAAt(x, y) {
+				t.Fatalf("at %d, %d the picture is %v, a new one %v", x, y, img.RGBAAt(x, y), want.RGBAAt(x, y))
+			}
+		}
 	}
 }
