@@ -28,6 +28,10 @@ type Bar struct {
 
 	// Active menu panel state.
 	activePanel *menuPanel
+
+	// The context of the last Draw, to open a menu that assistive
+	// technology asks for.
+	ctx widget.Context
 }
 
 // BarOption configures a Bar during construction.
@@ -123,6 +127,7 @@ func (b *Bar) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if canvas == nil {
 		return
 	}
+	b.ctx = ctx
 	b.painter.PaintMenuBar(canvas, &MenuBarPaintState{
 		Bounds:       b.Bounds(),
 		Menus:        b.menus,

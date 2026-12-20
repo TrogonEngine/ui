@@ -90,7 +90,7 @@ func New(opts ...Option) *Widget {
 	}
 
 	// Create internal header title widget for dirty tracking.
-	w.headerTitle = newHeaderTextWidget()
+	w.headerTitle = newHeaderTextWidget(w)
 
 	// ADR-028: parent chain for upward dirty propagation.
 	// Flutter: RenderObject.adoptChild sets parent on each child.

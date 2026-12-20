@@ -15,6 +15,7 @@ type config struct {
 	trigger           widget.Widget
 	content           widget.Widget
 	tooltipText       string
+	a11yLabel         string
 	placement         Placement
 	gap               float32
 	delay             time.Duration
@@ -83,6 +84,14 @@ func ContentSize(width, height float32) Option {
 func TooltipText(text string) Option {
 	return func(c *config) {
 		c.tooltipText = text
+	}
+}
+
+// A11yLabel sets what a screen reader calls a popover and its content.
+// Without it, the label of the trigger is used.
+func A11yLabel(label string) Option {
+	return func(c *config) {
+		c.a11yLabel = label
 	}
 }
 

@@ -25,6 +25,10 @@ type Popover struct {
 
 	// overlayWidget is the content wrapper pushed to the overlay stack.
 	overlayWidget *overlayContent
+
+	// The context of the last Draw, to open the content when assistive
+	// technology asks.
+	ctx widget.Context
 }
 
 // NewPopover creates a new Popover with the given options.
@@ -110,6 +114,7 @@ func (p *Popover) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if canvas == nil {
 		return
 	}
+	p.ctx = ctx
 	if p.cfg.trigger != nil {
 		widget.StampScreenOrigin(p.cfg.trigger, canvas)
 		widget.DrawChild(p.cfg.trigger, ctx, canvas)
@@ -176,6 +181,7 @@ func (p *Popover) Show(ctx widget.Context) {
 	}
 
 	p.overlayWidget = newOverlayContent(contentWidget, p.painter, p.cfg.placement)
+	p.overlayWidget.popover = p
 
 	// Lay out the content to get its natural size.
 	contentSize := p.resolveContentSize(ctx)
@@ -349,6 +355,7 @@ type overlayContent struct {
 	content   widget.Widget
 	painter   Painter
 	placement Placement
+	popover   *Popover // that showed it
 }
 
 // newOverlayContent creates a new overlay content wrapper.
