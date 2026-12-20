@@ -95,6 +95,10 @@ func (m *menuPanel) Draw(ctx widget.Context, canvas widget.Canvas) {
 		SeparatorHeight:  separatorHeight,
 		SubMenuOpenIndex: m.subMenuIndex,
 	})
+	// An open submenu is part of this overlay: draw it on top.
+	if m.subMenuPanel != nil {
+		m.subMenuPanel.Draw(ctx, canvas)
+	}
 }
 
 // Event handles input events for the popup menu.
@@ -306,6 +310,8 @@ func (m *menuPanel) openSubmenu(ctx widget.Context, index int) {
 	sub.SetBounds(geometry.FromPointSize(pos, subSize))
 
 	m.subMenuPanel = sub
+	m.SetNeedsRedraw(true)
+	ctx.InvalidateRect(sub.Bounds())
 }
 
 // closeAllSubmenus closes any open submenus recursively.
