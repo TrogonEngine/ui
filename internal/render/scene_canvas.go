@@ -447,6 +447,12 @@ func sceneImage(img image.Image) *scene.Image {
 
 // PushClip pushes a clipping rectangle onto the clip stack.
 func (c *SceneCanvas) PushClip(r geometry.Rect) {
+	c.pushClip(r, 0)
+}
+
+// pushClip clips to r, with corners of the given radius when it is
+// positive. Culling uses the bounds; the scene clips to the exact shape.
+func (c *SceneCanvas) pushClip(r geometry.Rect, radius float32) {
 	r = c.applyTransform(r)
 	c.clipStack = append(c.clipStack, c.currentClip)
 	c.currentClip = c.currentClip.Intersection(r)
@@ -457,18 +463,16 @@ func (c *SceneCanvas) PushClip(r geometry.Rect) {
 		c.pushedClip = c.pushedClip.Intersection(r)
 	}
 
-	clipShape := scene.NewRectShape(r.Min.X, r.Min.Y, r.Width(), r.Height())
+	var clipShape scene.Shape = scene.NewRectShape(r.Min.X, r.Min.Y, r.Width(), r.Height())
+	if radius = min(radius, r.Width()/2, r.Height()/2); radius > 0 {
+		clipShape = scene.NewRoundedRectShape(r.Min.X, r.Min.Y, r.Width(), r.Height(), radius)
+	}
 	c.sc.PushClip(clipShape)
 }
 
 // PushClipRoundRect pushes a rounded rectangle clipping region.
-// SceneCanvas falls back to rectangular clip (scene.Scene does not
-// yet support rounded clip shapes).
 func (c *SceneCanvas) PushClipRoundRect(r geometry.Rect, radius float32) {
-	// TODO: use rounded rect clip shape when scene.Scene supports it.
-	// For now, fall back to rectangular clip.
-	_ = radius
-	c.PushClip(r)
+	c.pushClip(r, radius)
 }
 
 // PopClip removes the most recently pushed clipping region.
