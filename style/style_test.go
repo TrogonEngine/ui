@@ -212,3 +212,26 @@ func BenchmarkPanel(b *testing.B) {
 		}
 	}
 }
+
+func TestTextFont(t *testing.T) {
+	for _, tc := range []struct {
+		text style.Text
+		want int
+	}{
+		{style.Text{}, 400}, {style.Text{Bold: true}, 700}, {style.Text{Weight: 300, Bold: true}, 300}, {style.Text{Weight: 5000}, 1000},
+	} {
+		if got := tc.text.FontWeight(); got != tc.want {
+			t.Errorf("%+v: weight %d, want %d", tc.text, got, tc.want)
+		}
+	}
+	// Scaling changes the size and keeps the face and the paragraph.
+	game := style.Text{Size: 10, Family: "Harbour", Weight: 600, Italic: true, Wrap: true, MaxLines: 2, Ellipsis: true}
+	want := game
+	want.Size = 20
+	if got := (style.Style{Text: game}).Scale(2).Text; got != want {
+		t.Errorf("scaled text %+v, want %+v", got, want)
+	}
+	if got := (style.Style{}).Resolve(style.Hovered, style.Rule{When: style.Hovered, Text: &game}).Text; got != game {
+		t.Errorf("rule text %+v, want %+v", got, game)
+	}
+}

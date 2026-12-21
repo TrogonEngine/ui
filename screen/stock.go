@@ -151,11 +151,13 @@ func NewLibrary() *Library {
 				{Name: "minSize", Kind: KindNumber, Doc: "How small the font may get before the text is cut off or a word is split. Without it the size stays."},
 				{Name: "color", Kind: KindColor, Doc: "Text color."},
 				{Name: "bold", Kind: KindBool}, {Name: "italic", Kind: KindBool},
-				{Name: "font", Kind: KindText, Doc: "Font family."},
+				{Name: "weight", Kind: KindNumber, Doc: "How heavy the letters are, from 100 (thin) to 900 (black): 400 is regular and 700 bold. It wins over bold."},
+				{Name: "font", Kind: KindText, Doc: "Font family: one the program registered, such as a game's own font."},
 				{Name: "align", Kind: KindChoice, Choices: []string{"left", "center", "right", wordStart, wordEnd},
 					Doc: "Where lines stand in the widget's width. start and end follow the direction of the text, so start is the right edge for Arabic or Hebrew. The default is start."},
 				{Name: "lineHeight", Kind: KindNumber, Doc: "Line height as a multiple of the font size."},
 				{Name: "maxLines", Kind: KindNumber, Doc: "The most lines to show. 1 turns wrapping off."},
+				{Name: "wrap", Kind: KindBool, Doc: "Whether lines wider than the widget go on to the next line. The default is true. Without it, lines break only where the text does, and those too wide are cut off."},
 				{Name: "ellipsis", Kind: KindBool, Doc: "Whether text that is cut off ends in three dots."},
 				antialias,
 			}), New: newText},
@@ -362,6 +364,19 @@ func newText(a *Args) widget.Widget {
 	}
 	if a.Bool("italic", s.Italic) {
 		t.Italic()
+	}
+	if a.Has("weight") {
+		w := a.Number("weight", 0)
+		if w < 1 || w > 1000 {
+			a.Failf("weight", "weight is from 1 to 1000, such as 400 for regular and 700 for bold")
+		}
+		t.Weight(int(w))
+	}
+	if !a.Bool("wrap", true) {
+		t.Wrap(false)
+	}
+	if sh := a.Shaper(); sh != nil {
+		t.Shaper(sh)
 	}
 	if c, ok := a.Color("color"); ok {
 		t.Color(c)
