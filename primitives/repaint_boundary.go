@@ -7,6 +7,7 @@ import (
 	"github.com/trogonengine/ui/a11y"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/rastercache"
 	internalRender "github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/internal/units"
 	"github.com/trogonengine/ui/widget"
@@ -97,8 +98,8 @@ type RepaintBoundary struct {
 	consecutiveHits int
 
 	// stable indicates that this boundary has been promoted by the raster
-	// cache heuristic. Stable boundaries rarely change and are candidates
-	// for GPU texture caching (future Phase 4).
+	// cache heuristic. Stable boundaries rarely change; drawn on the GPU,
+	// their scene is drawn as a texture of the raster cache.
 	stable bool
 
 	// totalPromotions counts cumulative promotions for diagnostics.
@@ -111,6 +112,12 @@ type RepaintBoundary struct {
 	// Used by the damage-aware compositor (Task 3d) to detect when a
 	// boundary's scene content has actually changed between frames.
 	lastSceneVersion uint64
+
+	// raster is the cache that holds a GPU texture of the scene while the
+	// boundary is stable and drawn on the GPU; nil when it holds none.
+	raster *rastercache.Cache
+	// rasterOwner tells the boundary that the cache took its texture away.
+	rasterOwner rastercache.Owner
 }
 
 // Option configures a [RepaintBoundary].
@@ -237,8 +244,8 @@ func (rb *RepaintBoundary) SetOnBoundaryDirty(fn func(rb *RepaintBoundary)) {
 // by the raster cache heuristic. Stable boundaries have had consecutive
 // cache hits >= the promotion threshold, with sufficient complexity and area.
 //
-// Stable boundaries are candidates for GPU texture caching (future Phase 4).
-// The compositor can use this to prioritize GPU texture allocation.
+// Drawn into a scene for the GPU, a stable boundary draws a texture of its
+// scene from the window's raster cache instead of replaying the scene.
 func (rb *RepaintBoundary) IsStable() bool {
 	return rb.stable
 }
@@ -303,13 +310,98 @@ func (rb *RepaintBoundary) evaluatePromotion(w, h int) {
 }
 
 // demoteIfStable resets stable status when the boundary is invalidated.
-// Called on cache miss (boundary dirty or first draw).
+// Called on cache miss (boundary dirty or first draw). The texture of the
+// old scene goes back to the cache.
 func (rb *RepaintBoundary) demoteIfStable() {
+	rb.releaseTexture()
 	if !rb.stable {
 		return
 	}
 	rb.stable = false
 	rb.totalDemotions++
+}
+
+// textureCanvas is a canvas that records textures in place of scenes:
+// internal/render.SceneCanvas.
+type textureCanvas interface {
+	CanDrawTexture(scale float32) bool
+	DrawTexture(img *scene.Image, at geometry.Point, scale float32)
+}
+
+// valueContext is a context with values, among which the window's cache of
+// GPU textures, when it is drawn on the GPU.
+type valueContext interface {
+	Value(key any) any
+}
+
+// drawTexture draws the cached scene of a stable boundary as a texture, with
+// its corner at corner, and reports whether it did. It does not when the
+// boundary is not stable, canvas does not record for the GPU, the texture
+// would not land on whole pixels, the scene paints outside its texture, or
+// the cache has no room; the scene is replayed then.
+func (rb *RepaintBoundary) drawTexture(ctx widget.Context, canvas widget.Canvas, corner geometry.Point, w, h int) bool {
+	if !rb.stable || ctx == nil {
+		return false
+	}
+	tc, ok := canvas.(textureCanvas)
+	if !ok {
+		return false
+	}
+	vc, ok := ctx.(valueContext)
+	if !ok {
+		return false
+	}
+	cache := rastercache.Of(vc)
+	scale := ctx.Scale()
+	sc, ok := rb.cachedScene.(*scene.Scene)
+	if cache == nil || !ok || !tc.CanDrawTexture(scale) {
+		return false
+	}
+	sw, sh := w+int(rb.over.Horizontal()), h+int(rb.over.Vertical())
+	if b := sc.Bounds(); b.MinX < 0 || b.MinY < 0 || b.MaxX > float32(sw) || b.MaxY > float32(sh) {
+		return false // the texture would cut off what the scene paints outside it
+	}
+	if rb.raster != nil && rb.raster != cache {
+		rb.releaseTexture()
+	}
+	if rb.rasterOwner == nil {
+		rb.rasterOwner = rasterEvicted{rb}
+	}
+	img := cache.Texture(rb.cacheKey, rb.rasterOwner, sc, rb.cacheVersion, sw, sh, scale)
+	if img == nil {
+		return false
+	}
+	rb.raster = cache
+	canvas.PushTransform(corner)
+	tc.DrawTexture(img, geometry.Point{}, scale)
+	canvas.PopTransform()
+	return true
+}
+
+// releaseTexture gives the texture of the boundary back to its cache.
+func (rb *RepaintBoundary) releaseTexture() {
+	if rb.raster != nil {
+		rb.raster.Release(rb.cacheKey)
+		rb.raster = nil
+	}
+}
+
+// rasterEvicted is the boundary as the owner of a texture.
+type rasterEvicted struct{ rb *RepaintBoundary }
+
+// RasterEvicted demotes the boundary, whose texture the cache took away, and
+// has the boundary or layer around it record its scene again, without the
+// texture. The boundary replays its own scene until it is stable again.
+func (o rasterEvicted) RasterEvicted() {
+	rb := o.rb
+	rb.raster = nil
+	if rb.stable {
+		rb.stable = false
+		rb.totalDemotions++
+	}
+	rb.consecutiveHits = 0
+	rb.SetNeedsRedraw(false)
+	rb.SetNeedsRedraw(true)
 }
 
 // --- Damage-Aware Compositor (ADR-007 Phase 3, Task 3d) ---
@@ -424,15 +516,19 @@ func (rb *RepaintBoundary) Draw(ctx widget.Context, canvas widget.Canvas) {
 		rb.recordCacheHit(ctx)
 		rb.consecutiveHits++
 		rb.evaluatePromotion(w, h)
-		canvas.PushTransform(bounds.Min.Sub(rb.over.TopLeft()))
+		corner := bounds.Min.Sub(rb.over.TopLeft())
 		if dc, ok := canvas.(widget.DamageController); ok {
 			dc.SetDamageTracking(false)
 		}
-		canvas.ReplayScene(rb.cachedScene)
+		if !rb.drawTexture(ctx, canvas, corner, w, h) {
+			rb.releaseTexture()
+			canvas.PushTransform(corner)
+			canvas.ReplayScene(rb.cachedScene)
+			canvas.PopTransform()
+		}
 		if dc, ok := canvas.(widget.DamageController); ok {
 			dc.SetDamageTracking(true)
 		}
-		canvas.PopTransform()
 		widget.DrawSkippedBoundaries(rb, ctx, canvas, true)
 		return
 	}
@@ -525,8 +621,14 @@ func (rb *RepaintBoundary) Children() []widget.Widget {
 	return []widget.Widget{rb.child}
 }
 
-// Unmount releases the scene cache when the widget is removed from the tree.
+// Mount does nothing; with it the boundary is a [widget.Lifecycle], whose
+// Unmount the tree calls.
+func (rb *RepaintBoundary) Mount(widget.Context) {}
+
+// Unmount releases the scene cache, and its texture, when the widget is
+// removed from the tree.
 func (rb *RepaintBoundary) Unmount() {
+	rb.releaseTexture()
 	rb.cachedScene = nil
 	rb.cacheVersion = 0
 	rb.cacheWidth = 0
@@ -578,5 +680,6 @@ func (rb *RepaintBoundary) AccessibilityActions() []a11y.Action {
 var (
 	_ widget.Widget                = (*RepaintBoundary)(nil)
 	_ widget.RepaintBoundaryMarker = (*RepaintBoundary)(nil)
+	_ widget.Lifecycle             = (*RepaintBoundary)(nil)
 	_ a11y.Accessible              = (*RepaintBoundary)(nil)
 )

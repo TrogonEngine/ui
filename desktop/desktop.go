@@ -18,6 +18,7 @@ import (
 	"github.com/trogonengine/ui/compositor"
 	"github.com/trogonengine/ui/dnd"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/rastercache"
 	"github.com/trogonengine/ui/internal/units"
 	"github.com/trogonengine/ui/render"
 	"github.com/trogonengine/ui/widget"
@@ -162,6 +163,11 @@ type renderLoop struct {
 	// blended like any other layer, so the host's content shows through.
 	hostTarget bool
 	headless   bool // private renderer without an accelerator, for CPU-only frames
+
+	// raster holds GPU textures of the scenes of stable RepaintBoundary
+	// widgets, which the boundary layers draw instead of their commands.
+	// Nil without an accelerator.
+	raster *rastercache.Cache
 
 	// Diagnostic counters (reset each frame, logged with GOGPU_DEBUG_DAMAGE=1).
 	frameCounter int // monotonic frame counter for diagnostic logging
@@ -420,6 +426,10 @@ func (rl *renderLoop) renderBoundaries(win *app.Window, cc *gg.Context) ([]geome
 	// within one frame and stayed frozen after the output stopped.
 	win.ClearDirtyBoundaries()
 
+	if rl.raster != nil {
+		rl.raster.BeginFrame()
+	}
+
 	// Paint main tree boundaries.
 	app.PaintBoundaryLayersWithContext(root, nil, winCtx)
 
@@ -480,7 +490,14 @@ func (rl *renderLoop) renderBoundaries(win *app.Window, cc *gg.Context) ([]geome
 	// Fill/Stroke inside RenderScene target offscreen textures, not
 	// the surface — they must not pollute gg.FrameDamage().
 	cc.SetDamageTracking(false)
-	err := rl.renderBoundaryTexturesFromTree(layerTree, cc)
+	var err error
+	if rl.raster != nil {
+		// The textures of stable boundaries go first: the layers draw them.
+		err = rl.raster.Render(cc)
+	}
+	if err == nil {
+		err = rl.renderBoundaryTexturesFromTree(layerTree, cc)
+	}
 	cc.SetDamageTracking(true)
 	if err != nil {
 		// Painting consumed the dirty flags. Retry even on an otherwise idle frame.
@@ -1218,7 +1235,9 @@ func (rl *renderLoop) dropBoundaryTexture(key uint64) {
 	delete(rl.boundaryTextures, key)
 }
 
-// releaseBoundaryTextures frees all offscreen GPU textures.
+// releaseBoundaryTextures frees all offscreen GPU textures. The boundaries
+// whose stable scenes had a texture are told, so that the scenes that draw
+// those textures are recorded again.
 func (rl *renderLoop) releaseBoundaryTextures() {
 	for _, entry := range rl.boundaryTextures {
 		if entry.release != nil {
@@ -1227,6 +1246,16 @@ func (rl *renderLoop) releaseBoundaryTextures() {
 	}
 	rl.boundaryTextures = nil
 	rl.layerTree = nil // Force fresh build on next frame.
+	if rl.raster != nil {
+		rl.raster.Drop()
+	}
+}
+
+// useRasterCache gives the window a cache of textures for its stable
+// boundaries, allocated with cc.
+func (rl *renderLoop) useRasterCache(cc *gg.Context) {
+	rl.raster = rastercache.New(cc, rastercache.DefaultBudget)
+	rastercache.Attach(rl.uiApp.Window().Context(), rl.raster)
 }
 
 // deviceResources is what a canvas uses of the GPU context of gogpu, except
@@ -1272,6 +1301,7 @@ func (rl *renderLoop) initCanvas(w, h int, scale float64) bool {
 		tex, release := cc.CreateOffscreenTexture(width, height)
 		return tex, release
 	})
+	rl.useRasterCache(cc)
 
 	return true
 }
