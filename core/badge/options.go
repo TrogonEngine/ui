@@ -70,6 +70,14 @@ func ShowZero(show bool) Option {
 	}
 }
 
+// A11yLabel sets what a screen reader calls the badge, such as
+// "Unread messages". The count is read as its value.
+func A11yLabel(label string) Option {
+	return func(c *config) {
+		c.a11yLabel = label
+	}
+}
+
 // ColorSchemeOpt sets the color scheme for painting.
 // This overrides the painter's built-in defaults.
 func ColorSchemeOpt(cs BadgeColorScheme) Option {

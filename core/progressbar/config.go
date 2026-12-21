@@ -16,6 +16,7 @@ type config struct {
 	radiusSet              bool // true if radius was explicitly set via option
 	showLabel              bool
 	formatLabel            func(float64) string
+	a11yLabel              string
 	disabled               bool
 	disabledFn             func() bool
 	disabledSignal         state.Signal[bool]

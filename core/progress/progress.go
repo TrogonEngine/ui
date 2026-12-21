@@ -1,7 +1,6 @@
 package progress
 
 import (
-	"fmt"
 	"math"
 	"time"
 
@@ -238,10 +237,7 @@ func (w *Widget) resolveLabel(value float64) string {
 	if !w.cfg.showLabel {
 		return ""
 	}
-	if w.cfg.formatLabel != nil {
-		return w.cfg.formatLabel(value)
-	}
-	return fmt.Sprintf("%.0f%%", value*percentMultiplier)
+	return valueText(w.cfg.formatLabel, value)
 }
 
 // Event handles an input event. Progress indicators are display-only and always
@@ -353,6 +349,13 @@ func IndicatorColor(color widget.Color) Option {
 	}
 }
 
+// A11yLabel sets what a screen reader calls the indicator, such as "Download".
+func A11yLabel(label string) Option {
+	return func(c *config) {
+		c.a11yLabel = label
+	}
+}
+
 // ShowLabel enables or disables the percentage label in the center.
 // Only applies to determinate mode.
 func ShowLabel(show bool) Option {
@@ -438,6 +441,7 @@ type config struct {
 	strokeWidth            float32
 	showLabel              bool
 	formatLabel            func(float64) string
+	a11yLabel              string
 	indeterminate          bool
 	disabled               bool
 	disabledFn             func() bool

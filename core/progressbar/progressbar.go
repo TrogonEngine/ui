@@ -1,8 +1,6 @@
 package progressbar
 
 import (
-	"fmt"
-
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/state"
@@ -147,10 +145,7 @@ func (w *Widget) resolveLabel(value float64) string {
 	if !w.cfg.showLabel {
 		return ""
 	}
-	if w.cfg.formatLabel != nil {
-		return w.cfg.formatLabel(value)
-	}
-	return fmt.Sprintf("%.0f%%", value*percentMultiplier)
+	return valueText(w.cfg.formatLabel, value)
 }
 
 // Event handles an input event. Progress bars are display-only and always
