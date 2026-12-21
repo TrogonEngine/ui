@@ -614,21 +614,63 @@ func TestWidgetBase_ThreadSafety(t *testing.T) {
 	// If we get here without deadlock or panic, the test passes
 }
 
-func TestWidgetBase_Children_ReturnsCopy(t *testing.T) {
+// A slice from Children keeps the children it had: it is a snapshot.
+func TestWidgetBase_Children_Snapshot(t *testing.T) {
 	parent := NewWidgetBase()
-	child1 := newMockWidget()
-	child2 := newMockWidget()
+	child1, child2, child3 := newMockWidget(), newMockWidget(), newMockWidget()
 	parent.AddChild(child1)
 	parent.AddChild(child2)
 
-	// Get children and modify the slice
 	children := parent.Children()
-	children[0] = nil
+	if allocs := testing.AllocsPerRun(10, func() { _ = parent.Children() }); allocs != 0 {
+		t.Errorf("Children() allocates %v times", allocs)
+	}
+	want := []Widget{child1, child2}
+	same := func(what string) {
+		t.Helper()
+		if len(children) != 2 || children[0] != want[0] || children[1] != want[1] {
+			t.Errorf("after %s the old slice holds %v", what, children)
+		}
+	}
+	// Appending to it must not write into the widget's own list.
+	_ = append(children, child3)
+	parent.AddChild(child3)
+	same("AddChild")
+	if got := parent.Children(); len(got) != 3 || got[2] != child3 {
+		t.Fatalf("Children() = %v", got)
+	}
+	parent.InsertChild(0, newMockWidget())
+	same("InsertChild")
+	parent.MoveChild(0, 3)
+	same("MoveChild")
+	parent.RemoveChild(child1)
+	same("RemoveChild")
+	parent.ClearChildren()
+	same("ClearChildren")
+}
 
-	// Original should be unchanged
-	actual := parent.Children()
-	if actual[0] != child1 {
-		t.Error("Children() should return a copy, not the original slice")
+func TestWidgetBase_MoveChild_Order(t *testing.T) {
+	ws := []Widget{newMockWidget(), newMockWidget(), newMockWidget(), newMockWidget()}
+	for _, tc := range []struct {
+		from, to int
+		want     []int
+	}{
+		{0, 3, []int{1, 2, 3, 0}},
+		{3, 0, []int{3, 0, 1, 2}},
+		{1, 2, []int{0, 2, 1, 3}},
+		{2, 1, []int{0, 2, 1, 3}},
+	} {
+		parent := NewWidgetBase()
+		for _, w := range ws {
+			parent.AddChild(w)
+		}
+		parent.MoveChild(tc.from, tc.to)
+		got := parent.Children()
+		for i, j := range tc.want {
+			if got[i] != ws[j] {
+				t.Errorf("MoveChild(%d, %d): child %d is not %d", tc.from, tc.to, i, j)
+			}
+		}
 	}
 }
 

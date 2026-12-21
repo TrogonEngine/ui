@@ -1,6 +1,7 @@
 package offscreen
 
 import (
+	"bytes"
 	"image"
 	"image/draw"
 	"math"
@@ -30,11 +31,19 @@ type Window struct {
 	// Background is behind the widgets. The default is transparent.
 	Background widget.Color
 
+	// Direct draws repaint boundaries, such as the root widget, straight
+	// into the picture, instead of recording their widgets in a scene and
+	// painting that as a window on a GPU does. A frame that changes costs
+	// about a third then, but text is not kerned: it is spaced by the hinted
+	// advances of its letters, as by a [Renderer].
+	Direct bool
+
 	width, height int // in points
 	scale         float64
 	dirty         atomic.Bool
 	img           *image.RGBA
-	dc            *gg.Context // draws at the size of img
+	dc            *gg.Context     // draws at the size of img
+	damage        image.Rectangle // of img, by the last Draw
 }
 
 // NewWindow makes a window of 800 × 600 points.
@@ -73,8 +82,10 @@ func (w *Window) RequestRedraw() { w.dirty.Store(true) }
 func (w *Window) Changed() bool { return w.img == nil || w.dirty.Load() }
 
 // Draw returns the picture of the window, and whether it has changed since
-// the last call. The next call that changes it draws into the same image.
+// the last call. The next call that changes it draws into the same image;
+// [Window.Damage] tells where.
 func (w *Window) Draw() (img *image.RGBA, changed bool) {
+	w.damage = image.Rectangle{}
 	if !w.Changed() {
 		return w.img, false
 	}
@@ -82,7 +93,8 @@ func (w *Window) Draw() (img *image.RGBA, changed bool) {
 	w.Frame()
 	w.Window().ClearAnimationFrame() // what is animated asks for the next one
 	size := image.Pt(int(math.Round(float64(w.width)*w.scale)), int(math.Round(float64(w.height)*w.scale)))
-	if w.img == nil || w.img.Rect.Max != size {
+	fresh := w.img == nil || w.img.Rect.Max != size
+	if fresh {
 		w.img = image.NewRGBA(image.Rectangle{Max: size})
 	}
 	units, scale := w.Window().WindowSize(), w.scale*float64(w.Zoom())
@@ -102,11 +114,71 @@ func (w *Window) Draw() (img *image.RGBA, changed bool) {
 		w.dc = gg.NewContext(dw, dh, gg.WithDeviceScale(scale))
 	}
 	canvas := render.NewCanvas(w.dc, width, height)
+	if d, ok := canvas.(interface{ SetDrawBoundariesDirectly(bool) }); ok {
+		d.SetDrawBoundariesDirectly(w.Direct && w.dc.GPURenderContext() == nil)
+	}
 	canvas.Clear(w.Background)
 	w.Window().DrawTo(canvas)
 	_ = w.dc.FlushGPU() // without a GPU there is nothing to wait for
-	draw.Draw(w.img, w.img.Rect, w.dc.ResizeTarget().ImageView(), image.Point{}, draw.Src)
+	if src := w.dc.ResizeTarget().ImageView(); fresh || !w.img.Rect.In(src.Rect) {
+		draw.Draw(w.img, w.img.Rect, src, image.Point{}, draw.Src)
+		w.damage = w.img.Rect
+	} else {
+		w.damage = copyChanged(w.img, src)
+	}
 	return w.img, true
+}
+
+// Damage returns the part of the picture that the last [Window.Draw]
+// changed, to copy or upload only that. It is empty if that Draw did not
+// draw, or drew the same picture again.
+func (w *Window) Damage() image.Rectangle { return w.damage }
+
+// copyChanged copies the pixels of src that differ into dst, which src
+// covers, and returns the rectangle around them. A frame mostly changes a
+// little, and comparing costs less than copying everything again.
+func copyChanged(dst, src *image.RGBA) (changed image.Rectangle) {
+	width := dst.Rect.Dx() * 4
+	for y := range dst.Rect.Dy() {
+		d := dst.Pix[y*dst.Stride:][:width]
+		s := src.Pix[y*src.Stride:][:width]
+		if bytes.Equal(d, s) {
+			continue
+		}
+		first, last := firstDifference(d, s), lastDifference(d, s)
+		copy(d[first:last], s[first:last])
+		changed = changed.Union(image.Rect(first/4, y, (last+3)/4, y+1))
+	}
+	return changed
+}
+
+// differenceChunk is how many bytes are compared at once to find where two
+// rows begin and end to differ.
+const differenceChunk = 64
+
+// firstDifference returns the index of the first byte that differs in two
+// rows of the same length, which do differ.
+func firstDifference(a, b []byte) int {
+	i := 0
+	for i+differenceChunk <= len(a) && bytes.Equal(a[i:i+differenceChunk], b[i:i+differenceChunk]) {
+		i += differenceChunk
+	}
+	for a[i] == b[i] {
+		i++
+	}
+	return i
+}
+
+// lastDifference returns the index after the last byte that differs.
+func lastDifference(a, b []byte) int {
+	i := len(a)
+	for i-differenceChunk >= 0 && bytes.Equal(a[i-differenceChunk:i], b[i-differenceChunk:i]) {
+		i -= differenceChunk
+	}
+	for a[i-1] == b[i-1] {
+		i--
+	}
+	return i
 }
 
 // Close ends the window's animations and timers.
