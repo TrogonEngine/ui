@@ -13,6 +13,7 @@ import (
 	gg "github.com/trogonengine/canvas"
 	wgpu "github.com/trogonengine/gpu"
 	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/internal/rastercache"
 	"github.com/trogonengine/ui/render"
 )
 
@@ -228,6 +229,9 @@ func (r *Renderer) context(w, h int, scale float64) *gg.Context {
 			return tex, release
 		})
 		warmUp(cc)
+		if !rl.headless {
+			rl.useRasterCache(cc)
+		}
 		return cc
 	}
 	if r.cc.Width() != w || r.cc.Height() != h {
@@ -389,6 +393,7 @@ func (r *Renderer) Close() {
 	r.freeClears(math.MaxUint64)
 	if r.cc != nil {
 		r.rl.uiApp.Window().Context().SetOnCreateGPUTexture(nil)
+		rastercache.Attach(r.rl.uiApp.Window().Context(), nil)
 		_ = r.cc.Close()
 		r.cc = nil
 	}
