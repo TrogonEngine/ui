@@ -68,7 +68,7 @@ func TestRenderLoopZoom(t *testing.T) {
 	box := primitives.Box(primitives.Text("a")).Width(20).Height(20)
 	box.SetRepaintBoundary(true)
 	uiApp.SetRoot(primitives.Box(box).Padding(5))
-	rl := &renderLoop{gogpuApp: gogpuApp, uiApp: uiApp}
+	rl := &renderLoop{gogpuApp: gogpuApp, uiApp: uiApp, headless: true}
 	t.Cleanup(func() {
 		rl.releaseBoundaryTextures()
 		if rl.canvas != nil {

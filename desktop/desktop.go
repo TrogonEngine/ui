@@ -161,6 +161,7 @@ type renderLoop struct {
 	// (Renderer). The root boundary then paints no theme background and is
 	// blended like any other layer, so the host's content shows through.
 	hostTarget bool
+	headless   bool // private renderer without an accelerator, for CPU-only frames
 
 	// Diagnostic counters (reset each frame, logged with GOGPU_DEBUG_DAMAGE=1).
 	frameCounter int // monotonic frame counter for diagnostic logging
@@ -317,7 +318,13 @@ func (rl *renderLoop) draw(dc *gogpu.Context) {
 	cc.BeginGPUFrame()
 	cc.ResetFrameDamage()
 
-	rl.present(dc, win, cc, cw, ch, rl.renderBoundaries(win, cc))
+	regions, err := rl.renderBoundaries(win, cc)
+	if err != nil {
+		log.Printf("desktop: %v", err)
+		rl.gogpuApp.RequestRedraw()
+		return
+	}
+	rl.present(dc, win, cc, cw, ch, regions)
 }
 
 // surfaceUnits returns the size of the frame in units of the layout, and the
@@ -333,7 +340,7 @@ func (rl *renderLoop) surfaceUnits(dc *gogpu.Context) (w, h int, scale float64) 
 // overlays, brings the persistent Layer Tree up to date and renders every
 // dirty boundary into its offscreen texture. It returns the dirty regions
 // captured before painting cleared them; the caller composites the textures.
-func (rl *renderLoop) renderBoundaries(win *app.Window, cc *gg.Context) []geometry.Rect {
+func (rl *renderLoop) renderBoundaries(win *app.Window, cc *gg.Context) ([]geometry.Rect, error) {
 	// ADR-007 Phase 7: Per-boundary GPU textures.
 	//
 	// Each RepaintBoundary rendered into its own offscreen GPU texture.
@@ -473,9 +480,15 @@ func (rl *renderLoop) renderBoundaries(win *app.Window, cc *gg.Context) []geomet
 	// Fill/Stroke inside RenderScene target offscreen textures, not
 	// the surface — they must not pollute gg.FrameDamage().
 	cc.SetDamageTracking(false)
-	rl.renderBoundaryTexturesFromTree(layerTree, cc)
+	err := rl.renderBoundaryTexturesFromTree(layerTree, cc)
 	cc.SetDamageTracking(true)
-	return prePaintDirtyRegions
+	if err != nil {
+		// Painting consumed the dirty flags. Retry even on an otherwise idle frame.
+		rl.fullRedrawNeeded = true
+		win.Context().Invalidate()
+		return nil, err
+	}
+	return prePaintDirtyRegions, nil
 }
 
 // present composites the boundary textures onto the window surface, tracks
@@ -680,23 +693,22 @@ func (rl *renderLoop) accumulatedDamageRects() []image.Rectangle {
 // ADR-007 Phase D: replaces renderBoundaryTextures widget tree walk.
 // The Layer Tree provides structural hierarchy (offsets, clips, opacity)
 // without type assertions on widget interfaces.
-func (rl *renderLoop) renderBoundaryTexturesFromTree(root compositor.Layer, cc *gg.Context) {
-	rl.renderFromTreeRecursive(root, cc)
+func (rl *renderLoop) renderBoundaryTexturesFromTree(root compositor.Layer, cc *gg.Context) error {
+	return rl.renderFromTreeRecursive(root, cc)
 }
 
 // renderFromTreeRecursive walks the Layer Tree depth-first and renders every
 // PictureLayer's scene into its offscreen GPU texture. All nesting depths are
 // visited — the compositor blit side (compositeFromTreeRecursive) also walks
 // all depths, so the render side must match.
-func (rl *renderLoop) renderFromTreeRecursive(layer compositor.Layer, cc *gg.Context) {
+func (rl *renderLoop) renderFromTreeRecursive(layer compositor.Layer, cc *gg.Context) error {
 	if layer == nil {
-		return
+		return nil
 	}
 
 	// PictureLayer: render the boundary's scene into its offscreen texture.
 	if pic, ok := layer.(*compositor.PictureLayerImpl); ok {
-		rl.renderSingleBoundaryFromLayer(pic, cc)
-		return
+		return rl.renderSingleBoundaryFromLayer(pic, cc)
 	}
 
 	// ContainerLayer (OffsetLayer, ClipRectLayer, OpacityLayer): recurse
@@ -704,11 +716,14 @@ func (rl *renderLoop) renderFromTreeRecursive(layer compositor.Layer, cc *gg.Con
 	// must have its offscreen texture rendered.
 	container, ok := layer.(compositor.ContainerLayer)
 	if !ok {
-		return
+		return nil
 	}
 	for _, child := range container.Children() {
-		rl.renderFromTreeRecursive(child, cc)
+		if err := rl.renderFromTreeRecursive(child, cc); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 // renderSingleBoundaryFromLayer renders one PictureLayer's scene into its
@@ -717,22 +732,14 @@ func (rl *renderLoop) renderFromTreeRecursive(layer compositor.Layer, cc *gg.Con
 // fields populated by BuildLayerTree.
 //
 // ADR-007 Phase D: replaces renderSingleBoundary which used widget interface.
-func (rl *renderLoop) renderSingleBoundaryFromLayer(pic *compositor.PictureLayerImpl, cc *gg.Context) {
+func (rl *renderLoop) renderSingleBoundaryFromLayer(pic *compositor.PictureLayerImpl, cc *gg.Context) error {
 	bw, bh := pic.Size()
 	if bw <= 0 || bh <= 0 {
-		return
+		return nil
 	}
 
-	// Skip non-visible boundaries (uninitialized origin or outside viewport).
-	// Update the entry's clip rect even when skipping, so the blit path uses
-	// the current (zero) clip instead of stale data from the last visible frame.
-	// Without this, collapsed Collapsible content bleeds through because the
-	// compositor blits stale textures with the old viewport clip (#147).
-	if !pic.IsRoot() && !isBoundaryLayerVisible(pic, bw, bh) {
-		if entry := rl.boundaryTextures[pic.BoundaryCacheKey()]; entry != nil {
-			rl.updateClipRect(entry, pic)
-		}
-		return
+	if rl.skipInvisibleBoundary(pic, bw, bh) {
+		return nil
 	}
 
 	if isDebugDamageEnabled() {
@@ -749,21 +756,29 @@ func (rl *renderLoop) renderSingleBoundaryFromLayer(pic *compositor.PictureLayer
 			rl.trackDamage(entry.shown)
 		}
 		rl.dropBoundaryTexture(pic.BoundaryCacheKey())
-		return
+		return nil
 	}
 
-	entry := rl.ensureBoundaryTexture(pic.BoundaryCacheKey(), bw, bh, cc)
-
-	// Detect fresh recordings via scene version. Skip re-rendering clean textures.
-	if rl.isBoundaryClean(entry, pic, cachedScene) {
-		rl.updateClipRect(entry, pic)
-		return
-	}
 	if cachedScene == nil {
-		return
+		return nil
 	}
-
-	rl.flushBoundaryToTexture(pic, entry, cachedScene, cc, bw, bh)
+	key := pic.BoundaryCacheKey()
+	old := rl.boundaryTextures[key]
+	entry := rl.ensureBoundaryTexture(key, bw, bh, cc)
+	if entry == nil {
+		return fmt.Errorf("allocate boundary %d (%dx%d)", key, bw, bh)
+	}
+	if entry == old && rl.isBoundaryClean(entry, pic, cachedScene) {
+		rl.updateClipRect(entry, pic)
+		return nil
+	}
+	if err := rl.flushBoundaryToTexture(pic, entry, cachedScene, cc, bw, bh); err != nil {
+		if entry != old && entry.release != nil {
+			entry.release()
+		}
+		return fmt.Errorf("render boundary %d: %w", key, err)
+	}
+	rl.publishBoundaryTexture(key, entry, pic.SceneVersion())
 	rl.renderCount++
 	if isDebugDamageEnabled() {
 		log.Printf("[RENDER] frame=%d key=%d root=%v size=%dx%d sceneVersion=%d",
@@ -772,6 +787,22 @@ func (rl *renderLoop) renderSingleBoundaryFromLayer(pic *compositor.PictureLayer
 	}
 	rl.updateClipRect(entry, pic)
 	rl.trackBoundaryDamage(pic, bw, bh)
+	return nil
+}
+
+func (rl *renderLoop) skipInvisibleBoundary(pic *compositor.PictureLayerImpl, bw, bh int) bool {
+	// Skip non-visible boundaries (uninitialized origin or outside viewport).
+	// Update the entry's clip rect even when skipping, so the blit path uses
+	// the current (zero) clip instead of stale data from the last visible frame.
+	// Without this, collapsed Collapsible content bleeds through because the
+	// compositor blits stale textures with the old viewport clip (#147).
+	if !pic.IsRoot() && !isBoundaryLayerVisible(pic, bw, bh) {
+		if entry := rl.boundaryTextures[pic.BoundaryCacheKey()]; entry != nil {
+			rl.updateClipRect(entry, pic)
+		}
+		return true
+	}
+	return false
 }
 
 // isBoundaryLayerVisible checks whether a non-root PictureLayer should
@@ -824,7 +855,13 @@ func physicalDamageRect(rx, ry, bw, bh int, scale float64) image.Rectangle {
 	)
 }
 
-// ensureBoundaryTexture allocates or resizes the offscreen texture for a boundary.
+type boundaryAllocator interface {
+	DeviceScale() float64
+	CreateOffscreenTexture(width, height int) (gpucontext.TextureView, func())
+}
+
+// ensureBoundaryTexture returns a usable texture or nil. A resized texture
+// remains private until the renderer successfully flushes its contents.
 //
 // HiDPI: bw/bh are LOGICAL widget bounds, but an offscreen texture is a GPU
 // surface that must be allocated in PHYSICAL pixels. The gg context renders at
@@ -833,53 +870,77 @@ func physicalDamageRect(rx, ry, bw, bh int, scale float64) image.Rectangle {
 // 2x" symptom on HiDPI/Retina displays (#129). Size to physical = logical *
 // DeviceScale; the composite step still positions in logical space (the gg
 // context applies the scale), so only allocation and flush need physical extents.
-func (rl *renderLoop) ensureBoundaryTexture(key uint64, bw, bh int, cc *gg.Context) *boundaryTexEntry {
+func (rl *renderLoop) ensureBoundaryTexture(key uint64, bw, bh int, cc boundaryAllocator) *boundaryTexEntry {
+	return rl.offscreenTexture(rl.boundaryTextures[key], bw, bh, cc)
+}
+
+// offscreenTexture also backs the host renderer's modal scrim.
+func (rl *renderLoop) offscreenTexture(old *boundaryTexEntry, bw, bh int, cc boundaryAllocator) *boundaryTexEntry {
 	pw, ph := scaleToPhysical(bw, bh, cc.DeviceScale())
-	entry := rl.boundaryTextures[key]
-	if entry == nil || entry.width != pw || entry.height != ph {
-		var shown image.Rectangle
-		if entry != nil {
-			shown = entry.shown
-			if entry.release != nil {
-				entry.release()
-			}
+	if old != nil && old.width == pw && old.height == ph && (rl.headless || !old.texture.IsNil()) {
+		return old
+	}
+	tex, release := cc.CreateOffscreenTexture(pw, ph)
+	if tex.IsNil() && !rl.headless {
+		if release != nil {
+			release()
 		}
-		tex, release := cc.CreateOffscreenTexture(pw, ph)
-		entry = &boundaryTexEntry{texture: tex, release: release, width: pw, height: ph, shown: shown}
-		rl.boundaryTextures[key] = entry
+		return nil
+	}
+	entry := &boundaryTexEntry{texture: tex, release: release, width: pw, height: ph}
+	if old != nil {
+		entry.shown = old.shown
 	}
 	return entry
 }
 
+func (rl *renderLoop) publishBoundaryTexture(key uint64, entry *boundaryTexEntry, version uint64) {
+	old := rl.boundaryTextures[key]
+	entry.sceneVersion = version
+	if entry != old {
+		rl.boundaryTextures[key] = entry
+		if old != nil && old.release != nil {
+			old.release()
+		}
+	}
+}
+
 // isBoundaryClean checks whether a boundary texture is up-to-date (no re-render needed).
 func (rl *renderLoop) isBoundaryClean(entry *boundaryTexEntry, pic *compositor.PictureLayerImpl, cachedScene *scene.Scene) bool {
+	if entry == nil {
+		return false
+	}
 	currentVersion := pic.SceneVersion()
 	sceneChanged := entry.sceneVersion != currentVersion
 	return !sceneChanged && !pic.IsDirty() && !rl.fullRedrawNeeded && cachedScene != nil
 }
 
 // flushBoundaryToTexture renders a boundary's scene into its offscreen GPU texture.
-func (rl *renderLoop) flushBoundaryToTexture(pic *compositor.PictureLayerImpl, entry *boundaryTexEntry, cachedScene *scene.Scene, cc *gg.Context, bw, bh int) {
+func (rl *renderLoop) flushBoundaryToTexture(pic *compositor.PictureLayerImpl, entry *boundaryTexEntry, cachedScene *scene.Scene, cc *gg.Context, bw, bh int) error {
+	if rl.headless && entry.texture.IsNil() {
+		return nil // CPU-only frames have no offscreen GPU target.
+	}
 	// Root boundary: draw theme background before scene content.
 	if pic.IsRoot() && !rl.hostTarget {
 		win := rl.uiApp.Window()
 		bg := win.ThemeBackground()
 		cc.SetRGBA(float64(bg.R), float64(bg.G), float64(bg.B), float64(bg.A))
 		cc.DrawRectangle(0, 0, float64(bw), float64(bh))
-		_ = cc.Fill()
+		if err := cc.Fill(); err != nil {
+			return err
+		}
 	}
 
 	renderer := scene.NewGPUSceneRenderer(cc)
-	_ = renderer.RenderScene(cachedScene)
+	if err := renderer.RenderScene(cachedScene); err != nil {
+		return err
+	}
 	// The flush viewport must match the PHYSICAL texture extent (logical *
 	// DeviceScale), else the scene — rendered at DeviceScale — is clipped to the
 	// logical-sized region and upscaled on composite (#129). See ensureBoundaryTexture.
 	pw, ph := scaleToPhysical(bw, bh, cc.DeviceScale())
 	w, h := uint32(max(pw, 0)), uint32(max(ph, 0)) //nolint:gosec // pw/ph derived from bw/bh checked > 0 above
-	if err := cc.FlushGPUWithView(entry.texture, w, h); err != nil {
-		log.Printf("desktop: FlushGPUWithView boundary %d: %v", pic.BoundaryCacheKey(), err)
-	}
-	entry.sceneVersion = pic.SceneVersion()
+	return cc.FlushGPUWithView(entry.texture, w, h)
 }
 
 // updateClipRect stores the compositor clip rect in the texture entry.
