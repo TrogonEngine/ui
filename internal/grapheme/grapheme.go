@@ -63,7 +63,9 @@ func isVirama(r rune) bool {
 // Prev returns the cluster boundary before i, or 0.
 func Prev(runes []rune, i int) int {
 	i = min(i, len(runes))
-	for i--; i > 0 && !Boundary(runes, i); i-- {
+	i--
+	for i > 0 && !Boundary(runes, i) {
+		i--
 	}
 	return max(i, 0)
 }
@@ -71,7 +73,9 @@ func Prev(runes []rune, i int) int {
 // Next returns the cluster boundary after i, or len(runes).
 func Next(runes []rune, i int) int {
 	i = max(i, 0)
-	for i++; i < len(runes) && !Boundary(runes, i); i++ {
+	i++
+	for i < len(runes) && !Boundary(runes, i) {
+		i++
 	}
 	return min(i, len(runes))
 }
