@@ -65,12 +65,13 @@ func (s *fakeShaper) Paragraph(text string, o widget.ParagraphOptions) widget.Te
 	for _, para := range strings.Split(text, "\n") {
 		line := ""
 		for _, word := range strings.Fields(para) {
-			if line != "" && o.MaxWidth > 0 && width(line+" "+word) > o.MaxWidth {
-				p.lines, line = append(p.lines, line), word
-			} else if line != "" {
-				line += " " + word
-			} else {
+			switch {
+			case line == "":
 				line = word
+			case o.MaxWidth > 0 && width(line+" "+word) > o.MaxWidth:
+				p.lines, line = append(p.lines, line), word
+			default:
+				line += " " + word
 			}
 		}
 		p.lines = append(p.lines, line)
@@ -136,8 +137,8 @@ func TestTextShaperOptions(t *testing.T) {
 		text *primitives.TextWidget
 		want widget.ParagraphOptions
 	}{
-		{"face", primitives.Text("Ahoy").FontSize(20).FontFamily("Harbour").Weight(300).Italic().LineHeight(1.5).Align(widget.TextAlignCenter),
-			widget.ParagraphOptions{Family: "Harbour", Weight: 300, Italic: true, Size: 20, MaxWidth: 100, LineHeight: 1.5, Align: widget.TextAlignCenter, Direction: widget.LeftToRight}},
+		{"face", primitives.Text("Ahoy").FontSize(20).FontFamily("Harbor").Weight(300).Italic().LineHeight(1.5).Align(widget.TextAlignCenter),
+			widget.ParagraphOptions{Family: "Harbor", Weight: 300, Italic: true, Size: 20, MaxWidth: 100, LineHeight: 1.5, Align: widget.TextAlignCenter, Direction: widget.LeftToRight}},
 		{"bold", primitives.Text("Ahoy").Bold(), widget.ParagraphOptions{Weight: 700, Size: 14, MaxWidth: 100, Direction: widget.LeftToRight}},
 		{"bold weight", primitives.Text("Ahoy").Weight(700), widget.ParagraphOptions{Weight: 700, Size: 14, MaxWidth: 100, Direction: widget.LeftToRight}},
 		{"regular weight", primitives.Text("Ahoy").Bold().Weight(400), widget.ParagraphOptions{Size: 14, MaxWidth: 100, Direction: widget.LeftToRight}},

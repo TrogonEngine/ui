@@ -30,13 +30,13 @@ func (s *lineShaper) Paragraph(text string, o widget.ParagraphOptions) widget.Te
 func TestTextFontProperties(t *testing.T) {
 	sh := &lineShaper{}
 	v := load(t, Options{Shaper: sh}, "a.screen", `Column {
-    Text { id: title; text: "The lighthouse at dawn"; font: "Harbour"; weight: 300; italic: true; size: 20; maxLines: 3; ellipsis: true }
+    Text { id: title; text: "The lighthouse at dawn"; font: "Harbor"; weight: 300; italic: true; size: 20; maxLines: 3; ellipsis: true }
     Text { id: one; text: "x"; wrap: false }
     Text { id: plain; text: "x" }
 }`)
 	title := v.Widget("title").(*primitives.TextWidget)
 	s := title.Style()
-	if s.FontFamily != "Harbour" || s.Weight != 300 || !s.Italic || s.MaxLines != 3 || s.Overflow != primitives.TextOverflowEllipsis || s.NoWrap {
+	if s.FontFamily != "Harbor" || s.Weight != 300 || !s.Italic || s.MaxLines != 3 || s.Overflow != primitives.TextOverflowEllipsis || s.NoWrap {
 		t.Errorf("title style %+v", s)
 	}
 	if !v.Widget("one").(*primitives.TextWidget).Style().NoWrap || v.Widget("plain").(*primitives.TextWidget).Style().NoWrap {
@@ -47,7 +47,7 @@ func TestTextFontProperties(t *testing.T) {
 	if size != geometry.Sz(100, 60) {
 		t.Errorf("title is %v, want the paragraph's 100 × 60", size)
 	}
-	if o := sh.last; o.Family != "Harbour" || o.Weight != 300 || !o.Italic || o.MaxWidth != 400 || o.MaxLines != 3 || o.Ellipsis == "" {
+	if o := sh.last; o.Family != "Harbor" || o.Weight != 300 || !o.Italic || o.MaxWidth != 400 || o.MaxLines != 3 || o.Ellipsis == "" {
 		t.Errorf("shaper options %+v", o)
 	}
 }
