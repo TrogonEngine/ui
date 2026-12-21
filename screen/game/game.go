@@ -439,15 +439,7 @@ func (u *UI) Focus(id string) bool {
 // game's.
 func (u *UI) Button(b Button, down bool) (taken bool) {
 	if !down {
-		l, known := u.down[b]
-		delete(u.down, b)
-		if u.held == b {
-			u.repeat = 0
-		}
-		if _, keyed := keys[b]; keyed && l != nil && slices.Contains(u.menus, l) {
-			u.key(l, event.KeyRelease, b)
-		}
-		return l != nil || !known && u.top() != nil
+		return u.releaseButton(b)
 	}
 	if l, held := u.down[b]; held {
 		return l != nil
@@ -481,6 +473,18 @@ func (u *UI) Button(b Button, down bool) (taken bool) {
 		u.Close()
 	}
 	return true
+}
+
+func (u *UI) releaseButton(b Button) bool {
+	l, known := u.down[b]
+	delete(u.down, b)
+	if u.held == b {
+		u.repeat = 0
+	}
+	if _, keyed := keys[b]; keyed && l != nil && slices.Contains(u.menus, l) {
+		u.key(l, event.KeyRelease, b)
+	}
+	return l != nil || !known && u.top() != nil
 }
 
 // A held direction, or Erase or Delete, acts again after a while, and then
