@@ -143,6 +143,25 @@ The parent’s `gap` separates adjacent widgets. On linked axes `x` and `y` add 
 
 Set **margin** for space outside the widget and **padding** for room inside. Use one number for all sides, two for horizontal and vertical, or four in left, top, right, bottom order. For example, `margin: [12, 8]` places 12 points on each side and 8 above and below. A fixed width includes padding. The margin adds to that width. A filling widget shares the available space including its margins. `SafeArea.margin` keeps its special meaning as a fraction of the screen.
 
+### Right to left
+
+A screen for Arabic, Hebrew, Persian or Urdu is laid out right to left. Set `Options.Direction` to `widget.RightToLeft` when you load it, or call `widget.SetLayoutDirection` on the window, and the whole screen is mirrored: the first child of a row stands at the right, left padding and margins are at the right, and a row justified to the end ends at the left. You write the file once, in left-to-right terms.
+
+```qml
+Reading { direction: leftToRight
+    Row {
+        Icon { name: "play" }
+        Slider {}
+    }
+}
+```
+
+`Reading` lays its child out in a direction of its own. Use `leftToRight` for a part that keeps its order in every language, such as media controls or a phone number keypad.
+
+Text needs no direction. Each paragraph takes it from its first letter, so Arabic reads right to left in an English screen and English left to right in an Arabic one; text with no letters, such as `12:30`, follows the screen. Text aligns to its `start` unless `align` says otherwise. `start` and `end` follow the direction of the text, `left` and `right` do not. Text fields work the same way: the caret moves through the text in reading order, and a selection across Arabic and English words is lit in several pieces.
+
+Icons that point the way text reads, such as `arrow_back` and `chevron_right`, are flipped in a right-to-left layout. Set `mirror: false` to keep one, or `mirror: true` to flip another.
+
 ## Display scale
 
 The designer resolution is in pixels. **Auto DPI** follows the host display. Select a percentage to preview another device. At 200% a 1280 × 720 screen has 640 × 360 layout points. The preview relays the new size to all widgets and reevaluates `when` rules. **Fit** and zoom only change magnification.

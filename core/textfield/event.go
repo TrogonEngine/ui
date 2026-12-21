@@ -134,10 +134,12 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 		}
 	}
 	switch e.Key {
-	case event.KeyLeft:
+	case event.KeyLeft, event.KeyRight:
+		// A left arrow advances in an RTL paragraph, a right arrow in LTR.
+		if (e.Key == event.KeyRight) != w.readsRight() {
+			return handleArrowRight(w, ctx, shift, ctrl)
+		}
 		return handleArrowLeft(w, ctx, shift, ctrl)
-	case event.KeyRight:
-		return handleArrowRight(w, ctx, shift, ctrl)
 	case event.KeyHome:
 		return handleHome(w, ctx, shift)
 	case event.KeyEnd:

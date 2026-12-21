@@ -504,9 +504,11 @@ func TestTextAlignString(t *testing.T) {
 		align primitives.TextAlign
 		want  string
 	}{
-		{primitives.TextAlignStart, "Left"},
+		{widget.TextAlignLeft, "Left"},
 		{primitives.TextAlignCenter, "Center"},
-		{primitives.TextAlignEnd, "Right"},
+		{widget.TextAlignRight, "Right"},
+		{primitives.TextAlignStart, "Start"},
+		{primitives.TextAlignEnd, "End"},
 		{primitives.TextAlign(99), "Unknown"},
 	}
 	for _, tt := range tests {
@@ -1083,7 +1085,8 @@ func TestTextWrapStyled(t *testing.T) {
 	if n := len(canvas.StyledTexts); n < 3 || size.Height != float32(21*n) {
 		t.Fatalf("painted %d styled lines in %v", n, size)
 	}
-	if got := canvas.StyledTexts[1].Style; got.Align != primitives.TextAlignEnd || !got.Italic {
+	// End is the right edge of a left-to-right paragraph.
+	if got := canvas.StyledTexts[1].Style; got.Align != widget.TextAlignRight || !got.Italic {
 		t.Errorf("style = %+v", got)
 	}
 }

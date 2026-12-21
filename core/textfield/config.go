@@ -1,6 +1,9 @@
 package textfield
 
-import "github.com/trogonengine/ui/state"
+import (
+	"github.com/trogonengine/ui/state"
+	"github.com/trogonengine/ui/widget"
+)
 
 // config holds the text field's configuration, set at construction time via options.
 type config struct {
@@ -17,6 +20,7 @@ type config struct {
 	disabledFn  func() bool
 	a11yLabel   string
 	painter     Painter
+	direction   widget.ReadingDirection
 }
 
 // ResolvedDisabled returns the current disabled state, preferring the

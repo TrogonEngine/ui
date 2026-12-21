@@ -57,6 +57,8 @@ type Widget struct {
 	// Cached text metrics from last Draw call, used by gesture handlers
 	// (positionFromGlobal) that don't have access to canvas.
 	cachedMetrics *textmetrics.Metrics
+	// selectionRects is the buffer of the rectangles of the selection.
+	selectionRects []geometry.Rect
 	// Cached layout values from last Draw call.
 	cachedContentRect geometry.Rect
 	cachedDisplayText string
@@ -150,7 +152,7 @@ func (*Widget) LayoutFlex(horizontal bool) widget.Flex {
 }
 
 // Draw renders the text field to the canvas.
-func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
+func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	// Sync from signal if bound.
 	if w.cfg.signal != nil {
 		current := w.cfg.signal.Get()
@@ -193,20 +195,30 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 	cw := lm.TextFieldCursorWidth()
 
 	// Build text metrics for cursor/selection computation.
-	tm := &textmetrics.Metrics{Canvas: canvas, FontSize: fontSize}
+	tm := &textmetrics.Metrics{Canvas: canvas, FontSize: fontSize, Direction: w.cfg.direction}
 
 	// Ensure cursor is visible within the content rect (adjusts scrollOffsetX).
 	w.ensureCursorVisible(tm, contentRect, displayText, caret)
 
+	// Text that reads from the right starts at the right edge while it fits.
+	// textRect is where the text starts, which the caret, the selection and
+	// clicks are measured from.
+	textRect := contentRect
+	if w.startsRight(ctx, tm, displayText) {
+		if width := tm.TextWidth(displayText); width < contentRect.Width() {
+			textRect.Min.X = contentRect.Max.X - width
+		}
+	}
+
 	// TextRect: text rendering area shifted by scroll offset.
 	// ContentRect stays unshifted for clipping (PushClip).
-	scrolledRect := contentRect
+	scrolledRect := textRect
 	scrolledRect.Min.X += w.scrollOffsetX
 	scrolledRect.Max.X += w.scrollOffsetX
 
 	// Cache for gesture handlers (positionFromGlobal).
 	w.cachedMetrics = tm
-	w.cachedContentRect = contentRect
+	w.cachedContentRect = textRect
 	w.cachedDisplayText = displayText
 	w.cachedFontSize = fontSize
 
@@ -214,7 +226,7 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 	// (text-local coordinates), then apply scrollOffsetX uniformly.
 	// This ensures cursor and text share the same offset — they never drift apart.
 	showCursor := focused && !disabled && !hasSelection && (!comp.active || comp.showCaret)
-	caretRect := tm.CursorRect(contentRect, displayText, caret, cw)
+	caretRect := tm.CursorRect(textRect, displayText, caret, cw)
 	caretRect.Min.X += w.scrollOffsetX
 	caretRect.Max.X += w.scrollOffsetX
 	var cursorRect geometry.Rect
@@ -224,10 +236,16 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 
 	showSelection := hasSelection
 	var selectionRect geometry.Rect
+	w.selectionRects = w.selectionRects[:0]
 	if showSelection {
-		selectionRect = tm.SelectionRect(contentRect, displayText, w.sel.anchor, w.sel.cursor)
+		selectionRect = tm.SelectionRect(textRect, displayText, w.sel.anchor, w.sel.cursor)
 		selectionRect.Min.X += w.scrollOffsetX
 		selectionRect.Max.X += w.scrollOffsetX
+		w.selectionRects = tm.SelectionRects(textRect, displayText, w.sel.anchor, w.sel.cursor, w.selectionRects)
+		for i := range w.selectionRects {
+			w.selectionRects[i].Min.X += w.scrollOffsetX
+			w.selectionRects[i].Max.X += w.scrollOffsetX
+		}
 	}
 
 	w.painter.PaintTextField(canvas, &PaintState{
@@ -246,16 +264,18 @@ func (w *Widget) Draw(_ widget.Context, canvas widget.Canvas) {
 		Bounds:      bounds,
 
 		// Pre-computed fields.
-		DisplayText:   displayText,
-		ContentRect:   contentRect,
-		TextRect:      scrolledRect,
-		CursorRect:    cursorRect,
-		SelectionRect: selectionRect,
-		ShowCursor:    showCursor,
-		ShowSelection: showSelection,
-		FontSize:      fontSize,
+		DisplayText:    displayText,
+		ContentRect:    contentRect,
+		TextRect:       scrolledRect,
+		CursorRect:     cursorRect,
+		SelectionRect:  selectionRect,
+		SelectionRects: w.selectionRects,
+		Direction:      w.cfg.direction,
+		ShowCursor:     showCursor,
+		ShowSelection:  showSelection,
+		FontSize:       fontSize,
 	})
-	w.paintIME(canvas, tm, contentRect, displayText, caretRect, comp)
+	w.paintIME(canvas, tm, textRect, displayText, caretRect, comp)
 }
 
 // scrollMargin is the horizontal margin in pixels to keep between the cursor

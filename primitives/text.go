@@ -8,6 +8,7 @@ import (
 	"github.com/trogonengine/ui/a11y"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/bidi"
 	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/textfx"
@@ -39,6 +40,12 @@ type TextStyle struct {
 	// Custom fonts must be registered via the plugin system or font registry
 	// before they can be referenced here.
 	FontFamily string
+
+	// Direction is the direction of the text's paragraphs. The zero value
+	// takes it from the first letter that has one, or else from the layout
+	// ([widget.LayoutDirectionOf]). It orders text that mixes directions and
+	// says which edge [TextAlignStart] is.
+	Direction widget.ReadingDirection
 }
 
 // TextWidget displays static or reactive text content.
@@ -92,6 +99,7 @@ type TextWidget struct {
 type textLayout struct {
 	text       string
 	style      TextStyle
+	dir        widget.ReadingDirection // resolved, LeftToRight or RightToLeft
 	fonts      widget.TextFonts
 	lines      []string
 	lineHeight float32
@@ -318,6 +326,30 @@ func (t *TextWidget) Align(a TextAlign) *TextWidget {
 	return t
 }
 
+// Direction sets the direction of the text's paragraphs; see
+// [TextStyle.Direction].
+func (t *TextWidget) Direction(d widget.ReadingDirection) *TextWidget {
+	relayout(t, &t.style.Direction, d)
+	return t
+}
+
+// direction returns the direction of the paragraphs of text under ctx.
+func (t *TextWidget) direction(ctx widget.Context, text string) widget.ReadingDirection {
+	if d := t.style.Direction; d != widget.ReadingAuto {
+		return d
+	}
+	switch bidi.FirstStrong(text) {
+	case bidi.LeftToRight:
+		return widget.LeftToRight
+	case bidi.RightToLeft:
+		return widget.RightToLeft
+	}
+	if ctx == nil {
+		return widget.LeftToRight
+	}
+	return widget.LayoutDirectionOf(ctx)
+}
+
 // MaxLines limits the number of displayed lines. Zero means unlimited.
 // MaxLines(1) turns wrapping off.
 func (t *TextWidget) MaxLines(n int) *TextWidget {
@@ -431,7 +463,8 @@ func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 
 	// Reactive content or styling may have changed since Layout, and some
 	// parents assign bounds without one. Fit the text to what it was given.
-	if t.laidOut.text != text || t.laidOut.style != t.style || !t.laidOut.fonts.Equal(widget.TextFontsOf(ctx)) {
+	if t.laidOut.text != text || t.laidOut.style != t.style || !t.laidOut.fonts.Equal(widget.TextFontsOf(ctx)) ||
+		t.laidOut.dir != t.direction(ctx, text) {
 		t.breakLines(ctx, text, bounds.Size())
 	}
 
@@ -475,8 +508,15 @@ func (t *TextWidget) animate(ctx widget.Context) {
 
 // drawTextLine draws one line, through [widget.StyledTextDrawer] when the
 // style needs it and the canvas supports it.
+//
+// The direction of the style is that of the line's paragraph. Text in a
+// right-to-left paragraph, and a line whose own first letter reads the other
+// way, need it to be laid out; [widget.Canvas.DrawText] would take the
+// direction from the line.
 func drawTextLine(canvas widget.Canvas, line string, bounds geometry.Rect, style widget.TextStyle) {
-	if style.FontFamily != "" || style.Italic {
+	rtl := style.Direction == widget.RightToLeft
+	style.Align = style.Align.Resolve(rtl)
+	if style.FontFamily != "" || style.Italic || rtl || bidi.FirstStrong(line) == bidi.RightToLeft {
 		if sd, ok := canvas.(widget.StyledTextDrawer); ok {
 			sd.DrawStyledText(line, bounds, style)
 			return
@@ -561,6 +601,7 @@ func (t *TextWidget) textStyle() widget.TextStyle {
 		Bold:       t.style.Bold,
 		Italic:     t.style.Italic,
 		Align:      t.style.Align,
+		Direction:  t.laidOut.dir,
 	}
 }
 
@@ -610,6 +651,7 @@ func (t *TextWidget) fits(ctx widget.Context, width float32) bool {
 
 // breakAt is breakLines with the font size as it is.
 func (t *TextWidget) breakAt(ctx widget.Context, text string, available geometry.Size) {
+	t.laidOut.dir = t.direction(ctx, text)
 	style := t.textStyle()
 	m := render.NewTextMeasurer(ctx, style)
 	lineH := m.LineHeight()
@@ -631,7 +673,7 @@ func (t *TextWidget) breakAt(ctx widget.Context, text string, available geometry
 		last := len(block.Lines) - 1
 		block.Lines[last] = m.Ellipsize(block.Lines[last], available.Width)
 	}
-	t.laidOut = textLayout{text: text, style: t.style, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width, short: block.Truncated, cut: block.Truncated && t.style.Overflow != TextOverflowEllipsis}
+	t.laidOut = textLayout{text: text, style: t.style, dir: style.Direction, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width, short: block.Truncated, cut: block.Truncated && t.style.Overflow != TextOverflowEllipsis}
 }
 
 // Mount creates signal bindings for push-based invalidation.

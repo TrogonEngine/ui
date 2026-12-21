@@ -120,7 +120,7 @@ func fieldValue(p *Prop, is reflect.Value) Value { //nolint:cyclop // one case a
 		switch {
 		case len(x) == 1 && p.Kind == KindColor:
 			return all.List[0]
-		case len(x) > 1 && p.Kind == KindColors, len(x) == 1 && p.Name == "mirror":
+		case len(x) > 1 && p.Kind == KindColors, len(x) == 1 && p.Name == wordMirror:
 			return all
 		}
 	case []float32:
@@ -141,7 +141,7 @@ func fieldValue(p *Prop, is reflect.Value) Value { //nolint:cyclop // one case a
 
 // propField returns the field of an effect that a property of a file sets.
 func propField(v reflect.Value, prop string) reflect.Value {
-	if rest, ok := strings.CutPrefix(prop, "mirror"); ok {
+	if rest, ok := strings.CutPrefix(prop, wordMirror); ok {
 		if rest == "" {
 			rest = "Colors"
 		}

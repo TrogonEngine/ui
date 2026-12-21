@@ -27,8 +27,8 @@ import (
 
 var (
 	directions = []string{"vertical", "horizontal"} //nolint:goconst // a table
-	aligns     = []string{wordStart, wordCenter, "end", "stretch"}
-	justifies  = []string{wordStart, wordCenter, "end", "between", "around", "evenly"}
+	aligns     = []string{wordStart, wordCenter, wordEnd, "stretch"}
+	justifies  = []string{wordStart, wordCenter, wordEnd, "between", "around", "evenly"}
 	enabled    = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
 	//nolint:goconst // a table
 	textProps = []Prop{
@@ -76,6 +76,12 @@ func NewLibrary() *Library {
 			Props: props(boxProps, lineProps, []Prop{{Name: "wrap", Kind: KindBool, Doc: "Whether children that do not fit go on a new line."}}),
 			New: func(a *Args) widget.Widget {
 				return line(a, primitives.HBox(a.Children...)).Wrap(a.Bool("wrap", false))
+			}},
+		{Name: "Reading", Group: "Layout", Example: `Reading { direction: rightToLeft; Row { gap: 8 } }`, Children: OneChild,
+			Doc:   "Lays its child out in a direction. Right to left mirrors it, as for Arabic or Hebrew: the first child of a row is at the right, and so are start alignment and the left padding. Left to right keeps a part of a mirrored screen as it is.",
+			Props: []Prop{{Name: "direction", Kind: KindChoice, Choices: []string{"auto", "leftToRight", "rightToLeft"}, Doc: "The default, auto, is that of the screen."}},
+			New: func(a *Args) widget.Widget {
+				return primitives.DirectionScope(choice[widget.ReadingDirection](a, "direction"), a.Children[0])
 			}},
 		{Name: "Stack", Group: "Layout", Example: `Stack { width: 200; height: 120 }`, Doc: "Children over each other, the last one on top. Each stands at its anchor.", Children: ManyChildren, Props: boxProps,
 			New: func(a *Args) widget.Widget { return box(a, primitives.Stack(a.Children...)) }},
@@ -146,7 +152,8 @@ func NewLibrary() *Library {
 				{Name: "color", Kind: KindColor, Doc: "Text color."},
 				{Name: "bold", Kind: KindBool}, {Name: "italic", Kind: KindBool},
 				{Name: "font", Kind: KindText, Doc: "Font family."},
-				{Name: "align", Kind: KindChoice, Choices: []string{"left", "center", "right"}, Doc: "Where lines stand in the widget's width."},
+				{Name: "align", Kind: KindChoice, Choices: []string{"left", "center", "right", wordStart, wordEnd},
+					Doc: "Where lines stand in the widget's width. start and end follow the direction of the text, so start is the right edge for Arabic or Hebrew. The default is start."},
 				{Name: "lineHeight", Kind: KindNumber, Doc: "Line height as a multiple of the font size."},
 				{Name: "maxLines", Kind: KindNumber, Doc: "The most lines to show. 1 turns wrapping off."},
 				{Name: "ellipsis", Kind: KindBool, Doc: "Whether text that is cut off ends in three dots."},
@@ -162,6 +169,7 @@ func NewLibrary() *Library {
 			{Name: "name", Kind: KindText, Doc: `Name of the icon, such as "play" or "settings".`},
 			{Name: "size", Kind: KindNumber, Doc: "The default is 24."},
 			{Name: "color", Kind: KindColor, Live: true},
+			{Name: wordMirror, Kind: KindBool, Doc: "Whether it is flipped in a right-to-left layout. The default is true for icons that point the way text reads, such as arrow_back and chevron_right."},
 		}, New: newIcon},
 		{Name: "Image", Group: "Text and media", Doc: "A picture in a PNG or JPEG file.", Props: []Prop{
 			{Name: "source", Kind: KindText, Live: true, Doc: "The file, from the folder of the screen file."},
@@ -374,8 +382,11 @@ func newText(a *Args) widget.Widget {
 	if a.Has("antialias") {
 		t.Antialias(choice[textfx.Antialias](a, "antialias"))
 	}
-	return t.Align([]widget.TextAlign{widget.TextAlignLeft, widget.TextAlignCenter, widget.TextAlignRight}[a.Choice("align", 0)]).
-		MaxLines(int(a.Number("maxLines", 0)))
+	align := widget.TextAlignStart
+	if a.Has("align") {
+		align = []widget.TextAlign{widget.TextAlignLeft, widget.TextAlignCenter, widget.TextAlignRight, widget.TextAlignStart, widget.TextAlignEnd}[a.Choice("align", 0)]
+	}
+	return t.Align(align).MaxLines(int(a.Number("maxLines", 0)))
 }
 
 // disabled returns the opposite of the enabled property, or nil.
@@ -422,7 +433,7 @@ func newIcon(a *Args) widget.Widget {
 	if !ok {
 		c = state.NewSignal(a.Look().Colors["onSurface"])
 	}
-	return icon.NewIcon(data, icon.Size(a.Number("size", 24)), icon.ColorSignal(c))
+	return icon.NewIcon(data, icon.Size(a.Number("size", 24)), icon.ColorSignal(c), icon.MirrorInRTL(a.Bool(wordMirror, icon.PointsAlongText(name))))
 }
 
 func newImage(a *Args) widget.Widget {

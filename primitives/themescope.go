@@ -40,8 +40,9 @@ import (
 type ThemeScopeWidget struct {
 	widget.WidgetBase
 
-	theme widget.ThemeProvider
-	child widget.Widget
+	theme     widget.ThemeProvider
+	direction widget.ReadingDirection // of the layout, or Auto to keep the parent's
+	child     widget.Widget
 }
 
 // ThemeScope creates a new ThemeScopeWidget that overrides the theme for
@@ -182,18 +183,55 @@ func (ts *ThemeScopeWidget) Children() []widget.Widget {
 // Text uses the fonts the scoped theme chooses. If that theme names no family,
 // or no fallback, the parent's applies: a dark panel keeps the fonts of the app
 // around it.
+//
+// A scope made by [DirectionScope] keeps the parent's theme and sets the
+// layout direction instead.
 func (ts *ThemeScopeWidget) ScopeContext(parent widget.Context) widget.Context {
-	if ts.theme == nil {
+	if ts.theme == nil && ts.direction == widget.ReadingAuto {
 		return parent
 	}
+	theme := ts.theme
+	if theme == nil {
+		theme = parent.ThemeProvider()
+	}
 	fonts := scopeFonts(widget.TextFontsOf(parent), ts.theme)
+	dir := ts.direction.Or(widget.LayoutDirectionOf(parent))
 	switch p := parent.(type) {
 	case *widget.ContextImpl:
-		return &themeScopeContextImpl{ContextImpl: p, theme: ts.theme, fonts: fonts}
+		return &themeScopeContextImpl{ContextImpl: p, theme: theme, fonts: fonts, direction: dir}
 	case *themeScopeContextImpl:
-		return &themeScopeContextImpl{ContextImpl: p.ContextImpl, theme: ts.theme, fonts: fonts}
+		return &themeScopeContextImpl{ContextImpl: p.ContextImpl, theme: theme, fonts: fonts, direction: dir}
 	}
-	return &themeScopeContext{parent: parent, theme: ts.theme, fonts: fonts}
+	return &themeScopeContext{parent: parent, theme: theme, fonts: fonts, direction: dir}
+}
+
+// DirectionScope lays out its children in a direction: a row of a
+// [widget.RightToLeft] scope has its first child at the right, start padding
+// and alignment are at the right, and text with no letters of its own
+// direction starts at the right. A [widget.LeftToRight] scope keeps a part
+// of a mirrored layout as it is, such as a media player's controls.
+//
+// The direction of a whole window is set with [widget.SetLayoutDirection].
+// Like [ThemeScope], it takes several children into a column.
+func DirectionScope(d widget.ReadingDirection, children ...widget.Widget) *ThemeScopeWidget {
+	ts := ThemeScope(nil, children...)
+	ts.direction = d
+	return ts
+}
+
+// Direction returns the direction a [DirectionScope] sets, or
+// [widget.ReadingAuto] if it keeps the parent's.
+func (ts *ThemeScopeWidget) Direction() widget.ReadingDirection { return ts.direction }
+
+// SetDirection changes the layout direction of the scope and lays the subtree
+// out again.
+func (ts *ThemeScopeWidget) SetDirection(d widget.ReadingDirection) {
+	if d == ts.direction {
+		return
+	}
+	ts.direction = d
+	ts.MarkNeedsLayout()
+	widget.InvalidateLayoutTree(ts)
 }
 
 // scopeFonts returns the parent's fonts with the theme's choices applied.
@@ -217,8 +255,17 @@ func scopeFonts(fonts widget.TextFonts, theme widget.ThemeProvider) widget.TextF
 // [widget.PointerCapturer], that widgets look for on their context.
 type themeScopeContextImpl struct {
 	*widget.ContextImpl
-	theme widget.ThemeProvider
-	fonts widget.TextFonts
+	theme     widget.ThemeProvider
+	fonts     widget.TextFonts
+	direction widget.ReadingDirection
+}
+
+// Value implements [widget.ValueProvider], with the scope's layout direction.
+func (c *themeScopeContextImpl) Value(key any) any {
+	if k, v := widget.LayoutDirectionValue(c.direction); key == k {
+		return v
+	}
+	return c.ContextImpl.Value(key)
 }
 
 // ThemeProvider returns the overridden theme instead of the window's theme.
@@ -231,9 +278,10 @@ func (c *themeScopeContextImpl) TextFonts() widget.TextFonts { return c.fonts }
 //
 // All other methods delegate to the parent context unchanged.
 type themeScopeContext struct {
-	parent widget.Context
-	theme  widget.ThemeProvider
-	fonts  widget.TextFonts
+	parent    widget.Context
+	theme     widget.ThemeProvider
+	fonts     widget.TextFonts
+	direction widget.ReadingDirection
 }
 
 // TextFonts implements [widget.TextFontProvider].
@@ -256,6 +304,9 @@ func (c *themeScopeContext) OverlayManager() widget.OverlayManager {
 
 // Value implements [widget.ValueProvider].
 func (c *themeScopeContext) Value(key any) any {
+	if k, v := widget.LayoutDirectionValue(c.direction); key == k {
+		return v
+	}
 	if p, ok := c.parent.(widget.ValueProvider); ok {
 		return p.Value(key)
 	}

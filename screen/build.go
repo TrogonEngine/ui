@@ -41,6 +41,10 @@ type Options struct {
 	// Size is that of the screen in points, for the when blocks of files. Zero
 	// is 1280 × 720. A [Screen] sets it to the space it has.
 	Size geometry.Size
+	// Direction is the direction of the screen's layout, such as
+	// [widget.RightToLeft] for a program in Arabic or Hebrew, which mirrors
+	// it. The zero value keeps the window's; see [widget.LayoutDirectionOf].
+	Direction widget.ReadingDirection
 }
 
 // defaultSize is what files are made for if nothing else is known.
@@ -254,6 +258,9 @@ func build(name string, f *File, o Options) (*View, error) {
 		})
 		return nil, b.errs
 	}
+	if o.Direction != widget.ReadingAuto {
+		w = primitives.DirectionScope(o.Direction, w)
+	}
 	b.view.Root = w
 	for _, f := range b.forms {
 		b.view.files = append(b.view.files, f.file)
@@ -371,6 +378,8 @@ const (
 	wordHug    = "hug"
 	wordCenter = "center"
 	wordStart  = "start"
+	wordEnd    = "end"
+	wordMirror = "mirror"
 )
 
 // knows reports whether a name is a word of the property itself. It wins

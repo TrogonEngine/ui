@@ -57,7 +57,7 @@ func (m TextMeasurer) Width(s string) float32 {
 			return w
 		}
 	}
-	runs := m.runs(s)
+	runs, _ := m.lineRuns(s)
 	w := float32(math.Max(shapedWidth(runs), drawnWidth(runs)))
 	if cached {
 		widths.put(key, w)
