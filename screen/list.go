@@ -91,6 +91,17 @@ type listRow struct {
 	in *scope // holds the item
 }
 
+func indexUnusedRows(rows []listRow, used []bool, seed maphash.Seed) map[uint64][]int {
+	moved := make(map[uint64][]int)
+	for j, row := range rows {
+		if !used[j] && row.w != nil {
+			h := itemHash(seed, row.in.item)
+			moved[h] = append(moved[h], j)
+		}
+	}
+	return moved
+}
+
 func (r *listRows) fill(items Items) []widget.Widget {
 	old, next := r.last, make([]listRow, len(items))
 	used := make([]bool, len(old))
@@ -105,13 +116,7 @@ func (r *listRows) fill(items Items) []widget.Widget {
 			keep = i
 		} else if len(old) > 0 {
 			if moved == nil {
-				moved = map[uint64][]int{}
-				for j, row := range old {
-					if !used[j] && row.w != nil {
-						h := itemHash(seed, row.in.item)
-						moved[h] = append(moved[h], j)
-					}
-				}
+				moved = indexUnusedRows(old, used, seed)
 			}
 			h := itemHash(seed, item)
 			for k, j := range moved[h] {

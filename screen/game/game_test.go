@@ -446,7 +446,8 @@ func TestImageDamage(t *testing.T) {
 	if err := errors.Join(w.Show("hud"), w.Open("bag")); err != nil {
 		t.Fatal(err)
 	}
-	if picture(w); w.Damage() != image.Rect(0, 0, 1280, 720) {
+	picture(w)
+	if w.Damage() != image.Rect(0, 0, 1280, 720) {
 		t.Errorf("the first picture damages %v", w.Damage())
 	}
 	for range 5 {

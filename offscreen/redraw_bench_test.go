@@ -25,8 +25,8 @@ const hud = `Stack {
     }
 }`
 
-func setup(b *testing.B, n int, direct bool) (*offscreen.Window, state.Signal[string], state.Signal[screen.Items]) {
-	items := make(screen.Items, n)
+func setup(b *testing.B, direct bool) (*offscreen.Window, state.Signal[string], state.Signal[screen.Items]) {
+	items := make(screen.Items, 200)
 	for i := range items {
 		items[i] = map[string]any{"name": fmt.Sprint("item ", i), "use": func() {}}
 	}
@@ -46,7 +46,7 @@ func setup(b *testing.B, n int, direct bool) (*offscreen.Window, state.Signal[st
 }
 
 func BenchmarkIdleFrame(b *testing.B) {
-	w, _, _ := setup(b, 200, false)
+	w, _, _ := setup(b, false)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
@@ -58,7 +58,7 @@ func BenchmarkScoreChangeDraw(b *testing.B)       { scoreChange(b, false) }
 func BenchmarkScoreChangeDrawDirect(b *testing.B) { scoreChange(b, true) }
 
 func scoreChange(b *testing.B, direct bool) {
-	w, score, _ := setup(b, 200, direct)
+	w, score, _ := setup(b, direct)
 	b.ReportAllocs()
 	b.ResetTimer()
 	i := 0
@@ -73,7 +73,7 @@ func BenchmarkOneItemChangeDraw(b *testing.B)       { oneItemChange(b, false) }
 func BenchmarkOneItemChangeDrawDirect(b *testing.B) { oneItemChange(b, true) }
 
 func oneItemChange(b *testing.B, direct bool) {
-	w, _, list := setup(b, 200, direct)
+	w, _, list := setup(b, direct)
 	b.ReportAllocs()
 	b.ResetTimer()
 	i := 0
@@ -89,7 +89,7 @@ func oneItemChange(b *testing.B, direct bool) {
 // BenchmarkOneItemChangeFrame is BenchmarkOneItemChangeDraw without drawing:
 // the rows that the List makes and the layout.
 func BenchmarkOneItemChangeFrame(b *testing.B) {
-	w, _, list := setup(b, 200, false)
+	w, _, list := setup(b, false)
 	b.ReportAllocs()
 	b.ResetTimer()
 	i := 0
