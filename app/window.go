@@ -846,7 +846,8 @@ func (w *Window) Frame() {
 	// Layout must be a pure function of (constraints + widget state) for
 	// RelayoutBoundary correctness (Phase 5). Animation ticks mutate state
 	// (e.g., Collapsible.progress) so they must complete before layout reads it.
-	for _, root := range append([]widget.Widget{w.root}, w.OverlayContentWidgets()...) {
+	tickAnimationsInTree(w.root, w.ctx)
+	for _, root := range w.OverlayContentWidgets() {
 		tickAnimationsInTree(root, w.ctx)
 	}
 

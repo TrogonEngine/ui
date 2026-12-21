@@ -45,6 +45,14 @@ func GetSceneRecorderFactory() SceneRecorder {
 	return sceneRecorderFactory
 }
 
+// DirectBoundaryCanvas is a canvas whose repaint boundaries draw their
+// widgets into it as any other widget, without a scene. A canvas in memory
+// does so when replaying a scene costs more than drawing again, as without a
+// GPU.
+type DirectBoundaryCanvas interface {
+	DrawsBoundariesDirectly() bool
+}
+
 // boundaryWidget is the interface that widgets with WidgetBase boundary
 // support must satisfy. All methods are provided by WidgetBase embedding.
 type boundaryWidget interface {
@@ -98,6 +106,11 @@ func drawBoundaryWidget(w Widget, ctx Context, canvas Canvas, stats *DrawStats) 
 		// draw without scene caching. This happens when DrawTo is called before
 		// layout (e.g., in tests or host-managed mode before first Frame).
 		w.Draw(ctx, canvas)
+		return
+	}
+
+	if dc, ok := canvas.(DirectBoundaryCanvas); ok && dc.DrawsBoundariesDirectly() {
+		drawBoundaryDirectly(w, bw, ctx, canvas)
 		return
 	}
 
@@ -202,4 +215,21 @@ func sceneCorner(w Widget) geometry.Point {
 		return b.SceneOverflow().TopLeft()
 	}
 	return geometry.Point{}
+}
+
+// drawBoundaryDirectly draws a boundary as the recording does, but into the
+// canvas, and keeps no scene.
+func drawBoundaryDirectly(w Widget, bw boundaryWidget, ctx Context, canvas Canvas) {
+	bw.SetCachedScene(nil) // what was recorded before is old
+	StampScreenOrigin(w, canvas)
+	// As for a recording: what becomes dirty while it draws is drawn in the
+	// next frame, and asks for that itself.
+	bw.ClearSceneDirty()
+	ClearRedrawInTree(w)
+	type dirtySuppressor interface{ SetSuppressDirtyCallback(bool) }
+	if ds, ok := w.(dirtySuppressor); ok {
+		ds.SetSuppressDirtyCallback(true)
+		defer ds.SetSuppressDirtyCallback(false)
+	}
+	w.Draw(ctx, canvas)
 }

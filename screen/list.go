@@ -1,7 +1,9 @@
 package screen
 
 import (
+	"hash/maphash"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -41,10 +43,18 @@ func (b *builder) value(v bound) (data any, ok, loose bool) {
 	return data, ok, b.Data.Preview
 }
 
-// action is like value.
+// action is like value. The action of a row is looked up when it is done,
+// as a row that is kept for an equal item takes that item's actions.
 func (b *builder) action(v bound) (do func(), ok, loose bool) {
 	if item, found := strings.CutPrefix(v.Text, itemPrefix); found && v.in != nil && v.in.item != nil {
-		do, ok = v.in.item[item].(func())
+		in := v.in
+		if _, ok = in.item[item].(func()); ok {
+			do = func() {
+				if do, ok := in.item[item].(func()); ok {
+					do()
+				}
+			}
+		}
 		return do, ok, b.Data.Preview || v.in.loose
 	}
 	do, ok = b.Data.Actions[v.Text]
@@ -67,22 +77,126 @@ func (b *builder) names(v bound, actions bool) []string {
 	return append(all, slices.Collect(maps.Keys(b.Data.Values))...)
 }
 
-// rows makes the widgets of a List.
-func (a *Args) rows(items Items) []widget.Widget {
-	all := make([]widget.Widget, 0, len(items))
-	for _, item := range items {
-		all = append(all, a.row(item, false))
-	}
-	return slices.DeleteFunc(all, func(w widget.Widget) bool { return w == nil })
+// listRows makes the widgets of a List. When the items change, it keeps the
+// rows of items with the same values, so that changing one item of many
+// makes one row anew, and keeps what the others hold, such as the focus.
+type listRows struct {
+	a    *Args
+	last []listRow // by item
 }
 
-func (a *Args) row(item map[string]any, loose bool) widget.Widget {
+// listRow is the row of an item, or nil if it has mistakes.
+type listRow struct {
+	w  widget.Widget
+	in *scope // holds the item
+}
+
+func indexUnusedRows(rows []listRow, used []bool, seed maphash.Seed) map[uint64][]int {
+	moved := make(map[uint64][]int)
+	for j, row := range rows {
+		if !used[j] && row.w != nil {
+			h := itemHash(seed, row.in.item)
+			moved[h] = append(moved[h], j)
+		}
+	}
+	return moved
+}
+
+func (r *listRows) fill(items Items) []widget.Widget {
+	old, next := r.last, make([]listRow, len(items))
+	used := make([]bool, len(old))
+	var moved map[uint64][]int // unused rows by itemHash, made at the first miss
+	seed := maphash.MakeSeed()
+	for i, item := range items {
+		if item == nil {
+			item = map[string]any{}
+		}
+		keep := -1
+		if i < len(old) && !used[i] && old[i].w != nil && sameItem(old[i].in.item, item) {
+			keep = i
+		} else if len(old) > 0 {
+			if moved == nil {
+				moved = indexUnusedRows(old, used, seed)
+			}
+			h := itemHash(seed, item)
+			for k, j := range moved[h] {
+				if !used[j] && sameItem(old[j].in.item, item) {
+					keep, moved[h] = j, slices.Delete(moved[h], k, k+1)
+					break
+				}
+			}
+		}
+		if keep >= 0 {
+			used[keep] = true
+			next[i] = old[keep]
+			next[i].in.item = item // for its actions
+			continue
+		}
+		next[i].w, next[i].in = r.a.row(item, false)
+	}
+	r.last = next
+	all := make([]widget.Widget, 0, len(next))
+	for _, row := range next {
+		if row.w != nil {
+			all = append(all, row.w)
+		}
+	}
+	return all
+}
+
+func (a *Args) row(item map[string]any, loose bool) (widget.Widget, *scope) {
 	if item == nil {
 		item = map[string]any{}
 	}
 	s := *a.in
 	s.item, s.loose, s.row = item, loose, true
-	return a.b.node(a.kids[0], &s, false)
+	return a.b.node(a.kids[0], &s, false), &s
+}
+
+// sameItem reports whether a row made for one item shows the other. Actions
+// are the same if both have them: the row looks them up in its item.
+func sameItem(a, b map[string]any) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for name, x := range a {
+		y, ok := b[name]
+		if !ok || !sameValue(x, y) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameValue(x, y any) bool {
+	switch x := x.(type) {
+	case func():
+		_, ok := y.(func())
+		return ok
+	case string:
+		y, ok := y.(string)
+		return ok && x == y
+	}
+	vx, vy := reflect.ValueOf(x), reflect.ValueOf(y)
+	if !vx.IsValid() || !vy.IsValid() {
+		return vx.IsValid() == vy.IsValid()
+	}
+	// Signals are the same signal. Lists and maps may have changed inside.
+	return vx.Type() == vy.Type() && vx.Comparable() && vy.Comparable() && vx.Equal(vy)
+}
+
+// itemHash is the same for items that are the same, from their names and
+// texts.
+func itemHash(seed maphash.Seed, item map[string]any) uint64 {
+	var sum uint64
+	for name, v := range item { // in any order
+		h := maphash.String(seed, name)
+		if s, ok := v.(string); ok {
+			h ^= maphash.String(seed, s) * 31
+		}
+		sum += h
+	}
+	return sum
 }
 
 func newList(a *Args) widget.Widget {
@@ -110,7 +224,8 @@ func newList(a *Args) widget.Widget {
 	default:
 		content = circle(a, primitives.Box().DirectionSignal(shape[primitives.Direction](a, "direction")))
 	}
-	return follow(align(a, box(a, content)), items, func(v Items) []widget.Widget { return a.rows(v) })
+	rows := &listRows{a: a}
+	return follow(align(a, box(a, content)), items, rows.fill)
 }
 
 // follower is a container that makes its children anew when a value changes.
@@ -153,13 +268,42 @@ func (f *follower[T]) refill(ctx widget.Context) {
 		x, ok := w.(widget.Widget)
 		return ok && ctx.IsFocused(x)
 	})
-	f.ClearChildren()
-	for _, w := range f.fill(f.value.Get()) {
-		f.AddChild(w)
-	}
+	setChildren(f.BoxWidget, f.fill(f.value.Get()))
 	if all := focusable(f); place >= 0 && len(all) > 0 {
 		if w, ok := all[min(place, len(all)-1)].(widget.Widget); ok {
 			ctx.RequestFocus(w)
+		}
+	}
+}
+
+// setChildren makes next the children of box. Those that stay are moved, not
+// taken out and put back, so they keep their state and bindings.
+func setChildren(box *primitives.BoxWidget, next []widget.Widget) {
+	stay := make(map[widget.Widget]bool, len(next))
+	for _, w := range next {
+		stay[w] = true
+	}
+	old := box.Children()
+	if !slices.ContainsFunc(old, func(w widget.Widget) bool { return stay[w] }) {
+		box.ClearChildren()
+		for _, w := range next {
+			box.AddChild(w)
+		}
+		return
+	}
+	for i := len(old) - 1; i >= 0; i-- {
+		if !stay[old[i]] {
+			box.RemoveChildAt(i)
+		}
+	}
+	for i, w := range next {
+		if box.ChildAt(i) == w {
+			continue
+		}
+		if at := slices.Index(box.Children(), w); at > i {
+			box.MoveChild(at, i)
+		} else {
+			box.InsertChild(i, w)
 		}
 	}
 }

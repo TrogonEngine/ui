@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/grapheme"
 )
 
 // widthSlack is how far, in logical pixels, a line may exceed the available
@@ -148,57 +149,7 @@ func isBreakSpace(r rune) bool {
 }
 
 // isGraphemeBoundary reports whether runes may be split before index i
-// without separating a user-perceived character. It covers the cluster rules
-// of UAX #29 that matter for laid-out text: combining marks, emoji sequences,
-// flags, Hangul jamo and Indic conjuncts.
-func isGraphemeBoundary(runes []rune, i int) bool {
-	if i <= 0 || i >= len(runes) {
-		return true
-	}
-	prev, r := runes[i-1], runes[i]
-	switch {
-	case extendsCluster(r), prev == zeroWidthJoiner:
-		return false
-	case isRegionalIndicator(prev) && isRegionalIndicator(r):
-		// Flags are pairs: split only after an even number of indicators.
-		n := 0
-		for j := i - 1; j >= 0 && isRegionalIndicator(runes[j]); j-- {
-			n++
-		}
-		return n%2 == 0
-	case prev >= 0x1100 && prev <= 0x115F, prev >= 0xA960 && prev <= 0xA97C: // Hangul lead jamo
-		return !unicode.Is(unicode.Hangul, r)
-	case isVirama(prev):
-		return !unicode.IsLetter(r)
-	}
-	return true
-}
+// without separating a user-perceived character.
+func isGraphemeBoundary(runes []rune, i int) bool { return grapheme.Boundary(runes, i) }
 
 const zeroWidthJoiner = '\u200D'
-
-// extendsCluster reports whether r always belongs to the preceding character.
-func extendsCluster(r rune) bool {
-	switch {
-	case unicode.Is(unicode.M, r), // marks, including variation selectors
-		r == zeroWidthJoiner, r == '\u200C',
-		r >= 0x1F3FB && r <= 0x1F3FF, // emoji skin tones
-		r >= 0xE0020 && r <= 0xE007F, // emoji tag sequences
-		r == 0xFF9E, r == 0xFF9F,     // halfwidth kana voicing marks
-		r >= 0x1160 && r <= 0x11FF, // Hangul vowel and tail jamo
-		r >= 0xD7B0 && r <= 0xD7FF:
-		return true
-	}
-	return false
-}
-
-func isRegionalIndicator(r rune) bool { return r >= 0x1F1E6 && r <= 0x1F1FF }
-
-// isVirama reports whether r joins the consonants around it into a conjunct,
-// in the scripts where UAX #29 keeps those together.
-func isVirama(r rune) bool {
-	switch r {
-	case 0x094D, 0x09CD, 0x0ACD, 0x0B4D, 0x0C4D, 0x0D4D:
-		return true
-	}
-	return false
-}

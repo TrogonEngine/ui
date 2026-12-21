@@ -2,7 +2,11 @@ package render
 
 import (
 	"math"
+	"sync"
+	"unsafe"
 
+	"github.com/trogonengine/canvas/text"
+	"github.com/trogonengine/ui/theme/font"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -47,8 +51,84 @@ func (m TextMeasurer) Width(s string) float32 {
 	if m.face == nil {
 		return float32(len([]rune(s))) * float32(m.size) * approxCharWidthRatio
 	}
+	key, cached := m.widthKey(s)
+	if cached {
+		if w, ok := widths.get(key); ok {
+			return w
+		}
+	}
 	runs, _ := m.lineRuns(s)
-	return float32(math.Max(shapedWidth(runs), drawnWidth(runs)))
+	w := float32(math.Max(shapedWidth(runs), drawnWidth(runs)))
+	if cached {
+		widths.put(key, w)
+	}
+	return w
+}
+
+// widthKey returns what the width of s depends on, and whether it may be
+// kept: a custom shaper, a face without a source or a long text is measured
+// every time.
+func (m TextMeasurer) widthKey(s string) (widthKey, bool) {
+	source := m.face.Source()
+	if source == nil || len(s) > maxCachedWidthText || customShaper() {
+		return widthKey{}, false
+	}
+	return widthKey{
+		source: source, size: m.size, weight: m.weight, slant: m.slant,
+		fallback: unsafe.SliceData(m.fallback), fallbacks: len(m.fallback),
+		text: s,
+	}, true
+}
+
+// widthKey identifies the width of a text in a face. The fallback families
+// are those of a theme, which keeps its list, so the list is known by its
+// address.
+type widthKey struct {
+	source    *text.FontSource
+	size      float64
+	weight    font.Weight
+	slant     font.Style
+	fallback  *string
+	fallbacks int
+	text      string
+}
+
+const (
+	// maxCachedWidthText is the longest text whose width is kept, in bytes.
+	maxCachedWidthText = 256
+	// maxCachedWidths is how many widths are kept before they are dropped.
+	maxCachedWidths = 4096
+)
+
+// widths keeps the widths of texts. Layout measures every text of a list
+// again when one row changes, and shaping is most of that work.
+var widths widthCache
+
+// widthCache is a bounded map of widths, emptied when a font is registered,
+// as fonts resolved before may now be others.
+type widthCache struct {
+	mu    sync.Mutex
+	fonts uint64 // fontRegistrations when m was filled
+	m     map[widthKey]float32
+}
+
+func (c *widthCache) get(k widthKey) (float32, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fonts != fontRegistrations.Load() {
+		return 0, false
+	}
+	w, ok := c.m[k]
+	return w, ok
+}
+
+func (c *widthCache) put(k widthKey, w float32) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if fonts := fontRegistrations.Load(); c.m == nil || len(c.m) >= maxCachedWidths || c.fonts != fonts {
+		c.m, c.fonts = make(map[widthKey]float32), fonts
+	}
+	c.m[k] = w
 }
 
 // LineHeight returns the font's natural line box: ascent, descent and line

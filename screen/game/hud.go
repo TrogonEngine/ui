@@ -399,7 +399,7 @@ func (u *UI) editButton(b Button) {
 				a.Show = screen.ShowNever
 			}
 		})
-	default:
+	case Up, Down, Left, Right:
 		u.step(p, b)
 	}
 }

@@ -33,16 +33,17 @@ func TestBoxCreatesWithChildren(t *testing.T) {
 	}
 }
 
-func TestBoxChildrenReturnsCopy(t *testing.T) {
+// Children is a snapshot: later changes of the box leave it as it was.
+func TestBoxChildrenIsSnapshot(t *testing.T) {
 	c1 := primitives.Text("A")
 	b := primitives.Box(c1)
 
 	children := b.Children()
-	children[0] = nil // mutate the copy
+	b.InsertChild(0, primitives.Text("B"))
+	b.RemoveChild(c1)
 
-	children2 := b.Children()
-	if children2[0] == nil {
-		t.Error("Children() should return a defensive copy")
+	if len(children) != 1 || children[0] != c1 {
+		t.Errorf("Children() = %v after changes of the box", children)
 	}
 }
 

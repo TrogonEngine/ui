@@ -1,6 +1,8 @@
 package textfield
 
 import (
+	"strings"
+
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
@@ -488,6 +490,13 @@ func (w *Widget) deleteSelection() {
 
 // notifyChange fires the onChange callback and runs validation.
 func (w *Widget) notifyChange(ctx widget.Context) {
+	w.changed()
+	ctx.InvalidateRect(w.Bounds())
+}
+
+// changed is notifyChange for callers without a context: the owner of the
+// window redraws.
+func (w *Widget) changed() {
 	w.recordUndo()
 	w.validate()
 	if w.cfg.onChange != nil {
@@ -495,7 +504,47 @@ func (w *Widget) notifyChange(ctx widget.Context) {
 	}
 	// ADR-028: visual only — text content changed within fixed-size field.
 	w.SetNeedsRedraw(true)
-	ctx.InvalidateRect(w.Bounds())
+}
+
+// Paste inserts text at the caret in place of the selection, as one edit,
+// the way Ctrl+V pastes the clipboard: control characters such as line
+// breaks are dropped, and [MaxLength] cuts off what does not fit. It is for
+// hosts that read a clipboard of their own, such as games. It reports
+// whether the value changed; a disabled field takes nothing. The window
+// that shows the field must be asked to redraw.
+func (w *Widget) Paste(text string) bool {
+	if w.cfg.ResolvedDisabled() {
+		return false
+	}
+	n := len(w.textRunes())
+	w.sel.cursor, w.sel.anchor = clampPos(w.sel.cursor, n), clampPos(w.sel.anchor, n)
+	return w.paste(text)
+}
+
+func (w *Widget) paste(text string) bool {
+	if text = printable(text); text == "" {
+		return false
+	}
+	w.syncUndo()
+	before := w.resolvedText()
+	w.deleteSelection()
+	w.insertText(text)
+	if w.resolvedText() == before {
+		return false
+	}
+	w.changed()
+	return true
+}
+
+// printable drops the control characters of text, which a field of one
+// line does not hold.
+func printable(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f {
+			return -1
+		}
+		return r
+	}, text)
 }
 
 // validate runs all configured validation functions.
