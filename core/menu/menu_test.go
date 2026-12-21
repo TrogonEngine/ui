@@ -2135,7 +2135,7 @@ func TestSubmenu_IsDrawn(t *testing.T) {
 	}
 	canvas := &recordingCanvas{}
 	panel.Draw(ctx, canvas)
-	var drew []string
+	drew := make([]string, 0, len(canvas.drawTexts))
 	for _, c := range canvas.drawTexts {
 		drew = append(drew, c.text)
 	}
