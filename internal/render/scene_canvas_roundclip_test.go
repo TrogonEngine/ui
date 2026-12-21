@@ -1,6 +1,7 @@
 package render
 
 import (
+	"bytes"
 	"testing"
 
 	gg "github.com/trogonengine/canvas"
@@ -21,12 +22,21 @@ func TestSceneCanvasRoundClip(t *testing.T) {
 		c.DrawRect(geometry.NewRect(0, 0, 100, 100), widget.ColorRed)
 		c.PopClip()
 		pm := gg.NewPixmap(100, 100)
-		if err := scene.NewRenderer(100, 100).Render(pm, sc); err != nil {
+		r := scene.NewRenderer(100, 100)
+		defer r.Close()
+		if err := r.Render(pm, sc); err != nil {
 			t.Fatal(err)
 		}
 		return pm
 	}
 	round, square := draw(30), draw(0)
+	if a := draw(-1).GetPixel(12, 12).A; a < 0.9 {
+		t.Errorf("negative radius must preserve the square corner, alpha %v", a)
+	}
+	// Compare the entire clip against the largest possible circle.
+	if !bytes.Equal(draw(100).Data(), draw(40).Data()) {
+		t.Error("oversized clip radius differed from half the shorter side")
+	}
 	if a := round.GetPixel(12, 12).A; a > 0.1 {
 		t.Errorf("rounded corner covered, alpha %v", a)
 	}
