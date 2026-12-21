@@ -6,7 +6,7 @@ require (
 	github.com/coregx/signals v0.1.1
 	github.com/gogpu/gpucontext v0.32.3
 	github.com/gogpu/gputypes v0.9.3
-	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261218200706-7366cd651a54
+	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261221023034-92dff86f3260
 	github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3
 	github.com/trogonengine/platform v0.56.1-0.20261216072023-18a14da51519
 	golang.org/x/image v0.45.0
