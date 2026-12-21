@@ -70,6 +70,8 @@ func TestMistakes(t *testing.T) {
 		{`List { items: player.rows; Shadow { } }`, "a.screen:1:28: Shadow is an effect, and stands only inside a Text or a Button"},
 		{`Text { Effects { Glow { }; Button { } } }`, "a.screen:1:28: Effects takes only effects inside, such as Shadow, and Button is a widget"},
 		{`Text { Bar { hp: 1 } }`, "a.screen:1:8: Text takes only effects inside, such as Shadow, and Bar is a widget"},
+		{`Text { weight: 1200 }`, "a.screen:1:16: weight is from 1 to 1000, such as 400 for regular and 700 for bold"},
+		{`Text { wrap: 1 }`, "a.screen:1:14: wrap takes true or false, not 1"},
 		{`Text { Shadw { } }`, "a.screen:1:8: there is no widget Shadw, did you mean Shadow?"},
 		{`Text { Shadow { width: 3 } }`, "a.screen:1:17: Shadow has no property width"},
 		{`Text { Shadow { id: a } }`, "a.screen:1:17: Shadow has no property id"},
@@ -249,6 +251,8 @@ func TestEveryWidgetDraws(t *testing.T) {
 					value = "32"
 				case p.Name == "maxColumns", p.Name == "columns", p.Name == "seed", p.Name == "count", p.Name == "segments":
 					value = "3"
+				case p.Name == "weight" && typ.Name == "Text":
+					value = "600"
 				case typ.IsLook() && p.Kind == KindNumber && p.Name != "scale":
 					for _, o := range typ.TextLook().Options {
 						if o.Name == p.Name {

@@ -34,6 +34,14 @@ type TextStyle struct {
 	Overflow   TextOverflow
 	LineHeight float32
 
+	// Weight is the CSS weight, 1 to 1000, for a family with more weights
+	// than regular and bold. It wins over Bold; 0 leaves the weight to Bold.
+	Weight int
+
+	// NoWrap keeps each line of the text whole, however wide: lines break
+	// only at newlines. See [TextWidget.Wrap].
+	NoWrap bool
+
 	// FontFamily specifies a custom font family name (e.g., "NotoSansCJK").
 	// When empty (the default), the theme's family is used, or the embedded
 	// Inter font if the theme chooses none; see [widget.TextFonts].
@@ -69,7 +77,13 @@ type TextStyle struct {
 // limits the number of lines, and so does a bounded height: lines that do not
 // fit are not drawn. With a single line allowed, text is never wrapped, so a
 // label in a row of fixed height stays on one line. [TextWidget.Ellipsis]
-// marks text that was cut off.
+// marks text that was cut off. [TextWidget.Wrap] turns wrapping off.
+//
+// # Fonts of the host
+//
+// A text given a [widget.ParagraphShaper] with [TextWidget.Shaper] is laid
+// out, wrapped and painted by it, in the fonts the host registered with it,
+// unless it has effects.
 type TextWidget struct {
 	widget.WidgetBase
 
@@ -93,6 +107,9 @@ type TextWidget struct {
 	effectsFn     func() []textfx.Effect
 	effectsSignal state.ReadonlySignal[[]textfx.Effect]
 	painter       render.EffectPainter
+
+	shaper widget.ParagraphShaper // nil paints with the canvas
+	shaped shapedPicture          // what the shaper laid out last, painted
 }
 
 // textLayout is text broken into lines, with the inputs that produced them.
@@ -106,6 +123,9 @@ type textLayout struct {
 	width      float32
 	short      bool // whether text is missing
 	cut        bool // the same, without dots that say so
+
+	para      widget.TextParagraph // laid out by the shaper, or nil
+	paraWidth float64              // the width para was wrapped at, 0 for none
 }
 
 // Text creates a new text widget with static content.
@@ -304,6 +324,24 @@ func (t *TextWidget) Italic() *TextWidget {
 	return t
 }
 
+// Weight sets the CSS weight of the font, 1 to 1000, such as 300 for light
+// or 900 for black, for a family that has more weights than regular and bold.
+// It wins over [TextWidget.Bold]; 0 leaves the weight to Bold. Without a face
+// of that weight the family's closest one is used.
+func (t *TextWidget) Weight(w int) *TextWidget {
+	relayout(t, &t.style.Weight, min(max(w, 0), 1000))
+	return t
+}
+
+// Wrap turns wrapping at the widget's width on, as it is by default, or off.
+// Without it each line of the text stays whole, and breaks only at newlines:
+// a line wider than the widget is cut off, or ends in dots with
+// [TextWidget.Ellipsis].
+func (t *TextWidget) Wrap(on bool) *TextWidget {
+	relayout(t, &t.style.NoWrap, !on)
+	return t
+}
+
 // FontFamily sets a custom font family name.
 //
 // The font must be registered via the plugin system's [plugin.AssetLoader]
@@ -414,6 +452,10 @@ func (t *TextWidget) Layout(ctx widget.Context, constraints geometry.Constraints
 	if text != "" {
 		t.breakLines(ctx, text, geometry.Sz(constraints.MaxWidth, constraints.MaxHeight))
 		size = geometry.Sz(t.laidOut.width, float32(len(t.laidOut.lines))*t.laidOut.lineHeight)
+		if p := t.laidOut.para; p != nil {
+			w, h := p.Size()
+			size = geometry.Sz(float32(math.Ceil(w)), float32(math.Ceil(h)))
+		}
 	}
 	resultSize := constraints.Constrain(size)
 	t.SetBounds(geometry.FromPointSize(t.Position(), resultSize))
@@ -464,8 +506,13 @@ func (t *TextWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	// Reactive content or styling may have changed since Layout, and some
 	// parents assign bounds without one. Fit the text to what it was given.
 	if t.laidOut.text != text || t.laidOut.style != t.style || !t.laidOut.fonts.Equal(widget.TextFontsOf(ctx)) ||
-		t.laidOut.dir != t.direction(ctx, text) {
+		t.laidOut.dir != t.direction(ctx, text) || (t.laidOut.para != nil) != t.usesShaper() {
 		t.breakLines(ctx, text, bounds.Size())
+	}
+	if t.laidOut.para != nil {
+		t.painter.Plain()
+		t.drawShaped(ctx, canvas, text, bounds)
+		return
 	}
 
 	style := t.textStyle()
@@ -516,7 +563,7 @@ func (t *TextWidget) animate(ctx widget.Context) {
 func drawTextLine(canvas widget.Canvas, line string, bounds geometry.Rect, style widget.TextStyle) {
 	rtl := style.Direction == widget.RightToLeft
 	style.Align = style.Align.Resolve(rtl)
-	if style.FontFamily != "" || style.Italic || rtl || bidi.FirstStrong(line) == bidi.RightToLeft {
+	if style.FontFamily != "" || style.Italic || style.Weight != 0 || rtl || bidi.FirstStrong(line) == bidi.RightToLeft {
 		if sd, ok := canvas.(widget.StyledTextDrawer); ok {
 			sd.DrawStyledText(line, bounds, style)
 			return
@@ -595,10 +642,19 @@ func (t *TextWidget) textStyle() widget.TextStyle {
 	if t.fitted > 0 {
 		fontSize = min(fontSize, t.fitted)
 	}
+	// Regular and bold keep the canvas's own text path.
+	bold, weight := t.style.Bold, t.style.Weight
+	switch {
+	case weight == 400, weight == 700:
+		bold, weight = weight == 700, 0
+	case weight > 0:
+		bold = weight >= 600
+	}
 	return widget.TextStyle{
 		FontFamily: t.style.FontFamily,
 		FontSize:   fontSize,
-		Bold:       t.style.Bold,
+		Bold:       bold,
+		Weight:     weight,
 		Italic:     t.style.Italic,
 		Align:      t.style.Align,
 		Direction:  t.laidOut.dir,
@@ -637,6 +693,10 @@ func (t *TextWidget) fits(ctx widget.Context, width float32) bool {
 	if t.laidOut.short {
 		return false
 	}
+	if p := t.laidOut.para; p != nil {
+		w, _ := p.Size()
+		return w <= float64(width)+.5
+	}
 	if width >= geometry.Infinity {
 		return true
 	}
@@ -652,6 +712,10 @@ func (t *TextWidget) fits(ctx widget.Context, width float32) bool {
 // breakAt is breakLines with the font size as it is.
 func (t *TextWidget) breakAt(ctx widget.Context, text string, available geometry.Size) {
 	t.laidOut.dir = t.direction(ctx, text)
+	if t.usesShaper() {
+		t.shapeAt(ctx, text, available)
+		return
+	}
 	style := t.textStyle()
 	m := render.NewTextMeasurer(ctx, style)
 	lineH := m.LineHeight()
@@ -668,12 +732,28 @@ func (t *TextWidget) breakAt(ctx widget.Context, text string, available geometry
 		}
 	}
 
-	block := m.Break(text, available.Width, maxLines)
-	if block.Truncated && t.style.Overflow == TextOverflowEllipsis {
+	width := available.Width
+	if t.style.NoWrap {
+		width = 0 // newlines only
+	}
+	block := m.Break(text, width, maxLines)
+	ellipsis := t.style.Overflow == TextOverflowEllipsis
+	if block.Truncated && ellipsis {
 		last := len(block.Lines) - 1
 		block.Lines[last] = m.Ellipsize(block.Lines[last], available.Width)
 	}
-	t.laidOut = textLayout{text: text, style: t.style, dir: style.Direction, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width, short: block.Truncated, cut: block.Truncated && t.style.Overflow != TextOverflowEllipsis}
+	cut := block.Truncated && !ellipsis
+	if t.style.NoWrap && available.Width < geometry.Infinity && block.Width > available.Width+.5 {
+		// Lines wider than the widget are cut off, or end in dots.
+		block.Width = available.Width
+		for i, line := range block.Lines {
+			if ellipsis && m.Width(line) > available.Width+.5 {
+				block.Lines[i] = m.Ellipsize(line, available.Width)
+			}
+		}
+		cut = cut || !ellipsis
+	}
+	t.laidOut = textLayout{text: text, style: t.style, dir: style.Direction, fonts: widget.TextFontsOf(ctx), lines: block.Lines, lineHeight: lineH, width: block.Width, short: block.Truncated, cut: cut}
 }
 
 // Mount creates signal bindings for push-based invalidation.
