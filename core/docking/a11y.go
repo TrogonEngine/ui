@@ -21,7 +21,7 @@ func (h *Host) AccessibilityState() a11y.State { return a11y.State{Disabled: !h.
 func (*Host) AccessibilityActions() []a11y.Action { return nil }
 
 // AccessibilityChildren returns a tab list for each edge zone with panels,
-// labelled with the zone, such as "Left". Its tabs are the panels: each
+// labeled with the zone, such as "Left". Its tabs are the panels: each
 // can be selected, and closed if it is closeable.
 func (h *Host) AccessibilityChildren() []a11y.Accessible {
 	var lists []a11y.Accessible
