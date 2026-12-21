@@ -62,19 +62,17 @@ func (u *ui) resize(t *testing.T) {
 // frame ticks and draws a frame, and returns its pixels.
 func (u *ui) frame(t *testing.T) []byte {
 	t.Helper()
-	u.tk.tick()
-	u.tg.draw(t, u.r)
-	return u.tg.pixels(t)
+	return u.frames(t, 1)
 }
 
 // frames draws n frames and returns the pixels of the last.
 func (u *ui) frames(t *testing.T, n int) []byte {
 	t.Helper()
-	var px []byte
 	for range n {
-		px = u.frame(t)
+		u.tk.tick()
+		u.tg.draw(t, u.r)
 	}
-	return px
+	return u.tg.pixels(t)
 }
 
 func (u *ui) cache() *rastercache.Cache { return rastercache.Of(u.app.Window().Context()) }
@@ -110,10 +108,26 @@ func compare(t *testing.T, label string, got, want []byte, tolerance int) {
 	}
 }
 
+// Two cycles of the three shapes and five alpha positions, above the
+// default 20-tag threshold. The small panel wraps after eight cells,
+// so translucent shapes overlap. The benchmark uses the large grid.
+const testShapes = 30
+
+const panelWidth, panelHeight = 40, 44
+
+// Small targets keep the cost of race-instrumented pixel shading bounded.
+// Use the normal complexity and frame thresholds, and let these targets
+// promote at their own size. TestPromotionLifecycle exercises all defaults.
+func smallTarget() primitives.Option {
+	cfg := primitives.DefaultRasterCacheConfig()
+	cfg.MinArea = 32 * 20
+	return primitives.WithRasterCacheConfig(cfg)
+}
+
 // panelUI is a panel of shapes in a boundary that stands at a broken number
 // of units, on a background.
-func panelUI(n int, opts ...primitives.Option) (widget.Widget, *panel, *primitives.RepaintBoundary) {
-	p := newPanel(n)
+func panelUI(opts ...primitives.Option) (widget.Widget, *panel, *primitives.RepaintBoundary) {
+	p := newPanel(testShapes)
 	rb := primitives.NewRepaintBoundary(p, opts...)
 	return primitives.Box(rb).PaddingXY(3.5, 2.25).Background(widget.RGBA8(30, 160, 90, 255)), p, rb
 }
@@ -146,20 +160,20 @@ func TestPromotedMatchesReplay(t *testing.T) {
 		// in 8 bits before they blend with what is under them.
 		{1, true, 2},
 	} {
-		build := func(opts ...primitives.Option) (widget.Widget, *primitives.RepaintBoundary) {
-			root, p, rb := panelUI(300, opts...)
+		build := func(option primitives.Option) (widget.Widget, *primitives.RepaintBoundary) {
+			root, p, rb := panelUI(option)
 			p.translucent = tc.translucent
 			return root, rb
 		}
 		label := fmt.Sprintf("scale %v translucent %v", tc.scale, tc.translucent)
-		root, rb := build()
-		promoted := newUI(t, 128, 96, tc.scale, root)
+		root, rb := build(smallTarget())
+		promoted := newUI(t, panelWidth, panelHeight, tc.scale, root)
 		got := promoted.frames(t, 6)
 		if !rb.IsStable() || promoted.cache().Len() != 1 {
 			t.Fatalf("%s: stable=%v textures=%d, want a promoted boundary", label, rb.IsStable(), promoted.cache().Len())
 		}
 		root, _ = build(never)
-		replayed := newUI(t, 128, 96, tc.scale, root)
+		replayed := newUI(t, panelWidth, panelHeight, tc.scale, root)
 		want := replayed.frames(t, 6)
 		if replayed.cache().Len() != 0 {
 			t.Fatalf("%s: the replayed boundary has a texture", label)
@@ -171,8 +185,8 @@ func TestPromotedMatchesReplay(t *testing.T) {
 // A boundary is promoted after its threshold, demoted when what it draws
 // changes, which then shows, and promoted again once it is stable.
 func TestPromotionLifecycle(t *testing.T) {
-	root, p, rb := panelUI(300)
-	u := newUI(t, 128, 96, 1, root)
+	root, p, rb := panelUI()
+	u := newUI(t, 80, 84, 1, root)
 	u.frames(t, 2)
 	if rb.IsStable() || u.cache().Len() != 0 {
 		t.Fatalf("after 2 frames: stable=%v textures=%d, want neither", rb.IsStable(), u.cache().Len())
@@ -192,8 +206,8 @@ func TestPromotionLifecycle(t *testing.T) {
 	if rb.IsStable() || u.cache().Len() != 0 {
 		t.Fatalf("after a change: stable=%v textures=%d, want the boundary demoted", rb.IsStable(), u.cache().Len())
 	}
-	root2, p2, _ := panelUI(300, never)
-	ref := newUI(t, 128, 96, 1, root2)
+	root2, p2, _ := panelUI(never)
+	ref := newUI(t, 80, 84, 1, root2)
 	p2.recolor()
 	compare(t, "after a change", got, ref.frames(t, 6), edge(1))
 
@@ -217,16 +231,16 @@ func TestPromotionLifecycle(t *testing.T) {
 // Within a budget for one texture, the second boundary replays its scene,
 // and the first is taken away once it is no longer drawn.
 func TestEvictionUnderBudget(t *testing.T) {
-	a, b := newPanel(300), newPanel(300)
-	ra, rb := primitives.NewRepaintBoundary(a), primitives.NewRepaintBoundary(b)
+	a, b := newPanel(testShapes), newPanel(testShapes)
+	ra, rb := primitives.NewRepaintBoundary(a, smallTarget()), primitives.NewRepaintBoundary(b, smallTarget())
 	hidden := primitives.Box(rb)
 	root := primitives.VBox(
 		primitives.Expanded(primitives.Box(ra).Background(widget.RGBA8(30, 160, 90, 255))),
 		primitives.Expanded(hidden),
 	).CrossAlign(primitives.CrossAxisStretch)
-	u := newUI(t, 128, 96, 1, root)
+	u := newUI(t, 40, 56, 1, root)
 	u.frames(t, 1)
-	u.cache().SetBudget(128 * 48 * 4) // one boundary
+	u.cache().SetBudget(40 * 20 * 4) // one boundary
 	got := u.frames(t, 6)
 	if u.cache().Len() != 1 || u.cache().Bytes() > u.cache().Budget() {
 		t.Fatalf("textures %d, %d bytes of %d; want one within the budget", u.cache().Len(), u.cache().Bytes(), u.cache().Budget())
@@ -236,10 +250,10 @@ func TestEvictionUnderBudget(t *testing.T) {
 	}
 
 	ref := primitives.VBox(
-		primitives.Expanded(primitives.Box(primitives.NewRepaintBoundary(newPanel(300), never)).Background(widget.RGBA8(30, 160, 90, 255))),
-		primitives.Expanded(primitives.Box(primitives.NewRepaintBoundary(newPanel(300), never))),
+		primitives.Expanded(primitives.Box(primitives.NewRepaintBoundary(newPanel(testShapes), never)).Background(widget.RGBA8(30, 160, 90, 255))),
+		primitives.Expanded(primitives.Box(primitives.NewRepaintBoundary(newPanel(testShapes), never))),
 	).CrossAlign(primitives.CrossAxisStretch)
-	want := newUI(t, 128, 96, 1, ref).frames(t, 6)
+	want := newUI(t, 40, 56, 1, ref).frames(t, 6)
 	compare(t, "one of two promoted", got, want, edge(1))
 
 	// Hide the promoted one: the other takes its place in the budget.
@@ -257,8 +271,8 @@ func TestEvictionUnderBudget(t *testing.T) {
 // A new scale drops every texture; the boundary is promoted again at the
 // new scale and matches a boundary that replays there.
 func TestScaleChange(t *testing.T) {
-	root, _, rb := panelUI(300)
-	u := newUI(t, 128, 96, 1, root)
+	root, _, rb := panelUI(smallTarget())
+	u := newUI(t, panelWidth, panelHeight, 1, root)
 	u.frames(t, 6)
 	if u.cache().Len() != 1 {
 		t.Fatalf("textures %d, %d bytes", u.cache().Len(), u.cache().Bytes())
@@ -278,16 +292,16 @@ func TestScaleChange(t *testing.T) {
 	if want := rastercache.Pixels(w, 2) * rastercache.Pixels(h, 2) * 4; u.cache().Bytes() != want {
 		t.Errorf("at scale 2: %d bytes of textures, want %d", u.cache().Bytes(), want)
 	}
-	root, _, _ = panelUI(300, never)
-	compare(t, "scale 2", got, newUI(t, 128, 96, 2, root).frames(t, 6), edge(2))
+	root, _, _ = panelUI(never)
+	compare(t, "scale 2", got, newUI(t, panelWidth, panelHeight, 2, root).frames(t, 6), edge(2))
 }
 
 // When the device is lost, the host closes the Renderer and draws the App
 // with a new one: the textures of the old device are gone, the scenes that
 // drew them are recorded again, and the boundary is promoted anew.
 func TestDeviceLoss(t *testing.T) {
-	root, _, rb := panelUI(300)
-	u := newUI(t, 128, 96, 1, root)
+	root, _, rb := panelUI(smallTarget())
+	u := newUI(t, panelWidth, panelHeight, 1, root)
 	u.frames(t, 6)
 	old := u.cache()
 	if old.Len() != 1 {
@@ -307,8 +321,8 @@ func TestDeviceLoss(t *testing.T) {
 	if u.cache() == old || u.cache().Len() != 1 || !rb.IsStable() {
 		t.Fatalf("new renderer: textures %d, stable=%v", u.cache().Len(), rb.IsStable())
 	}
-	root, _, _ = panelUI(300, never)
-	want := newUI(t, 128, 96, 1, root).frames(t, 6)
+	root, _, _ = panelUI(never)
+	want := newUI(t, panelWidth, panelHeight, 1, root).frames(t, 6)
 	compare(t, "first frame after the loss", first, want, 0)
 	compare(t, "promoted again", got, want, edge(1))
 }
@@ -349,7 +363,7 @@ func (c *cover) Draw(ctx widget.Context, canvas widget.Canvas) {
 }
 
 func coverUI(clip geometry.Rect, opts ...primitives.Option) widget.Widget {
-	c := &cover{child: primitives.NewRepaintBoundary(newPanel(300), opts...), clip: clip}
+	c := &cover{child: primitives.NewRepaintBoundary(newPanel(testShapes), opts...), clip: clip}
 	c.SetVisible(true)
 	c.SetEnabled(true)
 	return c
@@ -381,7 +395,7 @@ func TestOrderAndClip(t *testing.T) {
 func TestInLayer(t *testing.T) {
 	build := func(opts ...primitives.Option) (widget.Widget, *ticker) {
 		tk := newTicker()
-		inner := primitives.VBox(tk, primitives.Expanded(primitives.NewRepaintBoundary(newPanel(300), opts...))).
+		inner := primitives.VBox(tk, primitives.Expanded(primitives.NewRepaintBoundary(newPanel(testShapes), opts...))).
 			CrossAlign(primitives.CrossAxisStretch).Padding(2)
 		inner.SetRepaintBoundary(true)
 		return primitives.Box(inner).Background(widget.RGBA8(30, 160, 90, 255)), tk
@@ -394,21 +408,21 @@ func TestInLayer(t *testing.T) {
 		}
 		return px
 	}
-	root, tk := build()
-	u := newUI(t, 128, 96, 1, root)
+	root, tk := build(smallTarget())
+	u := newUI(t, 40, 60, 1, root)
 	got := frames(u, tk)
 	if u.cache().Len() != 1 {
 		t.Fatalf("%d textures, want 1", u.cache().Len())
 	}
 	root, tk = build(never)
-	compare(t, "in a layer of its own", got, frames(newUI(t, 128, 96, 1, root), tk), edge(1))
+	compare(t, "in a layer of its own", got, frames(newUI(t, 40, 60, 1, root), tk), edge(1))
 }
 
 // Zoomed, with a scale and opacity of its own, a boundary is drawn on a
 // canvas that is not a scene for the GPU: it replays its scene, stable or not.
 func TestZoomedReplays(t *testing.T) {
 	build := func(opts ...primitives.Option) widget.Widget {
-		return primitives.Zoomed(primitives.Box(primitives.NewRepaintBoundary(newPanel(300), opts...)).
+		return primitives.Zoomed(primitives.Box(primitives.NewRepaintBoundary(newPanel(testShapes), opts...)).
 			Width(100).Height(60)).Set(primitives.Zoom{Scale: 0.75, Opacity: 0.6})
 	}
 	u := newUI(t, 128, 96, 1, build())
