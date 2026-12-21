@@ -378,6 +378,8 @@ const (
 	wordHug    = "hug"
 	wordCenter = "center"
 	wordStart  = "start"
+	wordEnd    = "end"
+	wordMirror = "mirror"
 )
 
 // knows reports whether a name is a word of the property itself. It wins

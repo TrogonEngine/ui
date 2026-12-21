@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestMirroredScreenText(t *testing.T) {
 	widget.LayoutChild(v.Root, ctx, geometry.Loose(geometry.Sz(200, 200)))
 	canvas := &uitest.MockCanvas{}
 	widget.DrawTree(v.Root, ctx, canvas)
-	var aligns []widget.TextAlign
+	aligns := make([]widget.TextAlign, 0, len(canvas.StyledTexts)+len(canvas.Texts))
 	for _, c := range canvas.StyledTexts {
 		aligns = append(aligns, c.Style.Align)
 	}
@@ -111,7 +112,7 @@ func TestMirroredScreenText(t *testing.T) {
 		aligns = append(aligns, c.Align)
 	}
 	want := []widget.TextAlign{widget.TextAlignRight, widget.TextAlignLeft, widget.TextAlignLeft}
-	if fmt.Sprint(aligns) != fmt.Sprint(want) {
+	if !slices.Equal(aligns, want) {
 		t.Errorf("aligned %v, want %v", aligns, want)
 	}
 }

@@ -152,7 +152,9 @@ func (p *Paragraph) Resolve(text []rune, dir Direction) Level {
 	for i, r := range text {
 		c := classOf(r)
 		p.initial[i] = c
-		if c != cL && c != cWS && c != cEN && c != cES && c != cCS && c != cET && c != cON && c != cBN && c != cNSM && c != cS {
+		switch c {
+		case cL, cWS, cEN, cES, cCS, cET, cON, cBN, cNSM, cS:
+		default:
 			simple = false
 		}
 	}
@@ -338,70 +340,83 @@ func (p *Paragraph) firstStrong(start, end int, def Level) Level {
 	return def
 }
 
+type directionalStatus struct {
+	level    Level
+	override class // L, R or ON for none
+	isolate  bool
+}
+
+type directionalStack struct {
+	stack              [maxDepth + 2]directionalStatus
+	depth              int
+	overflowIsolates   int
+	overflowEmbeddings int
+	validIsolates      int
+}
+
+// push handles explicit embedding, override and isolate initiators (X2–X5c).
+func (s *directionalStack) push(p *Paragraph, i int, c class) {
+	top := s.stack[s.depth-1]
+	isolate := isIsolateInitiator(c)
+	rtl := c == cRLE || c == cRLO || c == cRLI
+	if c == cFSI {
+		rtl = p.firstStrong(i+1, p.matchingPDI[i], 0) == 1
+	}
+	p.levels[i] = top.level
+	if isolate && top.override != cON {
+		p.types[i] = top.override
+	}
+	next := (top.level + 2) &^ 1
+	if rtl {
+		next = (top.level + 1) | 1
+	}
+	switch {
+	case next <= maxDepth && s.overflowIsolates == 0 && s.overflowEmbeddings == 0:
+		if isolate {
+			s.validIsolates++
+		}
+		override := cON
+		switch c {
+		case cLRO:
+			override = cL
+		case cRLO:
+			override = cR
+		}
+		s.stack[s.depth] = directionalStatus{next, override, isolate}
+		s.depth++
+		if !isolate {
+			p.levels[i] = next
+		}
+	case isolate:
+		s.overflowIsolates++
+	case s.overflowIsolates == 0:
+		s.overflowEmbeddings++
+	}
+}
+
 // explicit applies the rules for explicit levels and directions, X1 to X8.
 func (p *Paragraph) explicit() {
-	type entry struct {
-		level    Level
-		override class // L, R or ON for none
-		isolate  bool
-	}
-	var stack [maxDepth + 2]entry
-	depth := 1
-	stack[0] = entry{level: p.level, override: cON}
-	overflowIsolates, overflowEmbeddings, validIsolates := 0, 0, 0
-
+	s := directionalStack{depth: 1}
+	s.stack[0] = directionalStatus{level: p.level, override: cON}
 	for i, c := range p.initial {
-		top := stack[depth-1]
+		top := s.stack[s.depth-1]
 		switch c {
 		case cRLE, cLRE, cRLO, cLRO, cRLI, cLRI, cFSI:
-			isolate := isIsolateInitiator(c)
-			rtl := c == cRLE || c == cRLO || c == cRLI
-			if c == cFSI {
-				rtl = p.firstStrong(i+1, p.matchingPDI[i], 0) == 1
-			}
-			p.levels[i] = top.level
-			if isolate && top.override != cON {
-				p.types[i] = top.override
-			}
-			next := (top.level + 2) &^ 1
-			if rtl {
-				next = (top.level + 1) | 1
-			}
-			if next <= maxDepth && overflowIsolates == 0 && overflowEmbeddings == 0 {
-				if isolate {
-					validIsolates++
-				}
-				override := cON
-				switch c {
-				case cLRO:
-					override = cL
-				case cRLO:
-					override = cR
-				}
-				stack[depth] = entry{next, override, isolate}
-				depth++
-				if !isolate {
-					p.levels[i] = next
-				}
-			} else if isolate {
-				overflowIsolates++
-			} else if overflowIsolates == 0 {
-				overflowEmbeddings++
-			}
+			s.push(p, i, c)
 		case cPDI:
 			switch {
-			case overflowIsolates > 0:
-				overflowIsolates--
-			case validIsolates == 0:
+			case s.overflowIsolates > 0:
+				s.overflowIsolates--
+			case s.validIsolates == 0:
 			default:
-				overflowEmbeddings = 0
-				for !stack[depth-1].isolate {
-					depth--
+				s.overflowEmbeddings = 0
+				for !s.stack[s.depth-1].isolate {
+					s.depth--
 				}
-				depth--
-				validIsolates--
+				s.depth--
+				s.validIsolates--
 			}
-			top = stack[depth-1]
+			top = s.stack[s.depth-1]
 			p.levels[i] = top.level
 			if top.override != cON {
 				p.types[i] = top.override
@@ -409,11 +424,11 @@ func (p *Paragraph) explicit() {
 		case cPDF:
 			p.levels[i] = top.level
 			switch {
-			case overflowIsolates > 0:
-			case overflowEmbeddings > 0:
-				overflowEmbeddings--
-			case !top.isolate && depth >= 2:
-				depth--
+			case s.overflowIsolates > 0:
+			case s.overflowEmbeddings > 0:
+				s.overflowEmbeddings--
+			case !top.isolate && s.depth >= 2:
+				s.depth--
 			}
 		case cB:
 			p.levels[i] = p.level
@@ -541,6 +556,24 @@ func typeOf(l Level) class {
 
 // weak applies the rules for weak types, W1 to W7.
 func (p *Paragraph) weak(seq []int, sos class) {
+	p.resolveMarksAndDigits(seq, sos)
+	p.resolveSeparators(seq)
+	// W7.
+	t := p.types
+	strong := sos
+	for _, i := range seq {
+		switch t[i] {
+		case cL, cR:
+			strong = t[i]
+		case cEN:
+			if strong == cL {
+				t[i] = cL
+			}
+		}
+	}
+}
+
+func (p *Paragraph) resolveMarksAndDigits(seq []int, sos class) {
 	t := p.types
 	// W1.
 	prev := sos
@@ -571,19 +604,32 @@ func (p *Paragraph) weak(seq []int, sos class) {
 			t[i] = cR
 		}
 	}
+}
+
+func (p *Paragraph) resolveSeparators(seq []int) {
+	t := p.types
 	// W4.
 	for k := 1; k+1 < len(seq); k++ {
 		a, b, c := t[seq[k-1]], t[seq[k]], t[seq[k+1]]
-		switch {
-		case b == cES && a == cEN && c == cEN:
-			t[seq[k]] = cEN
-		case b == cCS && a == cEN && c == cEN:
-			t[seq[k]] = cEN
-		case b == cCS && a == cAN && c == cAN:
-			t[seq[k]] = cAN
+		if a != c {
+			continue
+		}
+		if b == cES && a == cEN || b == cCS && (a == cEN || a == cAN) {
+			t[seq[k]] = a
 		}
 	}
-	// W5.
+	p.resolveTerminators(seq)
+	// W6.
+	for _, i := range seq {
+		if t[i] == cES || t[i] == cET || t[i] == cCS {
+			t[i] = cON
+		}
+	}
+}
+
+// resolveTerminators converts each run of terminators next to a number (W5).
+func (p *Paragraph) resolveTerminators(seq []int) {
+	t := p.types
 	for k := 0; k < len(seq); {
 		if t[seq[k]] != cET {
 			k++
@@ -600,31 +646,13 @@ func (p *Paragraph) weak(seq []int, sos class) {
 		}
 		k = end
 	}
-	// W6.
-	for _, i := range seq {
-		if t[i] == cES || t[i] == cET || t[i] == cCS {
-			t[i] = cON
-		}
-	}
-	// W7.
-	strong = sos
-	for _, i := range seq {
-		switch t[i] {
-		case cL, cR:
-			strong = t[i]
-		case cEN:
-			if strong == cL {
-				t[i] = cL
-			}
-		}
-	}
 }
 
 // maxPairs is how many open brackets BD16 keeps track of.
 const maxPairs = 63
 
-// brackets resolves paired brackets, rule N0.
-func (p *Paragraph) brackets(seq []int, sos, embedding class) {
+// findPairs collects the bracket pairs of an isolating run sequence (BD16).
+func (p *Paragraph) findPairs(seq []int) {
 	t := p.types
 	p.pairs = p.pairs[:0]
 	type open struct {
@@ -633,7 +661,6 @@ func (p *Paragraph) brackets(seq []int, sos, embedding class) {
 	}
 	var stack [maxPairs]open
 	depth := 0
-outer:
 	for k, i := range seq {
 		if t[i] != cON {
 			continue
@@ -645,7 +672,7 @@ outer:
 		}
 		if props.IsOpeningBracket() {
 			if depth == maxPairs {
-				break outer
+				break
 			}
 			stack[depth] = open{canonical(closing(r)), k}
 			depth++
@@ -660,6 +687,12 @@ outer:
 		}
 	}
 	sortPairs(p.pairs)
+}
+
+// brackets resolves paired brackets, rule N0.
+func (p *Paragraph) brackets(seq []int, sos, embedding class) {
+	p.findPairs(seq)
+	t := p.types
 
 	strongOf := func(c class) class {
 		switch c {
@@ -671,7 +704,7 @@ outer:
 		return cON
 	}
 	for _, pair := range p.pairs {
-		var found class = cON
+		found := cON
 		for k := pair.open + 1; k < pair.close; k++ {
 			s := strongOf(t[seq[k]])
 			if s == cON {

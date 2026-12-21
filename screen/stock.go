@@ -27,8 +27,8 @@ import (
 
 var (
 	directions = []string{"vertical", "horizontal"} //nolint:goconst // a table
-	aligns     = []string{wordStart, wordCenter, "end", "stretch"}
-	justifies  = []string{wordStart, wordCenter, "end", "between", "around", "evenly"}
+	aligns     = []string{wordStart, wordCenter, wordEnd, "stretch"}
+	justifies  = []string{wordStart, wordCenter, wordEnd, "between", "around", "evenly"}
 	enabled    = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
 	//nolint:goconst // a table
 	textProps = []Prop{
@@ -152,7 +152,7 @@ func NewLibrary() *Library {
 				{Name: "color", Kind: KindColor, Doc: "Text color."},
 				{Name: "bold", Kind: KindBool}, {Name: "italic", Kind: KindBool},
 				{Name: "font", Kind: KindText, Doc: "Font family."},
-				{Name: "align", Kind: KindChoice, Choices: []string{"left", "center", "right", wordStart, "end"},
+				{Name: "align", Kind: KindChoice, Choices: []string{"left", "center", "right", wordStart, wordEnd},
 					Doc: "Where lines stand in the widget's width. start and end follow the direction of the text, so start is the right edge for Arabic or Hebrew. The default is start."},
 				{Name: "lineHeight", Kind: KindNumber, Doc: "Line height as a multiple of the font size."},
 				{Name: "maxLines", Kind: KindNumber, Doc: "The most lines to show. 1 turns wrapping off."},
@@ -169,7 +169,7 @@ func NewLibrary() *Library {
 			{Name: "name", Kind: KindText, Doc: `Name of the icon, such as "play" or "settings".`},
 			{Name: "size", Kind: KindNumber, Doc: "The default is 24."},
 			{Name: "color", Kind: KindColor, Live: true},
-			{Name: "mirror", Kind: KindBool, Doc: "Whether it is flipped in a right-to-left layout. The default is true for icons that point the way text reads, such as arrow_back and chevron_right."},
+			{Name: wordMirror, Kind: KindBool, Doc: "Whether it is flipped in a right-to-left layout. The default is true for icons that point the way text reads, such as arrow_back and chevron_right."},
 		}, New: newIcon},
 		{Name: "Image", Group: "Text and media", Doc: "A picture in a PNG or JPEG file.", Props: []Prop{
 			{Name: "source", Kind: KindText, Live: true, Doc: "The file, from the folder of the screen file."},
@@ -433,7 +433,7 @@ func newIcon(a *Args) widget.Widget {
 	if !ok {
 		c = state.NewSignal(a.Look().Colors["onSurface"])
 	}
-	return icon.NewIcon(data, icon.Size(a.Number("size", 24)), icon.ColorSignal(c), icon.MirrorInRTL(a.Bool("mirror", icon.PointsAlongText(name))))
+	return icon.NewIcon(data, icon.Size(a.Number("size", 24)), icon.ColorSignal(c), icon.MirrorInRTL(a.Bool(wordMirror, icon.PointsAlongText(name))))
 }
 
 func newImage(a *Args) widget.Widget {

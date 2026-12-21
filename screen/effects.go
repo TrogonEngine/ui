@@ -420,14 +420,14 @@ func effectTypes() []*Type { //nolint:funlen,maintidx // a table
 				{Name: "highlight", Kind: KindColor, Live: true, Doc: "Color of the light. The default is white."},
 				{Name: "shade", Kind: KindColor, Live: true, Doc: "Color of the shadow. The default is black."},
 				live("soft", "How round the folds are where the edges meet."),
-				{Name: "mirror", Kind: KindColors, Doc: "What the edges reflect, as metal does: colors from above the text to below it."},
+				{Name: wordMirror, Kind: KindColors, Doc: "What the edges reflect, as metal does: colors from above the text to below it."},
 				{Name: "mirrorStops", Kind: KindNumbers, Doc: "Where each color of the mirror is, from 0 to 1."},
 				number("mirrorSpeed", "Moves the colors of the mirror, in runs per second."),
 			},
 			Effect: func(a *Args) textfx.Effect {
 				e := textfx.Bevel{Depth: a.Number("depth", 2), Round: a.Number("round", 0), Light: a.Number("light", 0), Elevation: strength(a, "elevation"),
 					Shine: a.Number("shine", 0), Sunken: a.Bool("sunken", false), Soft: a.Number("soft", 0),
-					Mirror: textfx.Paint{Colors: a.Colors("mirror"), Stops: a.Numbers("mirrorStops"), Speed: a.Number("mirrorSpeed", 0)}}
+					Mirror: textfx.Paint{Colors: a.Colors(wordMirror), Stops: a.Numbers("mirrorStops"), Speed: a.Number("mirrorSpeed", 0)}}
 				checkStops(a, "mirrorStops", e.Mirror)
 				e.Highlight, _ = a.Color("highlight")
 				e.Shade, _ = a.Color("shade")

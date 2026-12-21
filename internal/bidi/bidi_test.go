@@ -41,8 +41,9 @@ func TestBidiCharacterTest(t *testing.T) {
 		if len(fields) != 5 {
 			t.Fatalf("line %d: %d fields", line, len(fields))
 		}
-		var runes []rune
-		for _, h := range strings.Fields(fields[0]) {
+		codes := strings.Fields(fields[0])
+		runes := make([]rune, 0, len(codes))
+		for _, h := range codes {
 			v, err := strconv.ParseUint(h, 16, 32)
 			if err != nil {
 				t.Fatal(err)

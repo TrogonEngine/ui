@@ -5,11 +5,23 @@ package fonttest
 import (
 	"encoding/binary"
 	"maps"
+	"math"
 	"slices"
 	"testing"
+	"unicode"
 
 	"github.com/trogonengine/canvas/text"
 )
+
+// tableSize checks the 32-bit offsets and lengths in the TrueType directory.
+func tableSize(t testing.TB, n int) uint32 {
+	t.Helper()
+	if size := int64(n); size >= 0 && size <= math.MaxUint32 {
+		return uint32(size)
+	}
+	t.Fatalf("invalid TrueType size %d", n)
+	return 0
+}
 
 // With returns a copy of a TrueType font that has glyphs only for the keys
 // of chars, each painted as the base font paints its value. It stands in for a
@@ -29,17 +41,21 @@ func With(t testing.TB, base []byte, chars map[rune]rune) []byte {
 	cmap = be.AppendUint16(cmap, 10) // full Unicode
 	cmap = be.AppendUint32(cmap, 12) // offset
 	cmap = be.AppendUint32(cmap, 12<<16)
-	cmap = be.AppendUint32(cmap, uint32(16+12*len(chars)))
+	cmap = be.AppendUint32(cmap, tableSize(t, 16+12*len(chars)))
 	cmap = be.AppendUint32(cmap, 0) // language
-	cmap = be.AppendUint32(cmap, uint32(len(chars)))
+	cmap = be.AppendUint32(cmap, tableSize(t, len(chars)))
 	for _, r := range slices.Sorted(maps.Keys(chars)) {
 		gid := source.Parsed().GlyphIndex(chars[r])
 		if gid == 0 {
 			t.Fatalf("base font has no %q", chars[r])
 		}
-		cmap = be.AppendUint32(cmap, uint32(r))
-		cmap = be.AppendUint32(cmap, uint32(r))
-		cmap = be.AppendUint32(cmap, uint32(gid))
+		if r >= 0 && r <= unicode.MaxRune {
+			cmap = be.AppendUint32(cmap, uint32(r))
+			cmap = be.AppendUint32(cmap, uint32(r))
+			cmap = be.AppendUint32(cmap, uint32(gid))
+		} else {
+			t.Fatalf("invalid character %U", r)
+		}
 	}
 
 	// Append it and point the table directory there.
@@ -49,8 +65,8 @@ func With(t testing.TB, base []byte, chars map[rune]rune) []byte {
 	}
 	for i := range int(be.Uint16(out[4:])) {
 		if entry := out[12+16*i:]; string(entry[:4]) == "cmap" {
-			be.PutUint32(entry[8:], uint32(len(out)))
-			be.PutUint32(entry[12:], uint32(len(cmap)))
+			be.PutUint32(entry[8:], tableSize(t, len(out)))
+			be.PutUint32(entry[12:], tableSize(t, len(cmap)))
 			return append(out, cmap...)
 		}
 	}
