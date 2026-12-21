@@ -17,6 +17,9 @@
 // Subtitles, ItemGrid and PauseMenu. A file of the game with the same name
 // replaces one.
 //
+// Text fields get characters from [UI.Type], edits from buttons such as
+// [Erase], and text from [UI.Paste] and [UI.IME]; see [UI.TextInput].
+//
 // The player can arrange the parts of a Hud: see [UI.EditHUD] and [HUD].
 package game
 
@@ -34,6 +37,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gogpu/gpucontext"
 	"github.com/trogonengine/ui/app"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
@@ -66,14 +70,34 @@ const (
 	Smaller
 	Recolor // gives the selected part the next of Options.Colors
 	Hide    // the selected part, or show it again
+	// The last change of the HUD during [UI.EditHUD]. In a menu, the last
+	// change of the text field that has the focus, as Ctrl+Z and Ctrl+Y.
 	Undo
 	Redo
+
+	// These edit the text field that has the focus, as the keys of a
+	// keyboard. Left and Right move its caret, Accept submits it, and Back
+	// first drops what an input method composes. Elsewhere in a menu they
+	// mean what those keys mean, if anything.
+	Erase     // the character before the caret, or the selection, as Backspace
+	Delete    // the character after the caret, or the selection
+	Home      // the caret to the start
+	End       // the caret to the end
+	SelectAll // as Ctrl+A
 )
 
+// keys are the keys of the buttons that the screens get.
 var keys = map[Button]event.Key{
 	Up: event.KeyUp, Down: event.KeyDown, Left: event.KeyLeft, Right: event.KeyRight, Accept: event.KeyEnter, Back: event.KeyEscape,
-	Next: event.KeyTab, Previous: event.KeyTab,
+	Next: event.KeyTab, Previous: event.KeyTab, Undo: event.KeyZ, Redo: event.KeyY,
+	Erase: event.KeyBackspace, Delete: event.KeyDelete, Home: event.KeyHome, End: event.KeyEnd, SelectAll: event.KeyA,
 }
+
+// modifiers are held with the keys of some buttons.
+var modifiers = map[Button]event.Modifiers{Previous: event.ModShift, Undo: event.ModCtrl, Redo: event.ModCtrl, SelectAll: event.ModCtrl}
+
+// repeats reports whether a held button acts again after a while.
+func (b Button) repeats() bool { return b < Accept || b == Erase || b == Delete }
 
 // Display supplies framebuffer pixels and the system display scale.
 // A render/window.Plugin implements this interface.
@@ -90,6 +114,12 @@ type Options struct {
 	// Display follows the window size and DPI during Step and Image.
 	// Leave it nil to use Resize and the reference Height.
 	Display Display
+
+	// IME is the input method of the platform, such as the window of a
+	// gogpu App. The text field that has the focus in the screen on top
+	// turns it on and tells it where its caret is; give its events to
+	// [UI.IME]. nil turns input methods off.
+	IME gpucontext.IMEController
 
 	// Height is the height of the window in points. Screens are as large on
 	// every display, and a point has as many pixels as it needs. The default
@@ -317,6 +347,7 @@ func (u *UI) Open(name string) error {
 	u.menus = append(u.menus, l)
 	l.window.Draw() // controls have their place only now
 	l.window.Window().FocusManager().Next()
+	u.syncIME()
 	return nil
 }
 
@@ -333,9 +364,11 @@ func (u *UI) Close() {
 	u.StopEditHUD()
 	if l := u.top(); l != nil {
 		u.leave()
+		l.window.Window().SetIMEController(nil)
 		l.window.Close()
 		u.menus = u.menus[:len(u.menus)-1]
 		u.stale = true
+		u.syncIME()
 	}
 }
 
@@ -414,15 +447,7 @@ func (u *UI) Focus(id string) bool {
 // game's.
 func (u *UI) Button(b Button, down bool) (taken bool) {
 	if !down {
-		l, known := u.down[b]
-		delete(u.down, b)
-		if u.held == b {
-			u.repeat = 0
-		}
-		if l != nil && slices.Contains(u.menus, l) && b < Menu {
-			u.key(l, event.KeyRelease, b)
-		}
-		return l != nil || !known && u.top() != nil
+		return u.releaseButton(b)
 	}
 	if l, held := u.down[b]; held {
 		return l != nil
@@ -433,7 +458,7 @@ func (u *UI) Button(b Button, down bool) (taken bool) {
 		return true
 	}
 	l := u.top()
-	if b > Menu {
+	if _, keyed := keys[b]; !keyed && b != Menu {
 		u.down[b] = l
 		return l != nil
 	}
@@ -449,7 +474,7 @@ func (u *UI) Button(b Button, down bool) (taken bool) {
 		u.CloseAll()
 		return true
 	}
-	if b < Accept {
+	if b.repeats() {
 		u.held, u.repeat = b, repeatAfter
 	}
 	if !u.key(l, event.KeyPress, b) && b == Back && u.top() == l {
@@ -458,22 +483,32 @@ func (u *UI) Button(b Button, down bool) (taken bool) {
 	return true
 }
 
-// A held direction moves on after a while, and then quickly.
+func (u *UI) releaseButton(b Button) bool {
+	l, known := u.down[b]
+	delete(u.down, b)
+	if u.held == b {
+		u.repeat = 0
+	}
+	if _, keyed := keys[b]; keyed && l != nil && slices.Contains(u.menus, l) {
+		u.key(l, event.KeyRelease, b)
+	}
+	return l != nil || !known && u.top() != nil
+}
+
+// A held direction, or Erase or Delete, acts again after a while, and then
+// quickly.
 const (
 	repeatAfter = 400 * time.Millisecond
 	repeatEvery = 90 * time.Millisecond
 )
 
 func (u *UI) key(l *layer, kind event.KeyEventType, b Button) bool {
-	mods := event.ModNone
-	if b == Previous {
-		mods = event.ModShift
-	}
-	return l.window.HandleEvent(event.NewKeyEvent(kind, keys[b], 0, mods))
+	return l.window.HandleEvent(event.NewKeyEvent(kind, keys[b], 0, modifiers[b]))
 }
 
 // Type gives a character to a text field. It reports whether a screen took
-// it.
+// it. Control characters do nothing: [Erase] and the other buttons edit, and
+// [UI.Paste] gives more text at once.
 func (u *UI) Type(r rune) bool {
 	if u.edit != nil {
 		return true
@@ -606,6 +641,7 @@ func (u *UI) refit(before float64) {
 	for l := range u.layers() {
 		u.fit(l)
 	}
+	u.moveCaret()
 }
 
 // scale returns the pixels of a point.

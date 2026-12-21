@@ -222,12 +222,7 @@ func handleIMEKey(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 // selection, as one edit: one undo step and one change notification.
 // Control characters are dropped, as for typed characters.
 func (w *Widget) commitComposition(ctx widget.Context, committed string) {
-	committed = strings.Map(func(r rune) rune {
-		if r < ' ' || r == 0x7f {
-			return -1
-		}
-		return r
-	}, committed)
+	committed = printable(committed)
 	if committed == "" {
 		return
 	}
