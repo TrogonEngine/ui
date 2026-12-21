@@ -1087,3 +1087,16 @@ func (m *internalMockOverlayManager) PopOverlay() {}
 func (m *internalMockOverlayManager) RemoveOverlay(_ widget.Widget) {
 	m.removeCount++
 }
+
+// TestAlertConfirmShowMessage: the message reaches the content area.
+func TestAlertConfirmShowMessage(t *testing.T) {
+	for _, d := range []*Widget{Alert("Error", "File not found.", nil), Confirm("Delete?", "This cannot be undone.", nil, nil)} {
+		txt, ok := d.cfg.content.(*primitives.TextWidget)
+		if !ok || txt.Content() == "" {
+			t.Fatalf("%q: content %T, want the message text", d.cfg.title, d.cfg.content)
+		}
+	}
+	if Alert("Done", "", nil).cfg.content != nil {
+		t.Error("an empty message still added content")
+	}
+}
