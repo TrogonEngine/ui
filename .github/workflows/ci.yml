@@ -123,7 +123,10 @@ jobs:
       env:
         CGO_ENABLED: "1"
         UI_REQUIRE: readback
-      run: go test -race -count=1 ./...
+      # The timeout is per package. On Windows, the combined full-size
+      # screen/game readbacks under -race exceed Go's 10-minute default.
+      # Keep all frames and the existing 30-minute job limit.
+      run: go test -race -count=1 -timeout=20m ./...
 
     - name: Upload coverage to Codecov
       if: matrix.os == 'ubuntu-latest'
