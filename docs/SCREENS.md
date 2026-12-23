@@ -220,6 +220,25 @@ Row {
 
 `Field { label: "Name"; value: user.name }` uses it. Widgets written in Go join through `Library.Register`; see [Widgets that the program draws](#widgets-that-the-program-draws).
 
+## Text and fonts
+
+A `Text` wraps where its width ends and grows in height. `maxLines` keeps the first lines, `ellipsis: true` ends text that was cut off in dots, and `wrap: false` keeps each line whole, so lines break only where the text has a line break.
+
+```qml
+Text {
+    text: dialogue.line
+    font: "Harbour"
+    weight: 600
+    italic: true
+    maxLines: 3
+    ellipsis: true
+}
+```
+
+`font` names a family the program registered, and `weight` goes from 100 (thin) to 900 (black): 400 is regular and 700 bold, and it wins over `bold`. A family without that weight shows its closest one.
+
+A game lays out and paints its texts with its own fonts by giving the screen a shaper, such as the engine's text module after it registered the game's fonts: `screen.Options{Shaper: shaper}`. Its texts then wrap, end in dots and take the families and weights of that module. A `Text` with effects keeps the window's own text, which effects are made for. Without a shaper, `font` names a family registered with `render.RegisterFontFamily`.
+
 ## Text effects
 
 A `Text` takes effects, and so does a `Button` for its label. They paint in order, the first at the bottom, and do not change the layout.

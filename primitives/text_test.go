@@ -1090,3 +1090,64 @@ func TestTextWrapStyled(t *testing.T) {
 		t.Errorf("style = %+v", got)
 	}
 }
+
+func TestTextWeight(t *testing.T) {
+	for _, tc := range []struct {
+		text   *primitives.TextWidget
+		weight int  // of the style
+		styled bool // painted through StyledTextDrawer
+		bold   bool
+	}{
+		{primitives.Text("w").Weight(300), 300, true, false},
+		{primitives.Text("w").Weight(650), 650, true, true},
+		{primitives.Text("w").Weight(5000), 1000, true, true},
+		{primitives.Text("w").Weight(-1).Bold(), 0, false, true},
+		{primitives.Text("w").Weight(700), 700, false, true},
+		{primitives.Text("w").Bold().Weight(400), 400, false, false},
+	} {
+		if got := tc.text.Style().Weight; got != tc.weight {
+			t.Errorf("weight %d, want %d", got, tc.weight)
+		}
+		ctx, canvas := widget.NewContext(), &uitest.MockCanvas{}
+		tc.text.Layout(ctx, geometry.Loose(geometry.Sz(100, 100)))
+		tc.text.Draw(ctx, canvas)
+		switch {
+		case tc.styled && len(canvas.StyledTexts) == 1:
+			if s := canvas.StyledTexts[0].Style; s.Weight != tc.weight || s.Bold != tc.bold {
+				t.Errorf("weight %d: painted with weight %d bold %v", tc.weight, s.Weight, s.Bold)
+			}
+		case !tc.styled && len(canvas.Texts) == 1:
+			if canvas.Texts[0].Bold != tc.bold {
+				t.Errorf("weight %d: bold %v", tc.weight, canvas.Texts[0].Bold)
+			}
+		default:
+			t.Errorf("weight %d: %d texts, %d styled", tc.weight, len(canvas.Texts), len(canvas.StyledTexts))
+		}
+	}
+}
+
+func TestTextNoWrap(t *testing.T) {
+	tw := primitives.Text(paragraph).Wrap(false)
+	if !tw.Style().NoWrap {
+		t.Fatal("Wrap(false) is not in the style")
+	}
+	size, lines := layoutAndDraw(tw, geometry.Loose(geometry.Sz(150, 1000)))
+	if got := lineTexts(lines); len(got) != 1 || got[0] != paragraph || size.Width != 150 {
+		t.Errorf("painted %q in %v, want the whole line cut at 150", got, size)
+	}
+	if len(tw.LayoutProblems()) != 1 {
+		t.Error("the cut line is not a problem")
+	}
+	// Newlines still break; dots end each line that is too wide.
+	tw = primitives.Text("short\n" + paragraph).Wrap(false).Ellipsis()
+	_, lines = layoutAndDraw(tw, geometry.Loose(geometry.Sz(150, 1000)))
+	if got := lineTexts(lines); len(got) != 2 || got[0] != "short" || !strings.HasSuffix(got[1], "...") || len(got[1]) >= len(paragraph) {
+		t.Errorf("painted %q", got)
+	}
+	if len(tw.LayoutProblems()) != 0 {
+		t.Error("text that ends in dots is a problem")
+	}
+	if tw.Wrap(true).Style().NoWrap {
+		t.Error("Wrap(true) does not wrap again")
+	}
+}

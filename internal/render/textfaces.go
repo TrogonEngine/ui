@@ -46,7 +46,10 @@ func resolveTextFaces(style widget.TextStyle, fonts widget.TextFonts) textFaces 
 		fallback: fonts.Fallback,
 		dir:      style.Direction,
 	}
-	if style.Bold {
+	switch {
+	case style.Weight > 0:
+		f.weight = font.Weight(min(style.Weight, 1000))
+	case style.Bold:
 		f.weight = font.Bold
 	}
 	if style.Italic {
@@ -58,8 +61,8 @@ func resolveTextFaces(style widget.TextStyle, fonts widget.TextFonts) textFaces 
 		family = fonts.Family
 	}
 	if family == "" {
-		if !style.Italic {
-			f.face = defaultFace(style.FontSize, style.Bold)
+		if !style.Italic && (f.weight == font.Regular || f.weight == font.Bold) {
+			f.face = defaultFace(style.FontSize, f.weight == font.Bold)
 			return f
 		}
 		family = defaultFontFamily

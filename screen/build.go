@@ -45,6 +45,11 @@ type Options struct {
 	// [widget.RightToLeft] for a program in Arabic or Hebrew, which mirrors
 	// it. The zero value keeps the window's; see [widget.LayoutDirectionOf].
 	Direction widget.ReadingDirection
+	// Shaper lays out and paints the texts of the screen in fonts of the
+	// program's own, such as those a game registers with the engine's text
+	// module. Nil leaves them to the window's canvas. A text with effects
+	// keeps the canvas's; see [primitives.TextWidget.Shaper].
+	Shaper widget.ParagraphShaper
 }
 
 // defaultSize is what files are made for if nothing else is known.
@@ -922,6 +927,9 @@ type Args struct {
 
 // Look returns the look of the screen.
 func (a *Args) Look() *Look { return a.b.Look }
+
+// Shaper returns the [Options.Shaper] of the screen, or nil.
+func (a *Args) Shaper() widget.ParagraphShaper { return a.b.Shaper }
 
 // Files returns the folder of the screen files, or nil.
 func (a *Args) Files() fs.FS { return a.b.Files }
