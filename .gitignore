@@ -45,3 +45,18 @@ docs/dev/
 # OS
 .DS_Store
 Thumbs.db
+
+# Go
+*.prof
+*.pprof
+__debug_bin*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local settings and editors
+.env
+.env.*
+!.env.example
