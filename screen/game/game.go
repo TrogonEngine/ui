@@ -720,13 +720,7 @@ func (u *UI) Image() (img *image.RGBA, changed bool) {
 		op = draw.Over
 	}
 	for i, s := range shown {
-		picture := pictures[i]
-		if s.alpha == 255 {
-			// Without a mask, draw copies or blends rows at once.
-			draw.Draw(u.img, damage, picture, damage.Min, op)
-		} else {
-			draw.DrawMask(u.img, damage, picture, damage.Min, image.NewUniform(color.Alpha{A: s.alpha}), image.Point{}, op)
-		}
+		composite(u.img, damage, pictures[i], damage.Min, s.alpha, op)
 		op = draw.Over
 	}
 	u.outline()
