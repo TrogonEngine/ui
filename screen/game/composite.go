@@ -55,7 +55,7 @@ func split(v uint32) (rb, ga uint64) {
 // join is the opposite of split.
 func join(rb, ga uint64) uint32 {
 	x := rb | ga<<8
-	return uint32(x | x>>16)
+	return uint32(x | x>>16) //nolint:gosec // the low half is the pixel
 }
 
 // blendRow draws a row of pixels over another of the same length.
@@ -89,7 +89,10 @@ func blendRow(d, s []byte, alpha uint8) {
 	}
 }
 
-// blendEach draws pixels over others in the way of image/draw.
+// blendEach draws pixels over others in the way of image/draw, which also keeps
+// only the low byte when a color is brighter than its alpha allows.
+//
+//nolint:gosec // see above
 func blendEach(d, s []byte, alpha uint8) {
 	d = d[:len(s)]
 	if alpha == 255 {
