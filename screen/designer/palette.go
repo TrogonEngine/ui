@@ -33,7 +33,7 @@ const (
 )
 
 // headings is the order in which they come. Others follow.
-var headings = []string{effectGroup, "Layout", "Text and media", "Controls", "Values"}
+var headings = []string{effectGroup, "Auto layout", "Lists", "Layout", "Text and media", "Controls", "Values"}
 
 func headingOf(it Item) string {
 	switch {
@@ -57,7 +57,7 @@ func NewPalette(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pane
 	var all, shown []Item
 	searched := false // whether shown is what was searched for
 	query := state.NewSignal("")
-	list := primitives.VBox().Gap(2).PaddingXY(panelPadding, 0).PaddingBottom(panelPadding).CrossAlign(primitives.CrossAxisStretch)
+	list := primitives.VBox().Gap(4).PaddingXY(panelPadding, 0).PaddingBottom(panelPadding).CrossAlign(primitives.CrossAxisStretch)
 	find := func() (found []Item) {
 		entries := make([]search.Entry, len(all))
 		for i, it := range all {
@@ -91,7 +91,7 @@ func NewPalette(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pane
 		list.ClearChildren()
 		switch {
 		case len(items) == 0:
-			list.AddChild(primitives.Box(s.text("Nothing is called so.", rowFont).Color(s.color("onSurface").WithAlpha(.6))).PaddingXY(itemIcon, 12))
+			list.AddChild(primitives.Box(s.text("No matching widgets", rowFont).Color(s.color("onSurface").WithAlpha(.6))).PaddingXY(itemIcon, 12))
 			return
 		case searched: // the best first
 			list.AddChild(primitives.Box(grid(items)).PaddingTop(panelPadding).CrossAlign(primitives.CrossAxisStretch))
@@ -120,7 +120,7 @@ func NewPalette(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pane
 			}
 		}),
 	), primitives.Fill(), primitives.Fixed(rowHeight))
-	top := primitives.Box(field).PaddingXY(panelPadding, 0).PaddingTop(panelPadding).CrossAlign(primitives.CrossAxisStretch)
+	top := primitives.Box(field).PaddingXY(panelInset, 0).PaddingTop(12).PaddingBottom(4).CrossAlign(primitives.CrossAxisStretch)
 	return follow(ed, primitives.VBox(top, primitives.Expanded(s.scroll(list))).CrossAlign(primitives.CrossAxisStretch), func() {
 		on := ed.target()
 		all = slices.DeleteFunc(on.Items(), func(it Item) bool { return it.Look || on.owner != nil && !it.Effect })

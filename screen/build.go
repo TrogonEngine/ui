@@ -41,6 +41,15 @@ type Options struct {
 	// Size is that of the screen in points, for the when blocks of files. Zero
 	// is 1280 × 720. A [Screen] sets it to the space it has.
 	Size geometry.Size
+	// Direction is the direction of the screen's layout, such as
+	// [widget.RightToLeft] for a program in Arabic or Hebrew, which mirrors
+	// it. The zero value keeps the window's; see [widget.LayoutDirectionOf].
+	Direction widget.ReadingDirection
+	// Shaper lays out and paints the texts of the screen in fonts of the
+	// program's own, such as those a game registers with the engine's text
+	// module. Nil leaves them to the window's canvas. A text with effects
+	// keeps the canvas's; see [primitives.TextWidget.Shaper].
+	Shaper widget.ParagraphShaper
 }
 
 // defaultSize is what files are made for if nothing else is known.
@@ -146,13 +155,80 @@ func Build(name string, f *File, o Options) (*View, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, size := range v.Sizes()[1:] {
+	err = v.checkSizes(func(size geometry.Size) error {
 		o.Size = size
-		if _, err := build(name, f, o); err != nil {
-			return nil, err
-		}
+		_, err := build(name, f, o)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return v, nil
+}
+
+// checkSizes visits every reachable combination of when tests. Each numeric
+// comparison changes once. The diagonal may split a rectangle between those
+// breakpoints into portrait and landscape cases.
+func (v *View) checkSizes(check func(geometry.Size) error) error {
+	if len(v.tests) == 0 {
+		return nil
+	}
+	inf := float32(math.Inf(1))
+	widths, heights, orientation := v.sizeBreakpoints(inf)
+	visit := func(w, h float32) error {
+		size := geometry.Sz(w, h)
+		if v.Suits(size) {
+			return nil // already validated by the first build
+		}
+		return check(size)
+	}
+	for i, w := range widths[:len(widths)-1] {
+		for j, h := range heights[:len(heights)-1] {
+			if err := visit(w, h); err != nil {
+				return err
+			}
+			if !orientation {
+				continue
+			}
+			if w < h && h < widths[i+1] {
+				if err := visit(h, h); err != nil {
+					return err
+				}
+			} else if w >= h && math.Nextafter32(w, inf) < heights[j+1] {
+				if err := visit(w, math.Nextafter32(w, inf)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (v *View) sizeBreakpoints(inf float32) (widths, heights []float32, orientation bool) {
+	widths, heights = []float32{1, inf}, []float32{1, inf}
+
+	for _, t := range v.tests {
+		if t.Op == "" {
+			orientation = true
+			continue
+		}
+		at := float32(t.Num.Num())
+		if t.Op == ">" || t.Op == "<=" {
+			at = math.Nextafter32(at, inf)
+		}
+		if at <= 1 || at >= inf {
+			continue
+		}
+		if t.Name == "width" {
+			widths = append(widths, at)
+		} else {
+			heights = append(heights, at)
+		}
+	}
+	slices.Sort(widths)
+	slices.Sort(heights)
+	widths, heights = slices.Compact(widths), slices.Compact(heights)
+	return widths, heights, orientation
 }
 
 func build(name string, f *File, o Options) (*View, error) {
@@ -187,6 +263,9 @@ func build(name string, f *File, o Options) (*View, error) {
 		})
 		return nil, b.errs
 	}
+	if o.Direction != widget.ReadingAuto {
+		w = primitives.DirectionScope(o.Direction, w)
+	}
 	b.view.Root = w
 	for _, f := range b.forms {
 		b.view.files = append(b.view.files, f.file)
@@ -214,11 +293,12 @@ type form struct {
 // scope is where the names in a node come from: the properties of the form
 // it is in.
 type scope struct {
-	file  string
-	props map[string]bound
-	node  *Node    // that uses the form, in the screen's own file; nil outside forms
-	part  *hudPart // of a Hud that it is in
-	ids   string   // before the ids in the form
+	location *placement // the direct child of a Relative container
+	file     string
+	props    map[string]bound
+	node     *Node    // that uses the form, in the screen's own file; nil outside forms
+	part     *hudPart // of a Hud that it is in
+	ids      string   // before the ids in the form
 
 	row   bool           // whether it is a row of a List
 	item  map[string]any // its values
@@ -303,6 +383,8 @@ const (
 	wordHug    = "hug"
 	wordCenter = "center"
 	wordStart  = "start"
+	wordEnd    = "end"
+	wordMirror = "mirror"
 )
 
 // knows reports whether a name is a word of the property itself. It wins
@@ -384,9 +466,18 @@ func (b *builder) node(n *Node, s *scope, top bool) widget.Widget {
 		a.effects = b.effects(n, a.kids, s)
 		a.kids = nil
 	}
+	if t.relative {
+		a.positions = make([]placement, len(a.kids))
+	}
 	if !t.rows {
-		for _, kid := range a.kids {
+		for i, kid := range a.kids {
 			in := s
+			if t.relative {
+				child := *s
+				child.location = &a.positions[i]
+				child.location.node = kid
+				in = &child
+			}
 			if t.hud {
 				part := *s
 				part.part = b.partOf(kid, s)
@@ -597,6 +688,7 @@ func (b *builder) typeNames() []string {
 
 // finish applies the properties that every widget has.
 func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) widget.Widget {
+	a.recordPlacement(s.location, n)
 	out := b.place(n, s, a, w, top)
 
 	node := n
@@ -623,6 +715,7 @@ func (b *builder) finish(n *Node, s *scope, a *Args, w widget.Widget, top bool) 
 // place gives a widget its size and its place, if it has any of its own.
 func (b *builder) place(n *Node, s *scope, a *Args, w widget.Widget, top bool) widget.Widget {
 	width, height := a.extent("width", "minWidth", "maxWidth"), a.extent("height", "minHeight", "maxHeight")
+	margin, pad := a.spacing()
 	anchored, part := a.Has("anchor"), s.part != nil && s.part.node == n
 	if top && !anchored {
 		if !a.Has("width") {
@@ -632,7 +725,7 @@ func (b *builder) place(n *Node, s *scope, a *Args, w widget.Widget, top bool) w
 			height = primitives.Fill()
 		}
 	}
-	if !part && !top && !anchored && !a.Has("x") && !a.Has("y") && !a.Has("visible") &&
+	if margin.IsZero() && pad.IsZero() && !part && !top && !anchored && !a.Has("x") && !a.Has("y") && !a.Has("visible") &&
 		width == (primitives.Extent{}) && height == (primitives.Extent{}) {
 		return w
 	}
@@ -640,7 +733,7 @@ func (b *builder) place(n *Node, s *scope, a *Args, w widget.Widget, top bool) w
 		w = b.zoom(s.part, primitives.Sized(w, width, height))
 		width, height = primitives.Extent{}, primitives.Extent{}
 	}
-	sized := primitives.Sized(w, width, height).
+	sized := primitives.Sized(w, width, height).Spacing(margin, pad).
 		Anchor(choice[primitives.Anchor](a, "anchor")).
 		Offset(a.Number("x", 0), a.Number("y", 0))
 	if a.Has("visible") {
@@ -816,7 +909,9 @@ func (b *builder) checkLive(p *Prop, v bound) {
 // Args are the values of a widget, for [Type.New]. They have been checked,
 // and the methods return def for a property that is not set.
 type Args struct {
-	Children []widget.Widget
+	padded    bool // box already applied its own padding
+	Children  []widget.Widget
+	positions []placement
 
 	b      *builder
 	node   *Node
@@ -832,6 +927,9 @@ type Args struct {
 
 // Look returns the look of the screen.
 func (a *Args) Look() *Look { return a.b.Look }
+
+// Shaper returns the [Options.Shaper] of the screen, or nil.
+func (a *Args) Shaper() widget.ParagraphShaper { return a.b.Shaper }
 
 // Files returns the folder of the screen files, or nil.
 func (a *Args) Files() fs.FS { return a.b.Files }
@@ -917,6 +1015,23 @@ func (a *Args) Sides(prop string, def float32) geometry.Insets {
 		return geometry.Insets{Left: n(0), Top: n(1), Right: n(2), Bottom: n(3)}
 	}
 	return geometry.UniformInsets(def)
+}
+
+func (a *Args) spacing() (margin, padding geometry.Insets) {
+	if a.node.Type != safeAreaName {
+		margin = a.Sides("margin", 0)
+	}
+	padding = a.Sides("padding", 0)
+	if margin.Min(geometry.Insets{}) != (geometry.Insets{}) {
+		a.Failf("margin", "margin cannot be negative")
+	}
+	if padding.Min(geometry.Insets{}) != (geometry.Insets{}) {
+		a.Failf("padding", "padding cannot be negative")
+	}
+	if a.padded {
+		padding = geometry.Insets{}
+	}
+	return margin, padding
 }
 
 // Action returns what a name does, or nil.

@@ -38,18 +38,20 @@ type Editor struct {
 	// creates, changes or deletes looks.
 	WriteFile func(name, old, text string) error
 
-	name    string
-	options screen.Options
-	text    string
-	saved   string
-	file    *screen.File
-	err     error        // of the file, if it was opened with mistakes
-	view    *screen.View // nil as long as err is set
-	root    widget.Widget
-	size    geometry.Size
-	scope   string // the condition that changes are for, see [Editor.SetScope]
-	rects   map[*screen.Node]geometry.Rect
-	effects map[string]bool // whether a type is an effect, as far as known
+	name         string
+	options      screen.Options
+	text         string
+	saved        string
+	file         *screen.File
+	err          error        // of the file, if it was opened with mistakes
+	view         *screen.View // nil as long as err is set
+	root         widget.Widget
+	size         geometry.Size
+	device       Device
+	displayScale float32
+	scope        string // the condition that changes are for, see [Editor.SetScope]
+	rects        map[*screen.Node]geometry.Rect
+	effects      map[string]bool // whether a type is an effect, as far as known
 
 	selected screen.Path // nil is nothing
 	problems []Problem
@@ -124,7 +126,7 @@ func NewEditor(name, text string, o screen.Options) *Editor {
 	if o.Size.Width < 1 || o.Size.Height < 1 {
 		o.Size = geometry.Sz(1280, 720)
 	}
-	e := &Editor{name: name, options: o, size: o.Size, saved: text}
+	e := &Editor{name: name, options: o, size: o.Size, device: Device{Pixels: o.Size}, displayScale: 1, saved: text}
 	if strings.TrimSpace(text) == "" {
 		text = "Column {\n    padding: 24\n    gap: 12\n}\n"
 	}
@@ -452,6 +454,15 @@ func (e *Editor) Size() geometry.Size { return e.size }
 // SetSize shows the screen in a window of another size.
 func (e *Editor) SetSize(s geometry.Size) {
 	if s.Width < 1 || s.Height < 1 || s == e.size {
+		return
+	}
+	e.device.Pixels = s.Scale(e.PixelRatio())
+	e.resize(s)
+}
+
+func (e *Editor) resize(s geometry.Size) {
+	if e.size == s {
+		e.notify()
 		return
 	}
 	e.size, e.options.Size = s, s
@@ -790,7 +801,7 @@ func (e *Editor) Wrap(container string) error {
 			return wrap(f, container)
 		}
 		c := &screen.Node{Type: container}
-		for _, p := range []string{"anchor", "x", "y"} { // the place is the container's now
+		for _, p := range append([]string{"anchor", "x", "y"}, linkNames...) { // the place is the container's now
 			set(c, p, n.Get(p))
 			n.Unset(p)
 		}
@@ -899,7 +910,11 @@ func (e *Editor) Move(n, to *screen.Node, index int) error {
 	old, _ := e.file.Parent(n)
 	return e.Change("", func(f *screen.File) *screen.Node {
 		n := f.At(from)
-		if f.Move(n, f.At(dest), index) && old != to && !stays {
+		if !f.Move(n, f.At(dest), index) || old == to {
+			return n
+		}
+		clearLinks(n)
+		if !stays {
 			n.Unset("anchor") // means nothing there
 			n.Unset("x")
 			n.Unset("y")
@@ -947,7 +962,7 @@ func (e *Editor) Items() []Item {
 		if text == "" {
 			text = t.Name + " {}"
 		}
-		if t.Name == "Image" {
+		if t.Name == imageType {
 			text = e.imageExample()
 			if text == "" {
 				continue

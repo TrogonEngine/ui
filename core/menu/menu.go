@@ -95,6 +95,10 @@ func (m *menuPanel) Draw(ctx widget.Context, canvas widget.Canvas) {
 		SeparatorHeight:  separatorHeight,
 		SubMenuOpenIndex: m.subMenuIndex,
 	})
+	// An open submenu is part of this overlay: draw it on top.
+	if m.subMenuPanel != nil {
+		m.subMenuPanel.Draw(ctx, canvas)
+	}
 }
 
 // Event handles input events for the popup menu.
@@ -141,6 +145,9 @@ func (m *menuPanel) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bool {
 		ctx.InvalidateRect(m.Bounds())
 		return true
 	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // still held from the press that did it
+		}
 		return m.activateHighlighted(ctx)
 	case event.KeyRight:
 		return m.openHighlightedSubmenu(ctx)
@@ -303,6 +310,8 @@ func (m *menuPanel) openSubmenu(ctx widget.Context, index int) {
 	sub.SetBounds(geometry.FromPointSize(pos, subSize))
 
 	m.subMenuPanel = sub
+	m.SetNeedsRedraw(true)
+	ctx.InvalidateRect(sub.Bounds())
 }
 
 // closeAllSubmenus closes any open submenus recursively.

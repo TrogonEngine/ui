@@ -299,7 +299,8 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 	}
 }
 
-// setScroll updates the scroll position, clamping to valid bounds.
+// setScroll updates the scroll position, clamping to valid bounds. ctx may
+// be nil.
 func setScroll(w *Widget, ctx widget.Context, rawX, rawY float32) {
 	newX := clampScroll(rawX, w.contentSize.Width, w.viewportSize.Width)
 	newY := clampScroll(rawY, w.contentSize.Height, w.viewportSize.Height)
@@ -329,7 +330,9 @@ func setScroll(w *Widget, ctx widget.Context, rawX, rawY float32) {
 	}
 
 	w.SetNeedsRedraw(true)
-	ctx.InvalidateRect(w.Bounds())
+	if ctx != nil { // nil for an action asked by assistive technology
+		ctx.InvalidateRect(w.Bounds())
+	}
 }
 
 // Gesture-based scroll helpers removed: ScrollView does not implement

@@ -72,6 +72,7 @@ type BoxWidget struct {
 	crossAlignSet      bool // a row without it stretches
 	wrap, hug          bool
 	kind               boxKind
+	cellWidth          float32                // preferred minimum for an adaptive grid, zero for fixed columns
 	columns            int                    // of a grid
 	arc                arc                    // of a circle
 	problems           []widget.LayoutProblem // of the last layout
@@ -344,7 +345,19 @@ func (b *BoxWidget) Style() BoxStyle {
 // Layout calculates the box size by laying out children in the resolved
 // direction (vertical or horizontal) with padding, gap and alignment, then
 // constraining the result.
+//
+// In a right-to-left layout ([widget.LayoutDirectionOf]) the children are
+// mirrored: the first child of a row is at its right, and so are start
+// alignment, left padding and the left anchors of a stack.
 func (b *BoxWidget) Layout(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
+	size := b.layoutChildren(ctx, constraints)
+	if widget.LayoutDirectionOf(ctx) == widget.RightToLeft {
+		b.mirrorChildren(size.Width)
+	}
+	return size
+}
+
+func (b *BoxWidget) layoutChildren(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
 	switch b.kind {
 	case kindStack:
 		return b.layoutStack(ctx, constraints)
@@ -357,6 +370,19 @@ func (b *BoxWidget) Layout(ctx widget.Context, constraints geometry.Constraints)
 		return b.layoutCircle(ctx, constraints)
 	}
 	return b.layoutFlex(ctx, constraints, axis(b.ResolvedDirection() == DirectionHorizontal))
+}
+
+// mirrorChildren moves each child that the layout just placed to where its
+// mirror image is in a box of the given width.
+func (b *BoxWidget) mirrorChildren(width float32) {
+	for _, w := range shown(b.Children()) {
+		bw, ok := w.(interface{ Bounds() geometry.Rect })
+		if !ok {
+			continue
+		}
+		r := bw.Bounds()
+		setBounds(w, geometry.FromPointSize(geometry.Pt(width-r.Max.X, r.Min.Y), r.Size()))
+	}
 }
 
 // Draw renders the box background, border, shadow, and then draws all children.

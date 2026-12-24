@@ -49,6 +49,7 @@ type Widget struct {
 
 	// Interaction state.
 	hoveredIndex int
+	paintedFocus bool
 
 	// End-reached guard to avoid duplicate calls per scroll position.
 	endReachedFired bool
@@ -168,6 +169,12 @@ func (w *Widget) Layout(ctx widget.Context, constraints geometry.Constraints) ge
 	w.viewportWidth = size.Width
 	w.viewportHeight = size.Height
 
+	// Fewer items or a larger viewport can leave a stale scroll position
+	// beyond the last row. Keep selection owned by the application.
+	if bottom := max(0, w.heights.totalHeight()-size.Height); w.currentScrollY() > bottom {
+		w.setScrollY(bottom)
+	}
+
 	// Layout the internal scroll view with concrete (non-infinite) constraints.
 	svConstraints := geometry.Tight(size)
 	widget.LayoutChild(w.scroll, ctx, svConstraints)
@@ -184,6 +191,13 @@ func (*Widget) LayoutFlex(bool) widget.Flex {
 func (w *Widget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if !w.IsVisible() {
 		return
+	}
+
+	// A row has its own repaint boundary. Invalidate it here, outside the
+	// focus manager's lock, when keyboard focus moves between controls.
+	if focused := w.IsFocused(); w.paintedFocus != focused {
+		w.paintedFocus = focused
+		w.markItemDirty(w.cfg.ResolvedSelectedIndex())
 	}
 
 	bounds := w.Bounds()
@@ -470,3 +484,13 @@ var (
 	_ a11y.Accessible      = (*Widget)(nil)
 	_ gesture.GestureAware = (*Widget)(nil)
 )
+
+// ItemBounds returns a row's rectangle in viewport coordinates after layout,
+// before clipping. An invalid index has empty bounds.
+func (w *Widget) ItemBounds(index int) geometry.Rect {
+	if index < 0 || index >= w.heights.count {
+		return geometry.Rect{}
+	}
+	return geometry.NewRect(0, w.heights.offsetAt(index)-w.currentScrollY(),
+		max(0, w.viewportWidth-w.scroll.ScrollbarInset()), w.heights.heightAt(index))
+}

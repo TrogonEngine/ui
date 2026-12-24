@@ -53,21 +53,25 @@ func TestWhen_Format(t *testing.T) {
 
 func TestWhen_Mistakes(t *testing.T) {
 	for src, want := range map[string]string{
-		`Row { when width { gap: 8 } }`:                       "1:18: expected < or > after width, found {",
-		`Row { when size < 3 { gap: 8 } }`:                    "1:12: when takes width, height, portrait or landscape, not size",
-		`Row { when width < fill { gap: 8 } }`:                "1:20: width is compared with a number, such as 600",
-		`Row { when portrait { Text {} } }`:                   "1:23: when has only values, such as gap: 8; for other widgets give them visible",
-		`Row { when portrait { property a: 1 } }`:             "1:23: a property is declared outside of when",
-		`Row { when portrait { id: a } }`:                     "1:23: a widget has the same id at all sizes",
-		`Row { when portrait { gap: 8`:                        "1:7: when has no closing }",
-		`Row { when width < 600 { gpa: 8 } }`:                 "1:26: Row has no property gpa, did you mean gap?",
-		`Row { when height >= 900 { gap: wide } }`:            "1:33: gap takes a number, not wide",
-		`Row { when portrait { gap: 8; gap: 9 } }`:            "1:31: gap is set twice",
-		`Row { width: -5% }`:                                  "1:16: expected ; or a new line, found %",
-		`Row { gap: 5% }`:                                     "1:12: gap takes a number, not 5%",
-		`Column { Card { when width < 600 { title: 3 } } }`:   "1:43: text takes a text, not 3",
-		`Column { Card { when width < 600 { titel: "x" } } }`: "1:36: Card has no property titel, did you mean title?",
-		`Column { Narrow {} }`:                                "Narrow.screen:1:34: gap takes a number, not wide",
+		`Row { when width { gap: 8 } }`:                        "1:18: expected < or > after width, found {",
+		`Row { when size < 3 { gap: 8 } }`:                     "1:12: when takes width, height, portrait or landscape, not size",
+		`Row { when width < fill { gap: 8 } }`:                 "1:20: width is compared with a number, such as 600",
+		`Row { when portrait { Text {} } }`:                    "1:23: when has only values, such as gap: 8; for other widgets give them visible",
+		`Row { when portrait { property a: 1 } }`:              "1:23: a property is declared outside of when",
+		`Row { when portrait { id: a } }`:                      "1:23: a widget has the same id at all sizes",
+		`Row { when portrait { gap: 8`:                         "1:7: when has no closing }",
+		`Row { when width < 600 { gpa: 8 } }`:                  "1:26: Row has no property gpa, did you mean gap?",
+		`Row { when width < 400 and height < 400 { gpa: 8 } }`: "Row has no property gpa",
+		`Row { when width > 900 and portrait { gpa: 8 } }`:     "Row has no property gpa",
+		`Row { when height > 1500 and landscape { gpa: 8 } }`:  "Row has no property gpa",
+		`Row { when width > 5.2 and width < 5.3 { gpa: 8 } }`:  "Row has no property gpa",
+		`Row { when height >= 900 { gap: wide } }`:             "1:33: gap takes a number, not wide",
+		`Row { when portrait { gap: 8; gap: 9 } }`:             "1:31: gap is set twice",
+		`Row { width: -5% }`:                                   "1:16: expected ; or a new line, found %",
+		`Row { gap: 5% }`:                                      "1:12: gap takes a number, not 5%",
+		`Column { Card { when width < 600 { title: 3 } } }`:    "1:43: text takes a text, not 3",
+		`Column { Card { when width < 600 { titel: "x" } } }`:  "1:36: Card has no property titel, did you mean title?",
+		`Column { Narrow {} }`:                                 "Narrow.screen:1:34: gap takes a number, not wide",
 	} {
 		files := fstest.MapFS{"a.screen": {Data: []byte(src)},
 			"Card.screen":   {Data: []byte(`Text { property title: "Card"; text: title }`)},
@@ -143,6 +147,31 @@ func TestScreen_Adapts(t *testing.T) {
 	at(390, 700)
 	if s.View() == wide || len(s.views) != 3 {
 		t.Error("both blocks apply, and the view is another one")
+	}
+}
+
+func TestScreen_ResizeReportsChangedForm(t *testing.T) {
+	form := &fstest.MapFile{Data: []byte("Text {}")}
+	files := fstest.MapFS{
+		"a.screen":    {Data: []byte("Row { when width < 500 { gap: 5 }; Card {} }")},
+		"Card.screen": form,
+	}
+	s := Open("a.screen", Options{Files: files})
+	if s.Err() != nil {
+		t.Fatal(s.Err())
+	}
+	old := s.View()
+	var reported error
+	s.OnLoad = func(err error) { reported = err }
+	form.Data = []byte("Text { unknown: 2 }")
+	s.suit(nil, geometry.Sz(300, 300))
+	if s.Err() == nil || reported == nil || s.View() != old {
+		t.Fatal("invalid form was not reported or replaced a working view")
+	}
+	form.Data = []byte("Text {}")
+	s.suit(nil, geometry.Sz(300, 300))
+	if s.Err() != nil || reported != nil || s.View() == old {
+		t.Fatal("corrected form did not resize successfully")
 	}
 }
 

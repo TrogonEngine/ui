@@ -15,12 +15,16 @@ import (
 // The widget does NOT draw itself — the Painter.PaintHeader handles all
 // header rendering (background, arrow, text). This widget exists solely
 // for dirty tracking and screen origin stamping.
+//
+// It is also the button a screen reader reads and presses to expand or
+// collapse the section.
 type headerTextWidget struct {
 	widget.WidgetBase
+	owner *Widget
 }
 
-func newHeaderTextWidget() *headerTextWidget {
-	w := &headerTextWidget{}
+func newHeaderTextWidget(owner *Widget) *headerTextWidget {
+	w := &headerTextWidget{owner: owner}
 	w.SetVisible(true)
 	w.SetEnabled(true)
 	return w

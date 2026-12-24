@@ -59,13 +59,40 @@ const (
 	End
 )
 
-// Text describes a face for the host's text shaper.
+// Text describes a face and a paragraph for the host's text shaper.
 type Text struct {
 	Color color.NRGBA
 	Size  float64
 	Bold  bool
 	Align Align
 	Line  float64 // line height as a multiple of Size, 0 for the font's own
+
+	// Family is a font family the host registered, such as a game's own
+	// font; "" is the host's default.
+	Family string
+	// Weight is the CSS weight, 1 to 1000. It wins over Bold; 0 leaves the
+	// weight to Bold.
+	Weight int
+	Italic bool
+	// Wrap breaks lines wider than the box at its width. Without it lines
+	// break only at newlines.
+	Wrap bool
+	// MaxLines keeps the first lines, 0 all. Ellipsis ends the last one in
+	// "…" when text was dropped or does not fit.
+	MaxLines int
+	Ellipsis bool
+}
+
+// FontWeight returns the CSS weight to shape the text with: Weight, or else
+// 700 for Bold and 400.
+func (t Text) FontWeight() int {
+	switch {
+	case t.Weight > 0:
+		return min(t.Weight, 1000)
+	case t.Bold:
+		return 700
+	}
+	return 400
 }
 
 // Style is a resolved control appearance in logical units until scaled.

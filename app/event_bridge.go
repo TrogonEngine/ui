@@ -26,6 +26,10 @@ type eventBridgeState struct {
 	// and modified clicks would not be expressible.
 	mods event.Modifiers
 
+	// heldKey is the key that the platform repeats while it stays down: the
+	// last one pressed, apart from modifiers. KeyUnknown is none.
+	heldKey gpucontext.Key
+
 	// mouseInsideWindow is true when the mouse pointer is known to be
 	// inside the window's client area. Set by PointerEnter and legacy
 	// OnMouseMove (with bounds check). Cleared by PointerLeave, focus
@@ -140,7 +144,7 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 		})
 	}
 
-	attachKeyboardBridge(es, w, &st.mods)
+	attachKeyboardBridge(es, w, st)
 	attachScrollBridge(es, w, st)
 
 	es.OnResize(func(width, height int) {
@@ -152,6 +156,7 @@ func attachEventBridge(es gpucontext.EventSource, w *Window) {
 		// the next ordinary click into a modified one: the release happened
 		// somewhere else and this window never saw it.
 		st.mods = event.ModNone
+		st.heldKey = gpucontext.KeyUnknown
 		if !focused {
 			// The cursor may leave the window while focus is switching to
 			// another application. Without a PointerLeave, the bridge
@@ -244,7 +249,7 @@ func attachScrollBridge(es gpucontext.EventSource, w *Window, st *eventBridgeSta
 }
 
 // attachKeyboardBridge wires keyboard and text input callbacks.
-func attachKeyboardBridge(es gpucontext.EventSource, w *Window, mods *event.Modifiers) {
+func attachKeyboardBridge(es gpucontext.EventSource, w *Window, st *eventBridgeState) {
 	es.OnKeyPress(func(ke gpucontext.KeyEvent) {
 		uiKey := translateKey(ke.Key)
 		uiMods := translateModifiers(ke.Mods)
@@ -252,16 +257,29 @@ func attachKeyboardBridge(es gpucontext.EventSource, w *Window, mods *event.Modi
 		// alone reports no Shift. Fold the key itself in, or holding a modifier
 		// and clicking — with no other key in between, which is the whole
 		// gesture — would leave the state empty.
-		*mods = uiMods | modifierForKey(uiKey)
+		st.mods = uiMods | modifierForKey(uiKey)
+		// The platform repeats a held key as more presses, with no release in
+		// between. Only the last key pressed repeats, so one whose release was
+		// lost counts as held no longer than until the next key.
+		kind := event.KeyPress
+		switch {
+		case modifierForKey(uiKey) != event.ModNone:
+		case ke.Key != gpucontext.KeyUnknown && ke.Key == st.heldKey:
+			kind = event.KeyRepeat
+		default:
+			st.heldKey = ke.Key
+		}
 		// Rune=0: character input is delivered separately via OnTextInput.
 		// KeyPress only carries the key code for navigation (arrows, Tab,
-		// Backspace, etc.) and modifier detection (Ctrl+C, etc.).
+		// Backspace, etc.), modifier detection (Ctrl+C, etc.) and the layout
+		// text of the physical key.
 		e := event.NewKeyEvent(
-			event.KeyPress,
+			kind,
 			uiKey,
 			0,
 			uiMods,
 		)
+		e.LayoutText = ke.LayoutText
 		w.HandleEvent(e)
 	})
 
@@ -269,7 +287,10 @@ func attachKeyboardBridge(es gpucontext.EventSource, w *Window, mods *event.Modi
 		uiKey := translateKey(ke.Key)
 		uiMods := translateModifiers(ke.Mods)
 		// Releasing a modifier clears it: the reported state still contains it.
-		*mods = uiMods &^ modifierForKey(uiKey)
+		st.mods = uiMods &^ modifierForKey(uiKey)
+		if ke.Key == st.heldKey {
+			st.heldKey = gpucontext.KeyUnknown
+		}
 		e := event.NewKeyEvent(
 			event.KeyRelease,
 			uiKey,

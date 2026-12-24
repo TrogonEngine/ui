@@ -151,3 +151,32 @@ func TestFormWithAnotherLook(t *testing.T) {
 		u.CloseAll()
 	}
 }
+
+func TestChoiceFocus(t *testing.T) {
+	w := start(t)
+	w.o.Files = Files(fstest.MapFS{"choices.screen": {Data: []byte(`Column {
+		ListView { id: rows; items: ["A","B"]; selected: 0; width: 240; height: 80 }
+		GridView { id: tiles; items: ["A","B"]; selected: 0; width: 240; height: 80 }
+	}`)}})
+	if err := w.Open("choices"); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"rows", "tiles"}
+	for _, focused := range ids {
+		if !w.Focus(focused) {
+			t.Fatal(focused)
+		}
+		img, _ := w.Image()
+		for _, id := range ids {
+			b := w.Screen("choices").View().Widget(id).(interface{ ScreenBounds() geometry.Rect }).ScreenBounds()
+			pt := b.Min.Add(geometry.Pt(1, 18))
+			want := mint
+			if id == focused {
+				want = amber
+			}
+			if !is(img, pt, want) {
+				t.Errorf("focus %s, %s at %v has %v, want %v", focused, id, pt, img.RGBAAt(int(pt.X), int(pt.Y)), want)
+			}
+		}
+	}
+}

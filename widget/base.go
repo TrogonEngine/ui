@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/trogonengine/ui/geometry"
@@ -238,18 +239,19 @@ func (w *WidgetBase) SetParent(parent Widget) {
 
 // Children returns the widget's child widgets.
 //
-// Returns nil for leaf widgets with no children.
-// The returned slice should not be modified by the caller.
+// Returns nil for leaf widgets with no children. The slice is shared and must
+// not be modified, but it is a snapshot: adding, removing or moving children
+// later does not change a slice returned before. That keeps walks over the
+// tree, which run every frame, free of copies.
 func (w *WidgetBase) Children() []Widget {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	if len(w.children) == 0 {
 		return nil
 	}
-	// Return a copy to prevent modification
-	result := make([]Widget, len(w.children))
-	copy(result, w.children)
-	return result
+	// A full slice expression: appending to it copies instead of writing
+	// into the space after the children.
+	return w.children[:len(w.children):len(w.children)]
 }
 
 // ChildCount returns the number of child widgets.
@@ -362,12 +364,12 @@ func (w *WidgetBase) InsertChild(index int, child Widget) {
 	if index < 0 {
 		index = 0
 	}
+	// Slices given out by Children must not change: insert into a copy.
+	// Appending is fine, as those slices end before the new child.
 	if index >= len(w.children) {
 		w.children = append(w.children, child)
 	} else {
-		w.children = append(w.children, nil)
-		copy(w.children[index+1:], w.children[index:])
-		w.children[index] = child
+		w.children = slices.Insert(slices.Clip(w.children), index, child)
 	}
 	w.mu.Unlock()
 	w.attachChild(child)
@@ -393,19 +395,16 @@ func (w *WidgetBase) MoveChild(from, to int) bool {
 		w.mu.Unlock()
 		return true
 	}
-	child := w.children[from]
-	// Remove at from.
-	copy(w.children[from:], w.children[from+1:])
-	w.children[n-1] = nil
-	w.children = w.children[:n-1]
-	// Insert at to.
-	if to >= len(w.children) {
-		w.children = append(w.children, child)
+	// Slices given out by Children must not change: move in a copy.
+	children := slices.Clone(w.children)
+	child := children[from]
+	if from < to {
+		copy(children[from:to], children[from+1:to+1])
 	} else {
-		w.children = append(w.children, nil)
-		copy(w.children[to+1:], w.children[to:])
-		w.children[to] = child
+		copy(children[to+1:from+1], children[to:from])
 	}
+	children[to] = child
+	w.children = children
 	w.mu.Unlock()
 	w.afterChildMutation()
 	return true
@@ -452,9 +451,8 @@ func (w *WidgetBase) detachChildAt(index int) Widget {
 	}
 	child := w.children[index]
 	ctx := w.ctx
-	copy(w.children[index:], w.children[index+1:])
-	w.children[len(w.children)-1] = nil // Clear reference for GC
-	w.children = w.children[:len(w.children)-1]
+	// Slices given out by Children must not change: remove from a copy.
+	w.children = slices.Delete(slices.Clone(w.children), index, index+1)
 	w.mu.Unlock()
 
 	if child != nil {

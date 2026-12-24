@@ -245,7 +245,7 @@ func cast(dst *image.RGBA, b, clip image.Rectangle, r float64, s Shadow) {
 	hidden := grow(b, -int(math.Ceil(r)))
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		for x := area.Min.X; x < area.Max.X; x++ {
-			if x == hidden.Min.X && y >= hidden.Min.Y && y < hidden.Max.Y {
+			if x == hidden.Min.X && !hidden.Empty() && y >= hidden.Min.Y && y < hidden.Max.Y {
 				x = hidden.Max.X - 1 // under the box
 				continue
 			}

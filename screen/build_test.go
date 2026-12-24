@@ -70,6 +70,8 @@ func TestMistakes(t *testing.T) {
 		{`List { items: player.rows; Shadow { } }`, "a.screen:1:28: Shadow is an effect, and stands only inside a Text or a Button"},
 		{`Text { Effects { Glow { }; Button { } } }`, "a.screen:1:28: Effects takes only effects inside, such as Shadow, and Button is a widget"},
 		{`Text { Bar { hp: 1 } }`, "a.screen:1:8: Text takes only effects inside, such as Shadow, and Bar is a widget"},
+		{`Text { weight: 1200 }`, "a.screen:1:16: weight is from 1 to 1000, such as 400 for regular and 700 for bold"},
+		{`Text { wrap: 1 }`, "a.screen:1:14: wrap takes true or false, not 1"},
 		{`Text { Shadw { } }`, "a.screen:1:8: there is no widget Shadw, did you mean Shadow?"},
 		{`Text { Shadow { width: 3 } }`, "a.screen:1:17: Shadow has no property width"},
 		{`Text { Shadow { id: a } }`, "a.screen:1:17: Shadow has no property id"},
@@ -243,8 +245,14 @@ func TestEveryWidgetDraws(t *testing.T) {
 				src := typ.Name + " { "
 				need := map[string]string{"Icon": `name: "close"`, "Image": `source: "p.png"`, "Shape": `path: "M0 0 H9 V9 Z"`}[typ.Name]
 				switch {
-				case p.Name == "columns", p.Name == "seed", p.Name == "count", p.Name == "segments":
+				case p.Name == "selected" && p.Kind == KindNumber:
+					value = "0"
+				case p.Name == "minCellWidth", p.Name == "cellWidth", p.Name == "cellHeight", p.Name == "rowHeight":
+					value = "32"
+				case p.Name == "maxColumns", p.Name == "columns", p.Name == "seed", p.Name == "count", p.Name == "segments":
 					value = "3"
+				case p.Name == "weight" && typ.Name == "Text":
+					value = "600"
 				case typ.IsLook() && p.Kind == KindNumber && p.Name != "scale":
 					for _, o := range typ.TextLook().Options {
 						if o.Name == p.Name {
@@ -257,6 +265,9 @@ func TestEveryWidgetDraws(t *testing.T) {
 					src += `mirror: ["#fff"]; `
 				case p.Name == "name":
 					value = `"close"`
+				case p.Name == iconsProp:
+					src += `items: ["One","Two","Three"]; cellHeight: 80; `
+					value = `["p.png", "", "p.png"]`
 				case p.Name == "source":
 					value = `"p.png"`
 				case p.Name == "path":
@@ -273,7 +284,12 @@ func TestEveryWidgetDraws(t *testing.T) {
 				case EffectChildren:
 					src += `; Shadow { y: 2 }`
 				}
-				files := folder("a.screen", src+" }")
+				src += " }"
+				switch p.Name {
+				case "xTarget", "yTarget", "xAlign", "yAlign":
+					src = "Relative { Text { id: me }; " + src + " }"
+				}
+				files := folder("a.screen", src)
 				files["p.png"] = &fstest.MapFile{Data: pic.Bytes()}
 				v, err := Load("a.screen", Options{Files: files, Data: Data{Preview: true}})
 				if err != nil {

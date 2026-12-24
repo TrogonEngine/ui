@@ -2,6 +2,7 @@ package textfield
 
 import (
 	"github.com/trogonengine/ui/event"
+	"github.com/trogonengine/ui/internal/grapheme"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -133,10 +134,12 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 		}
 	}
 	switch e.Key {
-	case event.KeyLeft:
+	case event.KeyLeft, event.KeyRight:
+		// A left arrow advances in an RTL paragraph, a right arrow in LTR.
+		if (e.Key == event.KeyRight) != w.readsRight() {
+			return handleArrowRight(w, ctx, shift, ctrl)
+		}
 		return handleArrowLeft(w, ctx, shift, ctrl)
-	case event.KeyRight:
-		return handleArrowRight(w, ctx, shift, ctrl)
 	case event.KeyHome:
 		return handleHome(w, ctx, shift)
 	case event.KeyEnd:
@@ -146,7 +149,7 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 	case event.KeyDelete:
 		return handleDelete(w, ctx)
 	case event.KeyEnter, event.KeyNumpadEnter:
-		return handleEnter(w)
+		return handleEnter(w, e)
 	case event.KeyTab:
 		return false // Let tab propagate for focus navigation
 	default:
@@ -190,14 +193,9 @@ func handleCut(w *Widget, ctx widget.Context) bool {
 
 // handlePaste inserts clipboard text at the cursor position.
 func handlePaste(w *Widget, ctx widget.Context) bool {
-	text := w.sel.pasteFromClipboard()
-	if text == "" {
-		return true
+	if w.paste(w.sel.pasteFromClipboard()) {
+		ctx.InvalidateRect(w.Bounds())
 	}
-
-	w.deleteSelection()
-	w.insertText(text)
-	w.notifyChange(ctx)
 	return true
 }
 
@@ -212,7 +210,7 @@ func handleArrowLeft(w *Widget, ctx widget.Context, shift, ctrl bool) bool {
 			start, _ := w.sel.OrderedRange()
 			newPos = start
 		} else {
-			newPos = clampPos(w.sel.cursor-1, len(runes))
+			newPos = grapheme.Prev(runes, w.sel.cursor)
 		}
 	}
 
@@ -238,7 +236,7 @@ func handleArrowRight(w *Widget, ctx widget.Context, shift, ctrl bool) bool {
 			_, end := w.sel.OrderedRange()
 			newPos = end
 		} else {
-			newPos = clampPos(w.sel.cursor+1, len(runes))
+			newPos = grapheme.Next(runes, w.sel.cursor)
 		}
 	}
 
@@ -293,12 +291,13 @@ func handleBackspace(w *Widget, ctx widget.Context) bool {
 	}
 
 	runes := w.textRunes()
-	pos := w.sel.cursor
-	newRunes := make([]rune, 0, len(runes)-1)
-	newRunes = append(newRunes, runes[:pos-1]...)
+	pos := min(w.sel.cursor, len(runes))
+	from := grapheme.Prev(runes, pos)
+	newRunes := make([]rune, 0, len(runes)-(pos-from))
+	newRunes = append(newRunes, runes[:from]...)
 	newRunes = append(newRunes, runes[pos:]...)
 	w.setText(string(newRunes))
-	w.sel.SetCursor(pos - 1)
+	w.sel.SetCursor(from)
 	w.notifyChange(ctx)
 	return true
 }
@@ -317,16 +316,20 @@ func handleDelete(w *Widget, ctx widget.Context) bool {
 	}
 
 	pos := w.sel.cursor
-	newRunes := make([]rune, 0, len(runes)-1)
+	to := grapheme.Next(runes, pos)
+	newRunes := make([]rune, 0, len(runes)-(to-pos))
 	newRunes = append(newRunes, runes[:pos]...)
-	newRunes = append(newRunes, runes[pos+1:]...)
+	newRunes = append(newRunes, runes[to:]...)
 	w.setText(string(newRunes))
 	w.notifyChange(ctx)
 	return true
 }
 
 // handleEnter submits the text field value.
-func handleEnter(w *Widget) bool {
+func handleEnter(w *Widget, e *event.KeyEvent) bool {
+	if e.IsRepeat() {
+		return true
+	}
 	// Invalid input remains editable. A correction still belongs to the
 	// same edit until the user leaves the field.
 	text := w.resolvedText()
@@ -347,7 +350,7 @@ func handleCharInput(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 
 	r := e.Rune
 	// Filter out control characters.
-	if r < ' ' {
+	if r < ' ' || r == 0x7f {
 		return false
 	}
 

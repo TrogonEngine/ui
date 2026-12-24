@@ -374,7 +374,7 @@ func (s *surfaceWidget) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bo
 
 	switch e.Key {
 	case event.KeyEscape:
-		if d.cfg.escToClose {
+		if d.cfg.escToClose && !e.IsRepeat() {
 			d.doClose(ctx)
 		}
 		return true
@@ -384,6 +384,9 @@ func (s *surfaceWidget) handleKeyEvent(ctx widget.Context, e *event.KeyEvent) bo
 		return true
 
 	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // still held from the press that did it
+		}
 		if s.focusIndex >= 0 && s.focusIndex < len(d.cfg.actions) {
 			action := d.cfg.actions[s.focusIndex]
 			if action.OnClick != nil {

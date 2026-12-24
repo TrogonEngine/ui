@@ -1,24 +1,9 @@
 # Trogon UI
 
-TrogonEngine’s fork of [gogpu/ui](https://github.com/gogpu/ui) provides desktop widgets, layout and GPU rendering in Go. For Studio and game controls, use the standalone [style module](style/). It draws to RGBA images without a window.
+Desktop widgets, layout and GPU rendering in Go. Studio and the game screens of Waterworks are built with it.
 
-## Run the gallery
+**Requirements:** Go 1.27 or newer
 
-From this checkout with Go 1.27 or later, run the [gallery](examples/gallery/) to compare Material 3, DevTools, Fluent and Cupertino themes.
+[Get started](QUICKSTART.md#install)
 
-```sh
-go run ./examples/gallery
-go test ./...
-go -C style test ./...
-```
-
-## Use the fork
-
-Run `go get github.com/trogonengine/ui@main` and import packages under `github.com/trogonengine/ui`. No `replace` lines are needed.
-
-- Start with the [hello example](examples/hello/) or the [docking demo](examples/ide/).
-- Render without a window using [offscreen](offscreen/). Select a theme explicitly.
-- Write layouts in [screen files](docs/SCREENS.md), with a visual editor and reload on save.
-- See [architecture](docs/ARCHITECTURE.md) and [custom widgets and themes](docs/EXTENSIONS.md).
-
-[MIT license](LICENSE) · Andrey Kolkov and GoGPU Contributors
+[All modules](https://trogonengine.github.io/docs/modules/) · [Changelog](https://trogonengine.github.io/docs/changelogs/ui/)

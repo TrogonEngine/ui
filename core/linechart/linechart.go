@@ -35,6 +35,7 @@ type config struct {
 	gridColor  widget.Color
 	background widget.Color
 	painter    Painter
+	a11yLabel  string
 
 	// Signal bindings (4-level priority: ReadonlySignal > Signal > Fn > Static).
 	series               []Series
@@ -131,6 +132,13 @@ func GridColor(color widget.Color) Option {
 func BackgroundColor(color widget.Color) Option {
 	return func(c *config) {
 		c.background = color
+	}
+}
+
+// A11yLabel sets what a screen reader calls the chart, such as its title.
+func A11yLabel(label string) Option {
+	return func(c *config) {
+		c.a11yLabel = label
 	}
 }
 
@@ -389,15 +397,7 @@ func (w *Widget) buildPaintState(bounds geometry.Rect) PaintState {
 		Background: w.cfg.background,
 	}
 
-	// Prefer signal-based series over local mutable state.
-	if w.cfg.readonlySeriesSignal != nil || w.cfg.seriesSignal != nil || w.cfg.seriesFn != nil {
-		cs.Series = w.cfg.resolvedSeries()
-	} else {
-		w.mu.Lock()
-		cs.Series = make([]Series, len(w.series))
-		copy(cs.Series, w.series)
-		w.mu.Unlock()
-	}
+	cs.Series = w.currentSeries()
 
 	// Pre-compute plot geometry (ADR-034 Phase 4).
 	cs.PlotArea = computePlotArea(bounds, cs.ShowLabels)
@@ -405,6 +405,19 @@ func (w *Widget) buildPaintState(bounds geometry.Rect) PaintState {
 	cs.SeriesLines = w.computeSeriesLines(cs.PlotArea, cs.Series, cs.YMin, cs.YMax)
 
 	return cs
+}
+
+// currentSeries returns the series to show, preferring signal-based series
+// over local mutable state.
+func (w *Widget) currentSeries() []Series {
+	if w.cfg.readonlySeriesSignal != nil || w.cfg.seriesSignal != nil || w.cfg.seriesFn != nil {
+		return w.cfg.resolvedSeries()
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	series := make([]Series, len(w.series))
+	copy(series, w.series)
+	return series
 }
 
 // computeGridLines pre-computes Y grid line positions and labels.

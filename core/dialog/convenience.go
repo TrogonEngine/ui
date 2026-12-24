@@ -1,5 +1,7 @@
 package dialog
 
+import "github.com/trogonengine/ui/primitives"
+
 // alertOKLabel is the default button label for alert dialogs.
 const alertOKLabel = "OK"
 
@@ -16,9 +18,10 @@ const confirmCancelLabel = "Cancel"
 //
 //	d := dialog.Alert("Error", "File not found.", func() { log.Println("dismissed") })
 //	d.Show(ctx)
-func Alert(title, message string, onOK func()) *Widget {
+func Alert(title, text string, onOK func()) *Widget {
 	return New(
 		Title(title),
+		message(text),
 		Actions(Action{
 			Label:   alertOKLabel,
 			OnClick: onOK,
@@ -42,9 +45,10 @@ func Alert(title, message string, onOK func()) *Widget {
 //	    func() { deleteItem() },
 //	)
 //	d.Show(ctx)
-func Confirm(title, message string, onCancel, onConfirm func()) *Widget {
+func Confirm(title, text string, onCancel, onConfirm func()) *Widget {
 	return New(
 		Title(title),
+		message(text),
 		Actions(
 			Action{
 				Label:   confirmCancelLabel,
@@ -60,4 +64,13 @@ func Confirm(title, message string, onCancel, onConfirm func()) *Widget {
 		),
 		OnClose(onCancel),
 	)
+}
+
+// message shows text in the content area, or nothing when it is empty.
+func message(text string) Option {
+	return func(c *config) {
+		if text != "" {
+			c.content = primitives.Text(text)
+		}
+	}
 }

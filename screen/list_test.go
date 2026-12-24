@@ -92,7 +92,7 @@ func TestListMistakes(t *testing.T) {
 		`List { items: app.items; Button { action: item.ran } }`:  "there is no action item.ran, did you mean item.run?",
 		`List { items: app.none; Text { txt: "a" } }`:             "Text has no property txt, did you mean text?",
 		`List { items: app.none; Text { text: item.any } }`:       "",
-		`List { items: app.two; Text { text: "a"; align: end } }`: "align takes one of left, center, right, not end",
+		`List { items: app.two; Text { text: "a"; align: top } }`: "align takes one of left, center, right, start, end, not top",
 		`List { items: app.name; Text { text: "a" } }`:            "app.name is a string",
 		`List { items: ["a"]; Text { text: "a" } }`:               "items takes the name of a list of items",
 		`List { items: app.items }`:                               "List needs one widget inside",
@@ -160,5 +160,51 @@ func press(a *app.App, w widget.Focusable) {
 	a.Window().Context().RequestFocus(w.(widget.Widget))
 	for _, kind := range []event.KeyEventType{event.KeyPress, event.KeyRelease} {
 		a.HandleEvent(event.NewKeyEvent(kind, event.KeyEnter, 0, event.ModNone))
+	}
+}
+
+// A List keeps the rows of items that are the same, also where they moved,
+// and their actions are those of the new items.
+func TestListKeepsRows(t *testing.T) {
+	used := ""
+	row := func(name, use string) map[string]any {
+		return map[string]any{"name": name, "use": func() { used = use }}
+	}
+	items := state.NewSignal(Items{row("a", "a1"), row("b", "b1"), row("c", "c1")})
+	f, err := Parse("a.screen", `List { items: app.items; Row { Text { text: item.name }; Button { text: "Use"; action: item.use } } }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := Build("a.screen", f, Options{Data: Data{Values: map[string]any{"app.items": items}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := app.New()
+	a.SetRoot(v.Root)
+	a.Frame()
+	before := all[*primitives.TextWidget](v.Root)
+
+	items.Set(Items{row("a", "a2"), row("x", "x2"), row("c", "c2")})
+	a.Frame()
+	now := all[*primitives.TextWidget](v.Root)
+	if got := texts(v.Root); got != "a x c" {
+		t.Fatalf("shows %q", got)
+	}
+	if now[0] != before[0] || now[1] == before[1] || now[2] != before[2] {
+		t.Error("the rows of a and c were made anew, or that of x was not")
+	}
+	press(a, all[*button.Widget](v.Root)[0])
+	if used != "a2" {
+		t.Errorf("the kept row did the action of its old item: %q", used)
+	}
+
+	items.Set(Items{row("c", "c3"), row("a", "a3")})
+	a.Frame()
+	if got, moved := texts(v.Root), all[*primitives.TextWidget](v.Root); got != "c a" || moved[0] != before[2] || moved[1] != before[0] {
+		t.Errorf("after moving it shows %q, kept %v", got, moved[0] == before[2] && moved[1] == before[0])
+	}
+	press(a, all[*button.Widget](v.Root)[0])
+	if used != "c3" {
+		t.Errorf("the moved row did %q", used)
 	}
 }

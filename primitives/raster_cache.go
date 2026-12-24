@@ -6,9 +6,14 @@ package primitives
 // and the content is complex enough (tag count > minComplexity) and large
 // enough (area >= minArea), the boundary is promoted to "stable" status.
 //
-// Stable boundaries indicate to the compositor that these display lists rarely
-// change and are candidates for GPU texture caching (Phase 4: actual texture
-// promotion when gg exposes DrawGPUTexture through the Canvas interface).
+// A stable boundary's display list rarely changes. When the window is drawn
+// on the GPU, the boundary rasterizes it once into a texture of the window's
+// raster cache (internal/rastercache), sized to its bounds at the device
+// scale, and draws that texture instead of replaying the display list until
+// it is invalidated. The cache holds textures within a memory budget and
+// takes the least recently drawn away when it runs out; the boundary then
+// replays its display list again. Without the GPU (offscreen, software
+// canvases), stable boundaries replay as before.
 //
 // This follows the Flutter RasterCache pattern (raster_cache.cc):
 //   - Track consecutive cache hits per boundary
@@ -64,7 +69,7 @@ type RasterCacheStats struct {
 
 	// IsStable is true when the boundary has been promoted to stable status
 	// (consecutiveHits >= threshold, complexity and area qualifiers met).
-	// Stable boundaries are candidates for GPU texture caching.
+	// Stable boundaries draw a texture of the raster cache on the GPU.
 	IsStable bool
 
 	// TagCount is the number of encoding tags in the cached scene.

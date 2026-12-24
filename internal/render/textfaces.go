@@ -25,6 +25,8 @@ type textFaces struct {
 	weight   font.Weight
 	slant    font.Style
 	fallback []string
+
+	dir widget.ReadingDirection // of a paragraph, for text that needs bidi
 }
 
 // textRun is a stretch of text painted in a single face.
@@ -42,8 +44,12 @@ func resolveTextFaces(style widget.TextStyle, fonts widget.TextFonts) textFaces 
 		weight:   font.Regular,
 		slant:    font.Normal,
 		fallback: fonts.Fallback,
+		dir:      style.Direction,
 	}
-	if style.Bold {
+	switch {
+	case style.Weight > 0:
+		f.weight = font.Weight(min(style.Weight, 1000))
+	case style.Bold:
 		f.weight = font.Bold
 	}
 	if style.Italic {
@@ -55,8 +61,8 @@ func resolveTextFaces(style widget.TextStyle, fonts widget.TextFonts) textFaces 
 		family = fonts.Family
 	}
 	if family == "" {
-		if !style.Italic {
-			f.face = defaultFace(style.FontSize, style.Bold)
+		if !style.Italic && (f.weight == font.Regular || f.weight == font.Bold) {
+			f.face = defaultFace(style.FontSize, f.weight == font.Bold)
 			return f
 		}
 		family = defaultFontFamily
@@ -241,9 +247,21 @@ func customShaper() bool {
 }
 
 // caretOffsets is [caretOffsets] for text that may span several faces.
+//
+// Text that is reordered for its directions has the advances of the runs it
+// is shown in, summed in the order it is written, so the last offset is still
+// the width of the line. [textFaces.runeBoxes] says where each rune went.
 func (f textFaces) caretOffsets(s string) []float32 {
 	if f.face == nil || s == "" {
 		return caretOffsets(f.face, s, float32(f.size))
+	}
+	if needsBidi(s, f.dir) {
+		boxes, _, _ := f.runeBoxes(s)
+		offsets := make([]float32, len(boxes)+1)
+		for i, b := range boxes {
+			offsets[i+1] = offsets[i] + b.Right - b.Left
+		}
+		return offsets
 	}
 	runs := f.runs(s)
 	offsets := caretOffsets(runs[0].face, runs[0].text, float32(f.size))

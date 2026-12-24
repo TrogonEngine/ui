@@ -20,9 +20,17 @@ func showValue(k screen.Kind, v screen.Value) string {
 	case v.Kind == screen.List:
 		parts := make([]string, len(v.List))
 		for i, e := range v.List {
+			// Keep the quoted form when splitting or trimming would change a label.
+			if k == screen.KindTexts && (e.Text == "" || strings.ContainsAny(e.Text, ",\n\r") || strings.TrimSpace(e.Text) != e.Text) {
+				return v.String()
+			}
 			parts[i] = e.Text
 		}
-		return strings.Join(parts, ", ")
+		shown := strings.Join(parts, ", ")
+		if k == screen.KindTexts && (shown == "" || strings.HasPrefix(shown, "{") || strings.HasPrefix(shown, "[")) {
+			return v.String() // distinguish literal labels from a binding or list
+		}
+		return shown
 	}
 	return v.Text
 }
@@ -52,15 +60,26 @@ func readValue(k screen.Kind, s string) (screen.Value, error) {
 			trimmed = "[" + trimmed + "]"
 		}
 	case screen.KindTexts:
-		v := screen.Value{Kind: screen.List}
-		for part := range strings.SplitSeq(s, ",") {
-			v.List = append(v.List, screen.StringValue(strings.TrimSpace(part)))
-		}
-		return v, nil
+		return readTexts(trimmed)
 	case screen.KindNumbers, screen.KindColors:
 		return readList(k, trimmed)
 	}
 	return screen.ParseValue(trimmed)
+}
+
+// readTexts accepts a comma-separated sequence or a quoted screen list.
+func readTexts(s string) (screen.Value, error) {
+	if rest, ok := strings.CutPrefix(s, "["); ok {
+		rest = strings.TrimSpace(rest)
+		if strings.HasPrefix(rest, `"`) || rest == "]" {
+			return screen.ParseValue(s)
+		}
+	}
+	v := screen.Value{Kind: screen.List}
+	for part := range strings.SplitSeq(s, ",") {
+		v.List = append(v.List, screen.StringValue(strings.TrimSpace(part)))
+	}
+	return v, nil
 }
 
 // readList reads numbers or colors.

@@ -6,6 +6,8 @@ import (
 	"github.com/trogonengine/ui/core/crosshair"
 	"github.com/trogonengine/ui/core/dropdown"
 	"github.com/trogonengine/ui/core/gauge"
+	"github.com/trogonengine/ui/core/gridview"
+	"github.com/trogonengine/ui/core/listview"
 	"github.com/trogonengine/ui/core/progressbar"
 	"github.com/trogonengine/ui/core/radio"
 	"github.com/trogonengine/ui/core/scrollview"
@@ -32,6 +34,8 @@ type Look struct {
 	Crosshair   crosshair.Painter
 	Dropdown    dropdown.Painter
 	Gauge       gauge.Painter
+	GridView    gridview.Painter
+	ListView    listview.Painter
 	ProgressBar progressbar.Painter
 	Radio       radio.Painter
 	ScrollView  scrollview.Painter
@@ -96,7 +100,7 @@ func ThemeLook(t *theme.Theme) *Look {
 		},
 		Text: map[string]TextStyle{
 			"display": text(y.DisplaySmall), "heading": text(y.HeadlineSmall), "title": text(y.TitleLarge),
-			"body": text(y.BodyMedium), "label": text(y.LabelLarge), "small": text(y.BodySmall), //nolint:goconst // a table
+			bodyStyle: text(y.BodyMedium), "label": text(y.LabelLarge), "small": text(y.BodySmall), //nolint:goconst // a table
 		},
 		Box: map[string]BoxStyle{
 			"panel": {Background: c.Surface, Radius: t.Radii.L, Padding: 16, Gap: 12, Shadow: 2},
@@ -120,6 +124,8 @@ func MaterialLook(t *material3.Theme) *Look {
 	l.Button = material3.ButtonPainter{Theme: t}
 	l.Checkbox = material3.CheckboxPainter{Theme: t}
 	l.Dropdown = material3.DropdownPainter{Theme: t}
+	l.ListView = material3.ListViewPainter{Theme: t}
+	l.GridView = material3.GridViewPainter{Theme: t}
 	l.ProgressBar = material3.ProgressBarPainter{Theme: t}
 	l.Radio = material3.RadioPainter{Theme: t}
 	l.ScrollView = material3.ScrollbarPainter{Theme: t}

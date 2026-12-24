@@ -18,6 +18,14 @@ const (
 
 	// TextAlignRight aligns text to the right edge.
 	TextAlignRight
+
+	// TextAlignStart aligns text to the edge where its lines begin: the left
+	// one for text that reads left to right and the right one for Arabic or
+	// Hebrew. See [TextStyle.Direction].
+	TextAlignStart
+
+	// TextAlignEnd aligns text to the edge where its lines end.
+	TextAlignEnd
 )
 
 // textAlignNames maps each TextAlign to its human-readable name.
@@ -25,6 +33,8 @@ var textAlignNames = [...]string{
 	TextAlignLeft:   "Left",
 	TextAlignCenter: "Center",
 	TextAlignRight:  "Right",
+	TextAlignStart:  "Start",
+	TextAlignEnd:    "End",
 }
 
 // unknownStr is the string representation for unknown/unrecognized values.
@@ -39,16 +49,29 @@ func (a TextAlign) String() string {
 }
 
 // Float64 returns the alignment as a float64 value for rendering backends.
-// Left=0, Center=0.5, Right=1.
+// Left=0, Center=0.5, Right=1. Start and End are those of left-to-right text;
+// see [TextAlign.Resolve].
 func (a TextAlign) Float64() float64 {
 	switch a {
 	case TextAlignCenter:
 		return 0.5
-	case TextAlignRight:
+	case TextAlignRight, TextAlignEnd:
 		return 1.0
 	default:
 		return 0.0
 	}
+}
+
+// Resolve returns the edge that Start and End are for text of a direction:
+// right to left if rtl. Other alignments are returned as they are.
+func (a TextAlign) Resolve(rtl bool) TextAlign {
+	switch {
+	case a == TextAlignStart && rtl, a == TextAlignEnd && !rtl:
+		return TextAlignRight
+	case a == TextAlignStart, a == TextAlignEnd:
+		return TextAlignLeft
+	}
+	return a
 }
 
 // Canvas provides drawing operations for widgets.
@@ -370,6 +393,10 @@ type TextStyle struct {
 	// Bold selects bold weight (700). When false, regular weight (400) is used.
 	Bold bool
 
+	// Weight is the CSS weight, 1 to 1000, of a family that has more than
+	// regular and bold. It wins over Bold; 0 leaves the weight to Bold.
+	Weight int
+
 	// Italic selects italic style. When false, normal style is used.
 	Italic bool
 
@@ -378,6 +405,12 @@ type TextStyle struct {
 
 	// Align controls horizontal text alignment within bounds.
 	Align TextAlign
+
+	// Direction is the direction of the paragraph. The zero value takes it
+	// from the first letter that has one, and is left to right if none
+	// does. It orders the parts of text that mixes directions, and
+	// says which edge [TextAlignStart] is.
+	Direction ReadingDirection
 }
 
 // StyledTextDrawer is an optional interface for canvases that support

@@ -5,7 +5,6 @@ import (
 	"image/draw"
 	_ "image/jpeg" // pictures of an Image
 	_ "image/png"
-	"math"
 	"path"
 	"strconv"
 	"strings"
@@ -29,8 +28,8 @@ import (
 
 var (
 	directions = []string{"vertical", "horizontal"} //nolint:goconst // a table
-	aligns     = []string{wordStart, wordCenter, "end", "stretch"}
-	justifies  = []string{wordStart, wordCenter, "end", "between", "around", "evenly"}
+	aligns     = []string{wordStart, wordCenter, wordEnd, "stretch"}
+	justifies  = []string{wordStart, wordCenter, wordEnd, "between", "around", "evenly"}
 	enabled    = Prop{Name: "enabled", Kind: KindBool, Live: true, Doc: "Whether the user can use it."}
 	//nolint:goconst // a table
 	textProps = []Prop{
@@ -44,7 +43,6 @@ var (
 	//nolint:goconst // a table
 	boxProps = []Prop{
 		{Name: "style", Kind: KindBoxStyle, Doc: "A container style of the look, such as panel."},
-		{Name: "padding", Kind: KindSides, Doc: "Space inside the edges."},
 		{Name: "gap", Kind: KindNumber, Doc: "Space between the children."},
 		{Name: "background", Kind: KindColor, Doc: "Fill color."},
 		{Name: "radius", Kind: KindNumber, Doc: "Radius of the corners."},
@@ -80,6 +78,12 @@ func NewLibrary() *Library {
 			New: func(a *Args) widget.Widget {
 				return line(a, primitives.HBox(a.Children...)).Wrap(a.Bool("wrap", false))
 			}},
+		{Name: "Reading", Group: "Layout", Example: `Reading { direction: rightToLeft; Row { gap: 8 } }`, Children: OneChild,
+			Doc:   "Lays its child out in a direction. Right to left mirrors it, as for Arabic or Hebrew: the first child of a row is at the right, and so are start alignment and the left padding. Left to right keeps a part of a mirrored screen as it is.",
+			Props: []Prop{{Name: "direction", Kind: KindChoice, Choices: []string{"auto", "leftToRight", "rightToLeft"}, Doc: "The default, auto, is that of the screen."}},
+			New: func(a *Args) widget.Widget {
+				return primitives.DirectionScope(choice[widget.ReadingDirection](a, "direction"), a.Children[0])
+			}},
 		{Name: "Stack", Group: "Layout", Example: `Stack { width: 200; height: 120 }`, Doc: "Children over each other, the last one on top. Each stands at its anchor.", Children: ManyChildren, Props: boxProps,
 			New: func(a *Args) widget.Widget { return box(a, primitives.Stack(a.Children...)) }},
 		{Name: "GlassPane", Group: "Layout", Example: `GlassPane { padding: 16; radius: 24; blur: 4 }`, Children: ManyChildren, Props: props(glassProps, boxProps), New: newGlass,
@@ -90,22 +94,20 @@ func NewLibrary() *Library {
 			}},
 		{Name: "Hud", Group: "Layout", Example: `Hud { gap: 8 }`, hud: true, Children: ManyChildren, Props: boxProps, New: newHud,
 			Doc: "The parts of a HUD, each at its anchor. Those at the same one stand in a column, the first one next to the edge, unless they have an x or a y. The user can arrange those with an id."},
-		{Name: "Grid", Group: "Layout", Example: `Grid { columns: 3; padding: 8; gap: 8 }`, Doc: "Children in equal columns, row by row.", Children: ManyChildren,
-			Props: props(boxProps, lineProps[1:2], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
-			New: func(a *Args) widget.Widget {
-				n := a.Number("columns", 2)
-				if n < 1 || n != float32(int(n)) {
-					a.Failf("columns", "columns must be a whole number from 1")
-				}
-				return align(a, box(a, primitives.Grid(int(n), a.Children...)))
-			}},
-		{Name: "List", Group: "Layout", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
+		autoGridType(), wrapType(), relativeType(),
+		gridType(),
+		{Name: "ListView", Group: "Lists", Example: `ListView { width: 280; height: 160; items: ["Forest", "Harbor", "Summit", "Valley", "Grotto"]; selected: 0 }`, Doc: "Scrollable list of selectable text rows. Renders visible items only.",
+			Props: listViewProps(), New: newListView},
+		{Name: "GridView", Group: "Lists", Example: `GridView { width: 318; height: 130; items: ["Apple", "Pear", "Berry", "Melon", "Plum", "Peach"]; selected: 0 }`, Doc: "Scrollable inventory list of selectable tiles. The column count follows the available width.",
+			Props: gridViewProps(), New: newGridView},
+		{Name: "List", Group: "Lists", Example: `List { items: app.items; gap: 8; Text { text: item.name } }`, Doc: "Makes the widget inside it for each item of the program.", Children: OneChild, rows: true,
 			Props: props([]Prop{
 				{Name: "items", Kind: KindItems, Live: true, Doc: "The items. In the widget inside, item.name is a value of one."},
 				{Name: "direction", Kind: KindChoice, Choices: []string{"vertical", "horizontal", "circle"}, Doc: "The default is vertical."},
-				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, for a grid. The default is 1."},
+				{Name: "columns", Kind: KindNumber, Doc: "Number of columns, or the limit when minCellWidth is set."},
+				{Name: "minCellWidth", Kind: KindNumber, Doc: "Use an adaptive grid for vertical lists, with this minimum column width."},
 			}, circleProps, boxProps, lineProps[1:2]), New: newList},
-		{Name: "SafeArea", Group: "Layout", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
+		{Name: safeAreaName, Group: "Layout", Example: `SafeArea { Column { gap: 8 } }`, Doc: "Keeps its child away from the edges, where a TV may cut the picture off.", Children: OneChild, fills: true,
 			Props: []Prop{{Name: "margin", Kind: KindNumber, Doc: "The part of the width and the height that stays free at each edge. The default is 0.05."}},
 			New: func(a *Args) widget.Widget {
 				m := a.Number("margin", .05)
@@ -152,10 +154,13 @@ func NewLibrary() *Library {
 				{Name: "minSize", Kind: KindNumber, Doc: "How small the font may get before the text is cut off or a word is split. Without it the size stays."},
 				{Name: "color", Kind: KindColor, Doc: "Text color."},
 				{Name: "bold", Kind: KindBool}, {Name: "italic", Kind: KindBool},
-				{Name: "font", Kind: KindText, Doc: "Font family."},
-				{Name: "align", Kind: KindChoice, Choices: []string{"left", "center", "right"}, Doc: "Where lines stand in the widget's width."},
+				{Name: "weight", Kind: KindNumber, Doc: "How heavy the letters are, from 100 (thin) to 900 (black): 400 is regular and 700 bold. It wins over bold."},
+				{Name: "font", Kind: KindText, Doc: "Font family: one the program registered, such as a game's own font."},
+				{Name: "align", Kind: KindChoice, Choices: []string{"left", "center", "right", wordStart, wordEnd},
+					Doc: "Where lines stand in the widget's width. start and end follow the direction of the text, so start is the right edge for Arabic or Hebrew. The default is start."},
 				{Name: "lineHeight", Kind: KindNumber, Doc: "Line height as a multiple of the font size."},
 				{Name: "maxLines", Kind: KindNumber, Doc: "The most lines to show. 1 turns wrapping off."},
+				{Name: "wrap", Kind: KindBool, Doc: "Whether lines wider than the widget go on to the next line. The default is true. Without it, lines break only where the text does, and those too wide are cut off."},
 				{Name: "ellipsis", Kind: KindBool, Doc: "Whether text that is cut off ends in three dots."},
 				antialias,
 			}), New: newText},
@@ -169,6 +174,7 @@ func NewLibrary() *Library {
 			{Name: "name", Kind: KindText, Doc: `Name of the icon, such as "play" or "settings".`},
 			{Name: "size", Kind: KindNumber, Doc: "The default is 24."},
 			{Name: "color", Kind: KindColor, Live: true},
+			{Name: wordMirror, Kind: KindBool, Doc: "Whether it is flipped in a right-to-left layout. The default is true for icons that point the way text reads, such as arrow_back and chevron_right."},
 		}, New: newIcon},
 		{Name: "Image", Group: "Text and media", Doc: "A picture in a PNG or JPEG file.", Props: []Prop{
 			{Name: "source", Kind: KindText, Live: true, Doc: "The file, from the folder of the screen file."},
@@ -272,11 +278,61 @@ func box(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
 	} else if borderColor.IsTransparent() {
 		borderColor = a.Look().Colors["outline"]
 	}
+	a.padded = true
 	pad := a.Sides("padding", s.Padding)
 	return b.Hug(true).Glass(s.Glass).Paint(s.Paint).Background(background).Rounded(a.Number("radius", s.Radius)).
 		PaddingLeft(pad.Left).PaddingTop(pad.Top).PaddingRight(pad.Right).PaddingBottom(pad.Bottom).
 		Gap(a.Number("gap", s.Gap)).BorderStyle(a.Number("border", s.BorderWidth), borderColor).
 		ShadowLevel(int(a.Number("shadow", float32(s.Shadow))))
+}
+
+func gridType() *Type {
+	return &Type{Name: "Grid", Group: "Layout", Example: `Grid { columns: 3; padding: 8; gap: 8 }`, Doc: "Children in equal columns, row by row.", Children: ManyChildren,
+		Props: props(boxProps, lineProps[1:2], []Prop{{Name: "columns", Kind: KindNumber, Doc: "Number of columns. The default is 2."}}),
+		New: func(a *Args) widget.Widget {
+			n := a.Number("columns", 2)
+			if n < 1 || n != float32(int(n)) {
+				a.Failf("columns", "columns must be a whole number from 1")
+			}
+			return align(a, box(a, primitives.Grid(int(n), a.Children...)))
+		}}
+}
+
+func autoGridType() *Type {
+	return &Type{Name: "AutoGrid", Group: autoLayoutGroup, Example: `AutoGrid { width: fill; minCellWidth: 144; gap: 12 }`,
+		Doc: "Fits equal columns to the available width and flows remaining children to new rows.", Children: ManyChildren,
+		Props: props([]Prop{
+			{Name: "minCellWidth", Kind: KindNumber, Doc: "Preferred minimum width of each column in points. The default is 144."},
+			{Name: "maxColumns", Kind: KindNumber, Doc: "Limit the number of columns. Leave empty for no limit."},
+		}, lineProps[1:2], boxProps), New: newAutoGrid}
+}
+
+func wrapType() *Type {
+	return &Type{Name: "Wrap", Group: autoLayoutGroup, Example: `Wrap { width: fill; gap: 8 }`,
+		Doc: "Keeps each child's own width and starts a new line when it runs out of space.", Children: ManyChildren,
+		Props: props(lineProps[1:], boxProps), New: func(a *Args) widget.Widget {
+			return line(a, primitives.HBox(a.Children...)).Wrap(true)
+		}}
+}
+
+func cellWidth(a *Args) float32 {
+	width := a.Number("minCellWidth", 144)
+	if width < 1 {
+		a.Failf("minCellWidth", "minCellWidth must be at least 1")
+	}
+	return width
+}
+
+func newAutoGrid(a *Args) widget.Widget {
+	grid := primitives.AutoGrid(cellWidth(a), a.Children...)
+	if a.Has("maxColumns") {
+		n := a.Number("maxColumns", 0)
+		if n < 1 || n != float32(int(n)) {
+			a.Failf("maxColumns", "maxColumns must be a positive whole number")
+		}
+		grid.Columns(int(n))
+	}
+	return align(a, box(a, grid))
 }
 
 func align(a *Args, b *primitives.BoxWidget) *primitives.BoxWidget {
@@ -306,9 +362,11 @@ func label(a *Args) state.ReadonlySignal[string] {
 	return mapSignal(s, func(v string) string { return strings.ReplaceAll(format, "{}", v) })
 }
 
+const bodyStyle = "body"
+
 func newText(a *Args) widget.Widget {
 	t := primitives.Text("").ContentSignal(label(a))
-	s := a.Look().Text["body"]
+	s := a.Look().Text[bodyStyle]
 	if a.Has("style") {
 		s = a.Look().Text[a.String("style")]
 	}
@@ -324,6 +382,19 @@ func newText(a *Args) widget.Widget {
 	}
 	if a.Bool("italic", s.Italic) {
 		t.Italic()
+	}
+	if a.Has("weight") {
+		w := a.Number("weight", 0)
+		if w < 1 || w > 1000 {
+			a.Failf("weight", "weight is from 1 to 1000, such as 400 for regular and 700 for bold")
+		}
+		t.Weight(int(w))
+	}
+	if !a.Bool("wrap", true) {
+		t.Wrap(false)
+	}
+	if sh := a.Shaper(); sh != nil {
+		t.Shaper(sh)
 	}
 	if c, ok := a.Color("color"); ok {
 		t.Color(c)
@@ -344,8 +415,11 @@ func newText(a *Args) widget.Widget {
 	if a.Has("antialias") {
 		t.Antialias(choice[textfx.Antialias](a, "antialias"))
 	}
-	return t.Align([]widget.TextAlign{widget.TextAlignLeft, widget.TextAlignCenter, widget.TextAlignRight}[a.Choice("align", 0)]).
-		MaxLines(int(a.Number("maxLines", 0)))
+	align := widget.TextAlignStart
+	if a.Has("align") {
+		align = []widget.TextAlign{widget.TextAlignLeft, widget.TextAlignCenter, widget.TextAlignRight, widget.TextAlignStart, widget.TextAlignEnd}[a.Choice("align", 0)]
+	}
+	return t.Align(align).MaxLines(int(a.Number("maxLines", 0)))
 }
 
 // disabled returns the opposite of the enabled property, or nil.
@@ -392,7 +466,7 @@ func newIcon(a *Args) widget.Widget {
 	if !ok {
 		c = state.NewSignal(a.Look().Colors["onSurface"])
 	}
-	return icon.NewIcon(data, icon.Size(a.Number("size", 24)), icon.ColorSignal(c))
+	return icon.NewIcon(data, icon.Size(a.Number("size", 24)), icon.ColorSignal(c), icon.MirrorInRTL(a.Bool(wordMirror, icon.PointsAlongText(name))))
 }
 
 func newImage(a *Args) widget.Widget {
@@ -585,14 +659,7 @@ func newTextField(a *Args) widget.Widget {
 }
 
 func newDropdown(a *Args) widget.Widget {
-	s := set(a, "selected", a.LiveNumber("selected", -1))
-	if a.named("selected") {
-		s = state.NewSignal(0.0)
-	}
-	selected := settable[float64, int]{
-		mapped[float64, int]{s.AsReadonly(), func(v float64) int { return int(math.Round(v)) }}, s,
-		func(v int) float64 { return float64(v) },
-	}
+	selected := selectedIndex(a)
 	o := []dropdown.Option{
 		dropdown.ItemsReadonlySignal(a.LiveTexts("items")), dropdown.SelectedSignal(selected),
 		dropdown.Placeholder(a.String("placeholder")), dropdown.Searchable(a.Bool("searchable", false)),

@@ -138,6 +138,15 @@ func (w *wrapper) AccessibilityActions() []a11y.Action {
 	return nil
 }
 
+// PerformAccessibilityAction delegates to the child if it implements
+// [a11y.Performer].
+func (w *wrapper) PerformAccessibilityAction(action a11y.Action) bool {
+	if p, ok := w.child.(a11y.Performer); ok {
+		return p.PerformAccessibilityAction(action)
+	}
+	return false
+}
+
 func setBounds(w widget.Widget, r geometry.Rect) {
 	w.(interface{ SetBounds(geometry.Rect) }).SetBounds(r)
 }

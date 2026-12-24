@@ -20,6 +20,9 @@
 //   - [Node] is a tree node holding accessibility data with a stable [NodeID]
 //   - [Tree] manages the full accessibility tree with insert/remove/query operations
 //   - [Announcer] provides live region announcements for screen readers
+//   - [Performer] carries out an action that assistive technology asks for
+//   - [Parent] and [Element] describe parts a widget paints without a widget
+//     of their own, such as tabs, menu items and dialog buttons
 //
 // # Thread Safety
 //

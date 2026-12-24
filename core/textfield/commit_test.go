@@ -188,3 +188,25 @@ func TestCommitCancel(t *testing.T) {
 		t.Fatalf("second edit %v", history)
 	}
 }
+
+func TestSubmitOncePerPress(t *testing.T) {
+	for _, key := range []event.Key{event.KeyEnter, event.KeyNumpadEnter} {
+		t.Run(key.String(), func(t *testing.T) {
+			ctx := widget.NewContext()
+			var submits []string
+			field := textfield.New(textfield.OnSubmit(func(s string) { submits = append(submits, s) }))
+			ctx.RequestFocus(field)
+			typeRune(field, ctx, 'x')
+			for range 2 {
+				pressKey(field, ctx, key, event.ModNone)
+				if !field.Event(ctx, event.NewKeyEvent(event.KeyRepeat, key, 0, event.ModNone)) {
+					t.Fatal("the held key reached the parent")
+				}
+				field.Event(ctx, event.NewKeyEvent(event.KeyRelease, key, 0, event.ModNone))
+			}
+			if !slices.Equal(submits, []string{"x", "x"}) {
+				t.Fatalf("submits %q, want one per press", submits)
+			}
+		})
+	}
+}

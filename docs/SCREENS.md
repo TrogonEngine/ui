@@ -40,6 +40,43 @@ root := screen.Open("settings.screen", screen.Options{
 }).Watch(300 * time.Millisecond)
 ```
 
+## Lists and grids
+
+With no widget selected, the inspector shows the current canvas dimensions and the number of widgets. Select the root or jump to a widget by its ID under **Named widgets**. Give important controls an `id` such as `destination` to make them easy to find.
+
+In the screen designer, open **Add → Lists**. Use **ListView** for a scrollable column of choices or **GridView** for tiles. Both draw only the visible part of the collection. Choose **List** when each item needs its own layout and actions, as in the folder example above.
+
+```qml
+Row {
+    gap: 16
+    ListView {
+        width: 240
+        height: 160
+        rowHeight: 40
+        label: "Destination"
+        items: ["Pine Ridge", "Moon Bay", "High Pass"]
+        selected: 1
+    }
+    GridView {
+        width: 318
+        height: 160
+        cellWidth: 96
+        cellHeight: 54
+        gap: 6
+        label: "Supplies"
+        items: bag.names
+        selected: bag.index
+        onChange: bag.pick
+    }
+}
+```
+
+For an inventory, set `icons: ["items/key.png", "", "items/map.png"]` on the grid. Paths are relative to the screen file. Each tile uses the icon at its own index. Empty or omitted slots stay text-only. Use a `cellHeight` of 80 or more for large icons. Compact tiles keep the label when space is tight.
+
+Give each view a width and height to define its viewport. The grid fits as many columns as it can. Set `divider: false` to hide the lines between list rows. In the inspector, enter comma-separated labels for `items` or a binding such as `{bag.names}`. If a label contains a comma, use the quoted list form, for example `["Port, North", "Pier"]`.
+
+The default game look marks the selected row or tile in mint. The active selection turns amber as keyboard focus moves between controls. A click or the arrow keys change the single selection. The first item is index `0`, and `-1` means no selection. A literal sets the initial selection. To share changes with the game, supply `bag.names` as a `[]string` or a signal of that type, and `bag.index` as a writable `state.NewSignal(-1)` in `Data.Values`. Register `bag.pick` in `Data.Actions` to read the updated index after a selection changes. Set `enabled: false` to prevent interaction.
+
 ## Sizes
 
 | `width` or `height` | |
@@ -53,6 +90,92 @@ root := screen.Open("settings.screen", screen.Options{
 `minWidth`, `maxWidth`, `minHeight` and `maxHeight` limit all of these. In a `Stack`, `anchor` names the edge or corner that `x` and `y` count from. `visible: false` takes no space.
 
 All sizes are points. A point has as many pixels as the display, the system's settings and the program's own scale ask for, so nothing in a file depends on the resolution.
+
+## Auto layout
+
+Choose **Add → Auto layout** in the designer. **AutoGrid** puts its children into equal columns. It subtracts padding and gaps from the available width and fits as many columns as it can, up to `maxColumns`. A parent narrower than one column gets a single column. Hidden children leave no empty slots.
+
+```qml
+AutoGrid {
+    width: fill
+    minCellWidth: 144
+    maxColumns: 4
+    padding: 16
+    gap: 12
+    Button { text: "Map" }
+    Button { text: "Journal" }
+    Button { text: "Supplies" }
+}
+```
+
+**Wrap** keeps the individual widths and starts a new line when the next child would overflow. Use it for tags or a row of actions. Use **Grid** for a fixed column count. To repeat a custom widget for game records, set `minCellWidth` on a vertical **List**. Its optional `columns` value caps the number that fit.
+
+### Relative placement
+
+**Add → Auto layout → Relative** positions children against the parent or another child. Give the reference widget an `id`. Select its sibling and use **Relative placement** in the inspector to choose the target for each axis.
+
+```qml
+Relative {
+    width: fill
+    height: fill
+    gap: 8
+    padding: 24
+    Text { id: title; anchor: top; text: "Expedition" }
+    Button {
+        text: "Start"
+        xTarget: title
+        xAlign: center
+        yTarget: title
+        yAlign: below
+        margin: [12, 6]
+    }
+}
+```
+
+| Axis | Sibling | Placement |
+|---|---|---|
+| Horizontal | `xTarget` | `rightOf` (default), `leftOf`, `left`, `center`, `right` |
+| Vertical | `yTarget` | `below` (default), `above`, `top`, `center`, `bottom` |
+
+The parent’s `gap` separates adjacent widgets. On linked axes `x` and `y` add signed offsets. Unlinked axes and links to hidden widgets use the parent anchor. Targets can appear later in the file. The editor rejects unknown names and cycles on the same axis.
+
+### Spacing
+
+Set **margin** for space outside the widget and **padding** for room inside. Use one number for all sides, two for horizontal and vertical, or four in left, top, right, bottom order. For example, `margin: [12, 8]` places 12 points on each side and 8 above and below. A fixed width includes padding. The margin adds to that width. A filling widget shares the available space including its margins. `SafeArea.margin` keeps its special meaning as a fraction of the screen.
+
+### Right to left
+
+A screen for Arabic, Hebrew, Persian or Urdu is laid out right to left. Set `Options.Direction` to `widget.RightToLeft` when you load it, or call `widget.SetLayoutDirection` on the window, and the whole screen is mirrored: the first child of a row stands at the right, left padding and margins are at the right, and a row justified to the end ends at the left. You write the file once, in left-to-right terms.
+
+```qml
+Reading { direction: leftToRight
+    Row {
+        Icon { name: "play" }
+        Slider {}
+    }
+}
+```
+
+`Reading` lays its child out in a direction of its own. Use `leftToRight` for a part that keeps its order in every language, such as media controls or a phone number keypad.
+
+Text needs no direction. Each paragraph takes it from its first letter, so Arabic reads right to left in an English screen and English left to right in an Arabic one; text with no letters, such as `12:30`, follows the screen. Text aligns to its `start` unless `align` says otherwise. `start` and `end` follow the direction of the text, `left` and `right` do not. Text fields work the same way: the caret moves through the text in reading order, and a selection across Arabic and English words is lit in several pieces.
+
+Icons that point the way text reads, such as `arrow_back` and `chevron_right`, are flipped in a right-to-left layout. Set `mirror: false` to keep one, or `mirror: true` to flip another.
+
+## Display scale
+
+The designer resolution is in pixels. **Auto DPI** follows the host display. Select a percentage to preview another device. At 200% a 1280 × 720 screen has 640 × 360 layout points. The preview relays the new size to all widgets and reevaluates `when` rules. **Fit** and zoom only change magnification.
+
+For a game, supply the render window as `Display` so the UI follows its framebuffer and scale as the window moves between monitors.
+
+```go
+ui := game.New(game.Options{
+    Options: screen.Options{Files: files},
+    Display: window,
+})
+```
+
+Call `ui.Step(dt)` each frame. Send pointer positions in framebuffer pixels. For a host that reports changes through events, leave `Display` unset and call `ui.ResizeDPI(width, height, pixelsPerPoint)` on each size or scale change. The player's `ui.SetScale` multiplies this density. Games that use a fixed design height can continue using `ui.Resize(width, height)`.
 
 ## Sizes of the screen
 
@@ -96,6 +219,25 @@ Row {
 ```
 
 `Field { label: "Name"; value: user.name }` uses it. Widgets written in Go join through `Library.Register`; see [Widgets that the program draws](#widgets-that-the-program-draws).
+
+## Text and fonts
+
+A `Text` wraps where its width ends and grows in height. `maxLines` keeps the first lines, `ellipsis: true` ends text that was cut off in dots, and `wrap: false` keeps each line whole, so lines break only where the text has a line break.
+
+```qml
+Text {
+    text: dialogue.line
+    font: "Harbour"
+    weight: 600
+    italic: true
+    maxLines: 3
+    ellipsis: true
+}
+```
+
+`font` names a family the program registered, and `weight` goes from 100 (thin) to 900 (black): 400 is regular and 700 bold, and it wins over `bold`. A family without that weight shows its closest one.
+
+A game lays out and paints its texts with its own fonts by giving the screen a shaper, such as the engine's text module after it registered the game's fonts: `screen.Options{Shaper: shaper}`. Its texts then wrap, end in dots and take the families and weights of that module. A `Text` with effects keeps the window's own text, which effects are made for. Without a shaper, `font` names a family registered with `render.RegisterFontFamily`.
 
 ## Text effects
 
@@ -319,6 +461,14 @@ go run ./cmd/uiscreen docs                      # every widget and property
 ```
 
 Package `screen/designer` is that editor as a widget, for other programs. It keeps comments and the order of properties.
+
+### Reorder menu entries and list items
+
+Drag a row in a **ListView**, a tile in a **GridView** or an option in a **Radio** group directly on the canvas. For a **Dropdown**, click the field to expand it and drag its entries in place. The line marks the drop position. Release outside the choices or press **Esc** to cancel. To move the entire widget, hold **Shift** as you start dragging.
+
+Scroll over a list or grid to reach more entries. For keyboard editing, select the widget and press **Enter** to open the full list of choices. Use **Up** or **Down** to pick an entry and **Alt+Up** or **Alt+Down** to move it. **Ctrl+Z** reverses one move, including its icon and numeric selection. The designer edits literal lists of two or more choices. For a live binding or a repeating **List**, change the order in the data source.
+
+### Add widgets
 
 What can be added stands under headings with an icon each, and a tooltip says what it is. Type in the field above to search, and Enter adds the best. A type that a program registers can bring both with `Type.Group` and `Type.Icon`, the text of an SVG file:
 
@@ -551,6 +701,20 @@ for _, layer := range ui.Layers() { // a frame on the graphics card
 `glass.Shader` is WGSL, and its documentation lists the bindings. It needs a copy of the frame, with mipmaps for a wide blur.
 
 In a file, `style: panel` and `style: plate` are glass if the style is, and `GlassPane { preset: prism; blur: 1; radius: 20 }` is a container with a glass of its own. Glass shows the game and the screens below, but not other widgets of its own screen.
+
+### Text fields
+
+A `TextField` in a menu gets characters from `ui.Type`, and the buttons `Erase`, `Delete`, `Home`, `End`, `SelectAll`, `Undo` and `Redo` edit it as Backspace, Delete, Home, End, Ctrl+A, Ctrl+Z and Ctrl+Y do. `Left` and `Right` move its caret, `Accept` submits it, and a held `Erase` or `Delete` repeats. `ui.Paste` puts the text of the platform's clipboard in, without line breaks and no longer than its `maxLength`. While `ui.TextInput()` reports true, give the keys of letters to `Type` and not to the game:
+
+```go
+if _, typing := ui.TextInput(); typing && r != 0 {
+	ui.Type(r)
+} else if b, ok := menuButtons[key]; ok {
+	ui.Button(b, down)
+}
+```
+
+An input method composes at the caret: set `Options.IME` to the platform's `gpucontext.IMEController`, which the focused field turns on and tells where its caret is, and give its events to `ui.IME`. `TextInput` has the same for a platform of another kind.
 
 ### A HUD that the player arranges
 

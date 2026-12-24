@@ -1,125 +1,73 @@
-# Getting Started with gogpu/ui
+# Getting started with Trogon UI
 
-This guide walks you through building your first application with gogpu/ui,
-from installation to custom widgets.
-
----
+Build a desktop window with a label and a button, then try other widgets and themes in the gallery.
 
 ## Installation
 
-```bash
-go get github.com/trogonengine/ui@latest
+Use Go 1.27 or later. In an empty directory, create a module and install Trogon UI.
+
+```sh
+go mod init example.com/hello
+go get github.com/trogonengine/ui@main
 ```
-
-Windowed applications also import the application framework (`gogpu`) and the canvas (`gg`). After you add those imports, run:
-
-```bash
-go mod tidy
-```
-
-It adds them at the versions this `ui` release was built with. Upgrade them together with `ui`, not ahead of it: a newer gogpu or gg may not build with the other versions this `ui` release uses.
-
-**Requirements:** Go 1.27+, zero CGO (pure Go, works on all platforms).
-
----
 
 ## Minimal Application
 
-Every gogpu/ui application has three parts:
-1. A **gogpu.App** for windowing and GPU context
-2. A **ui app.App** that manages the widget tree
-3. A **draw callback** that bridges gg rendering to ui widgets
+Save this as `main.go`. The platform package provides the window, `app.New` manages the widget tree and `desktop.Run` handles drawing and input.
 
 ```go
 package main
 
 import (
-    "fmt"
-    "log"
+	"fmt"
+	"log"
 
-    "github.com/trogonengine/canvas"
-    _ "github.com/trogonengine/canvas/gpu"
-    "github.com/trogonengine/canvas/integration/ggcanvas"
-    "github.com/trogonengine/platform"
-    "github.com/trogonengine/ui/app"
-    "github.com/trogonengine/ui/core/button"
-    "github.com/trogonengine/ui/primitives"
-    "github.com/trogonengine/ui/render"
-    "github.com/trogonengine/ui/theme/material3"
-    "github.com/trogonengine/ui/widget"
+	_ "github.com/trogonengine/canvas/gpu"
+	"github.com/trogonengine/platform"
+	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/button"
+	"github.com/trogonengine/ui/desktop"
+	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/theme/material3"
+	"github.com/trogonengine/ui/widget"
 )
 
 func main() {
-    gogpuApp := gogpu.NewApp(gogpu.DefaultConfig().
-        WithTitle("My First App").
-        WithSize(600, 400))
+	gogpuApp := gogpu.NewApp(gogpu.DefaultConfig().
+		WithTitle("My First App").
+		WithSize(600, 400))
 
-    m3 := material3.New(widget.Hex(0x6750A4))
+	m3 := material3.New(widget.Hex(0x6750A4))
 
-    uiApp := app.New(
-        app.WithWindowProvider(gogpuApp),
-        app.WithPlatformProvider(gogpuApp),
-        app.WithEventSource(gogpuApp.EventSource()),
-    )
-    uiApp.SetRoot(
-        primitives.Box(
-            primitives.Text("Hello, gogpu/ui!").FontSize(24).Bold(),
-            button.New(
-                button.TextOpt("Click Me"),
-                button.OnClick(func() { fmt.Println("Clicked!") }),
-                button.PainterOpt(material3.ButtonPainter{Theme: m3}),
-            ),
-        ).Padding(24).Gap(12),
-    )
+	uiApp := app.New(
+		app.WithWindowProvider(gogpuApp),
+		app.WithPlatformProvider(gogpuApp),
+		app.WithEventSource(gogpuApp.EventSource()),
+		app.WithTheme(m3.AsTheme()),
+	)
+	uiApp.SetRoot(
+		primitives.Box(
+			primitives.Text("Hello, Trogon!").FontSize(24).Bold(),
+			button.New(
+				button.TextOpt("Click Me"),
+				button.OnClick(func() { fmt.Println("Clicked!") }),
+				button.PainterOpt(material3.ButtonPainter{Theme: m3}),
+			),
+		).Padding(24).Gap(12),
+	)
 
-    var canvas *ggcanvas.Canvas
-    gogpuApp.OnDraw(func(dc *gogpu.Context) {
-        w, h := dc.Width(), dc.Height()
-        if w <= 0 || h <= 0 {
-            return
-        }
-        if canvas == nil {
-            provider := gogpuApp.GPUContextProvider()
-            if provider == nil {
-                return
-            }
-            var err error
-            canvas, err = ggcanvas.New(provider, w, h)
-            if err != nil {
-                log.Printf("ggcanvas: %v", err)
-                return
-            }
-        }
-        uiApp.Frame()
-        cw, ch := canvas.Size()
-        if cw != w || ch != h {
-            if err := canvas.Resize(w, h); err != nil {
-                log.Printf("resize: %v", err)
-            }
-            cw, ch = w, h
-        }
-        sv := dc.SurfaceView()
-        sw, sh := dc.SurfaceSize()
-        canvas.Draw(func(cc *gg.Context) {
-            cc.SetRGBA(0.94, 0.94, 0.94, 1)
-            cc.DrawRectangle(0, 0, float64(cw), float64(ch))
-            cc.Fill()
-            widgetCanvas := render.NewCanvas(cc, cw, ch)
-            uiApp.Window().DrawTo(widgetCanvas)
-        })
-        if err := canvas.RenderDirect(sv, sw, sh); err != nil {
-            log.Printf("render: %v", err)
-        }
-    })
-    gogpuApp.OnClose(func() { gg.CloseAccelerator() })
-
-    if err := gogpuApp.Run(); err != nil {
-        log.Fatal(err)
-    }
+	if err := desktop.Run(gogpuApp, uiApp); err != nil {
+		log.Fatal(err)
+	}
 }
 ```
 
----
+Run the program and click **Click Me**. The terminal should print `Clicked!`.
+
+```sh
+go mod tidy
+go run .
+```
 
 ## Layout with Box, HBox, VBox
 
@@ -240,8 +188,19 @@ tf := textfield.New(
 
 ## Theming
 
-gogpu/ui ships with three design systems. Each provides painters for
-every widget type.
+The [gallery](../examples/gallery/) compares Material Design 3, DevTools, Fluent and Cupertino. Choose a theme and pass its painters to the widgets you use.
+
+### DevTools
+
+```go
+import "github.com/trogonengine/ui/theme/devtools"
+
+painters := devtools.NewPainters(devtools.NewDarkTheme())
+btn := button.New(
+    button.TextOpt("DevTools Button"),
+    button.PainterOpt(painters.Button),
+)
+```
 
 ### Material Design 3
 
@@ -433,7 +392,7 @@ The whole interface changes, not only the texts, as a page does when a browser z
 - `offscreen.Window` gets the scale of the display in `Resize`, and ignores the system's text size unless an option turns it on. Its `SetScale` works as in any window.
 - A widget that allocates textures of its own gets the pixels of a unit from `ctx.Scale()`.
 
-Try it with `go run ./examples/gallery -scale 1.5`.
+From the repository root, try `go run ./examples/gallery -scale 1.5`.
 
 ---
 
@@ -447,9 +406,9 @@ The `examples/` directory contains working applications:
 | `examples/signals/` | Reactive state management patterns |
 | `examples/hud/` | A HUD of your own for a game: shapes in files, a widget and a style in Go |
 | `examples/taskmanager/` | Full task manager with charts, tables, animations |
-| `examples/gallery/` | Widget gallery with all 22 widgets, 3 design systems, theme switching |
+| `examples/gallery/` | Compare widget styles across four design systems |
 
-Run any example:
+Run the gallery from the repository root.
 
 ```bash
 cd examples/gallery
@@ -460,8 +419,6 @@ go run .
 
 ## Next Steps
 
-- Browse the [API documentation](https://pkg.go.dev/github.com/gogpu/ui)
-- Read `docs/ARCHITECTURE.md` for the system design
-- Read `docs/EXTENSIONS.md` for creating plugins and custom themes
-- Read `docs/VERSIONING.md` for compatibility guarantees
-- Check `ROADMAP.md` for planned features
+- [Design a screen](https://trogonengine.github.io/docs/ui/screens/) and reload it on save.
+- [Create custom widgets and themes](https://trogonengine.github.io/docs/ui/extensions/).
+- Explore the [architecture](https://trogonengine.github.io/docs/ui/architecture/) and [render pipeline](https://trogonengine.github.io/docs/ui/render-pipeline/).

@@ -314,6 +314,10 @@ func TestValuesReadBack(t *testing.T) {
 		{screen.KindNumber, "-1.5", "-1.5"}, {screen.KindNumber, "player.hp", "player.hp"}, {screen.KindSize, "fill", "fill"}, {screen.KindColor, `"#f80"`, "#f80"},
 		{screen.KindColor, "primary", "primary"}, {screen.KindSides, "[8, 16]", "8, 16"}, {screen.KindSides, "8", "8"},
 		{screen.KindTexts, `["One", "Two words"]`, "One, Two words"}, {screen.KindTexts, "video.modes", "{video.modes}"},
+		{screen.KindTexts, `["Port, North", "Pier"]`, `["Port, North", "Pier"]`},
+		{screen.KindTexts, `["{player.name}"]`, `["{player.name}"]`},
+		{screen.KindTexts, `[" North ", ""]`, `[" North ", ""]`},
+		{screen.KindTexts, `[]`, `[]`},
 		{screen.KindColors, `["#f80", primary, "#0008"]`, "#f80, primary, #0008"}, {screen.KindNumbers, "[0, 0.5, 1]", "0, 0.5, 1"},
 		{screen.KindAny, `"x"`, `"x"`}, {screen.KindAny, "player.hp", "player.hp"},
 	} {
@@ -389,5 +393,23 @@ func TestFollowsTheFile(t *testing.T) {
 	a.Window().HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyS, 0, event.ModCtrl))
 	if saves != 1 {
 		t.Error("Ctrl+S does not save")
+	}
+}
+
+// Leave room for the scrollbar and keep neighboring inputs distinct even
+// when the editor is near its minimum size.
+func TestInspectorFieldSpacing(t *testing.T) {
+	w := show(t, open(t, sample))
+	w.ed.Select(at(w.ed, 2))
+	for _, size := range []geometry.Size{geometry.Sz(960, 460), geometry.Sz(1400, 860)} {
+		w.Window().HandleResize(int(size.Width), int(size.Height))
+		w.draw(t, "")
+		top, next := w.field(t, "width"), w.field(t, "height")
+		if h := top.Bounds().Height(); h < 30 || next.ScreenOrigin().Y-top.ScreenOrigin().Y-h < 6 {
+			t.Errorf("at %v the fields have height %v and start at %v and %v", size, h, top.ScreenOrigin(), next.ScreenOrigin())
+		}
+		if room := size.Width - top.ScreenOrigin().X - top.Bounds().Width(); room < 16 || room > 20 {
+			t.Errorf("at %v the right inset is %v", size, room)
+		}
 	}
 }

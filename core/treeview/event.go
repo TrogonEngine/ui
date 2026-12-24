@@ -130,6 +130,9 @@ func handleKeyEvent(w *Widget, ctx widget.Context, e *event.KeyEvent) bool {
 	case event.KeyLeft:
 		return w.handleKeyLeft(ctx, selectedIdx)
 	case event.KeyEnter, event.KeySpace:
+		if e.IsRepeat() {
+			return true // still held from the press that did it
+		}
 		return w.handleKeyActivate(selectedIdx)
 	default:
 		return false

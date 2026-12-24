@@ -2307,3 +2307,24 @@ func TestMoveSelectionByPage_ZeroViewHeight(t *testing.T) {
 		t.Error("expected false when data view height is 0")
 	}
 }
+
+func TestKeyboard_EnterRepeatDoesNotActivate(t *testing.T) {
+	activated := 0
+	dt := New(
+		Columns(testColumns()),
+		RowCount(10),
+		SelectionModeOpt(SelectionSingle),
+		SelectedRow(3),
+		OnRowSelect(func(int) { activated++ }),
+	)
+	ctx := widget.NewContext()
+	dt.Layout(ctx, geometry.Tight(geometry.Sz(600, 400)))
+	dt.SetFocused(true)
+
+	if !dt.Event(ctx, &event.KeyEvent{KeyType: event.KeyRepeat, Key: event.KeyEnter}) {
+		t.Error("a held Enter should be consumed")
+	}
+	if activated != 0 {
+		t.Errorf("a held Enter activated %d times", activated)
+	}
+}

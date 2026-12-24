@@ -35,9 +35,11 @@ type Layer struct {
 // Image. A pane shows everything that was drawn before it. Other games use
 // [UI.DrawOver] or [UI.Image].
 func (u *UI) Layers() []Layer {
+	u.syncDisplay()
 	u.applyStyle()
 	var all []Layer
 	stale := u.stale
+	full := stale || u.edit != nil
 	u.stale = false
 	if u.edit != nil { // the parts stand out from the game
 		dim := u.marks == nil || u.marks.Rect.Max != u.size
@@ -47,8 +49,10 @@ func (u *UI) Layers() []Layer {
 		}
 		all = append(all, Layer{Image: u.dim, Changed: dim, Opacity: 1})
 	}
+	shown, paned := u.composed[:0:0], false
 	for l := range u.drawn() {
 		picture, changed := l.window.Draw()
+		u.pending = u.pending.Union(l.window.Damage())
 		alpha := float32(1)
 		if l.shown < u.o.Fade {
 			alpha = float32(l.shown) / float32(u.o.Fade)
@@ -61,7 +65,8 @@ func (u *UI) Layers() []Layer {
 			panes[i].Opacity *= alpha
 			panes[i].Material = u.adjust.Apply(panes[i].Material)
 		}
-		stale = stale || changed
+		stale, paned = stale || changed, paned || len(panes) > 0
+		shown = append(shown, shownLayer{l, uint8(255 * alpha)})
 		all = append(all, Layer{Image: picture, Changed: changed, Opacity: alpha, Panes: panes, Plain: u.adjust.Solid})
 	}
 	if u.edit != nil {
@@ -73,21 +78,23 @@ func (u *UI) Layers() []Layer {
 	} else {
 		u.marks, u.dim = nil, nil
 	}
+	// Only a part changes if the same screens show as before, and no glass is
+	// or was behind them.
+	if full || paned || u.paned || !slices.Equal(shown, u.composed) {
+		u.pending = image.Rectangle{Max: u.size}
+	}
+	u.composed, u.paned = shown, paned
 	u.changed = u.changed || stale
 	return all
 }
 
-// draw draws the layer over a picture.
-func (l *Layer) draw(dst *image.RGBA, pane func(*image.RGBA, glass.Pane), op draw.Op) {
+// draw draws the part r of the layer over a picture. Panes draw all of it.
+func (l *Layer) draw(dst *image.RGBA, r image.Rectangle, pane func(*image.RGBA, glass.Pane), op draw.Op) {
 	for i := range l.Panes {
 		pane(dst, l.Panes[i])
 		op = draw.Over
 	}
-	if l.Opacity >= 1 {
-		draw.Draw(dst, dst.Rect, l.Image, image.Point{}, op)
-		return
-	}
-	draw.DrawMask(dst, dst.Rect, l.Image, image.Point{}, image.NewUniform(color.Alpha{A: uint8(255 * l.Opacity)}), image.Point{}, op)
+	composite(dst, r, l.Image, r.Min.Sub(dst.Rect.Min), uint8(255*l.Opacity), op)
 }
 
 // DrawOver draws all screens over a frame of the game, with their glass. Give
@@ -99,7 +106,7 @@ func (u *UI) DrawOver(frame *image.RGBA) {
 		if l.Plain {
 			pane = plain
 		}
-		l.draw(frame, pane, draw.Over)
+		l.draw(frame, frame.Rect, pane, draw.Over)
 	}
 }
 
@@ -113,11 +120,12 @@ func plain(dst *image.RGBA, p glass.Pane) {
 // Image returns the picture of all screens, to draw over the game, and
 // whether it has changed since the last call. It is transparent where there
 // is nothing, and nil without screens. Its alpha is premultiplied. The next
-// change draws into the same image.
+// change draws into the same image; [UI.Damage] tells where.
 //
 // What is made of glass is a plain plate in it, as the frame of the game is
 // not there.
 func (u *UI) Image() (img *image.RGBA, changed bool) {
+	u.damage = image.Rectangle{}
 	layers := u.Layers()
 	changed, u.changed = u.changed, false
 	if len(layers) == 0 {
@@ -126,10 +134,16 @@ func (u *UI) Image() (img *image.RGBA, changed bool) {
 	if !changed && u.img != nil {
 		return u.img, false
 	}
+	damage := u.pending
+	u.pending = image.Rectangle{}
 	if u.img == nil || u.img.Rect.Max != u.size {
 		u.img = image.NewRGBA(image.Rectangle{Max: u.size})
+		damage = u.img.Rect
 	} else if len(layers[0].Panes) > 0 {
 		clear(u.img.Pix)
+	}
+	if damage = damage.Intersect(u.img.Rect); damage.Empty() {
+		return u.img, true // drawn the same again
 	}
 	op := draw.Src
 	for i := range layers {
@@ -137,11 +151,16 @@ func (u *UI) Image() (img *image.RGBA, changed bool) {
 		if layers[i].Plain {
 			pane = plain
 		}
-		layers[i].draw(u.img, pane, op)
+		layers[i].draw(u.img, damage, pane, op)
 		op = draw.Over
 	}
+	u.damage = damage
 	return u.img, true
 }
+
+// Damage returns the part of the picture that the last [UI.Image] changed,
+// to upload only that. It is empty if nothing changed.
+func (u *UI) Damage() image.Rectangle { return u.damage }
 
 // applyStyle shows the look that was chosen. It waits for a frame, as a
 // control that chooses it is gone afterwards.

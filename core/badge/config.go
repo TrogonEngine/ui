@@ -15,6 +15,7 @@ type config struct {
 	max                    int
 	maxSet                 bool // true if max was explicitly set via option
 	showZero               bool
+	a11yLabel              string
 	disabled               bool
 	disabledFn             func() bool
 	disabledSignal         state.Signal[bool]

@@ -468,3 +468,42 @@ func TestEditLayers(t *testing.T) {
 		t.Errorf("there are %d layers afterwards", len(l))
 	}
 }
+
+// A change behind or on glass draws the whole picture again, and it is the same
+// as one made anew. So is the first one after the glass has gone.
+func TestGlassImageDamage(t *testing.T) {
+	w := start(t)
+	w.Resize(1280, 720)
+	if err := errors.Join(w.Show("hud"), w.Open("bag"), w.SetStyle("glass")); err != nil {
+		t.Fatal(err)
+	}
+	same := func(what string, all bool) {
+		t.Helper()
+		img, _ := w.Image()
+		if d := w.Damage(); d.Empty() || all != (d == img.Rect) {
+			t.Errorf("%s damages %v", what, d)
+		}
+		got := slices.Clone(img.Pix)
+		w.img, w.stale = nil, true
+		if fresh, _ := w.Image(); !slices.Equal(got, fresh.Pix) {
+			t.Errorf("%s makes another picture than a new one", what)
+		}
+	}
+	same("glass", true)
+	w.music.Set(.9)
+	w.items.Set(w.items.Get()[:5])
+	same("a change with glass", true)
+	if err := w.SetStyle("trogon"); err != nil {
+		t.Fatal(err)
+	}
+	same("a style without glass", true)
+	for range 5 {
+		w.Image()
+	}
+	w.items.Set(w.items.Get()[:3])
+	same("a change without glass", false)
+	// The parts of a change that somebody else drew are not lost.
+	w.items.Set(w.items.Get()[:2])
+	w.Layers()
+	same("a change that Layers saw first", false)
+}

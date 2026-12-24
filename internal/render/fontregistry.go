@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"github.com/trogonengine/canvas/text"
 	"github.com/trogonengine/ui/internal/render/fonts"
@@ -103,6 +104,7 @@ func (r *FontRegistry) Register(family string, weight font.Weight, style font.St
 	// A request that settled for another weight, or for the default family,
 	// may match the new face better.
 	clear(r.sources)
+	fontRegistrations.Add(1)
 
 	return nil
 }
@@ -156,6 +158,10 @@ func (r *FontRegistry) HasFamily(family string) bool {
 func (r *FontRegistry) FamilyNames() []string {
 	return r.metadata.FamilyNames()
 }
+
+// fontRegistrations counts the fonts registered in any registry, so that what
+// was measured with the fonts before can be dropped.
+var fontRegistrations atomic.Uint64
 
 // globalFontRegistry is the process-wide font registry singleton.
 // Initialized lazily via [GlobalFontRegistry].

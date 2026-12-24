@@ -87,7 +87,12 @@ func (m *Manager) EnterScope(w widget.Widget) bool {
 	if target < 0 {
 		return false
 	}
-	target = m.restore(nodes, -1, target)
+	// Explicit entry must not restore a sibling remembered by an ancestor.
+	if st := m.scopes[w]; st != nil && st.last != nil {
+		if i := nodeIndex(nodes, st.last); i >= 0 && nodes[i].in(w) {
+			target = i
+		}
+	}
 	m.Focus(nodes[target].f)
 	i := nodeIndex(nodes, m.focused)
 	return i >= 0 && nodes[i].in(w)

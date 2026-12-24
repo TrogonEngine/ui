@@ -97,7 +97,7 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 				on := s.color("onSurface")
 				ed.icon(n.Type).paint(canvas, at, iconSize, on.WithAlpha(.75), s.accent())
 			}
-		}), treeview.ItemHeight(24), treeview.IndentWidth(14), treeview.A11yLabel("Structure"),
+		}), treeview.ItemHeight(rowHeight), treeview.IndentWidth(16), treeview.ShowLines(true), treeview.A11yLabel("Structure"),
 		treeview.OnSelect(func(n *treeview.TreeNode) {
 			if p, ok := n.Data.(screen.Path); ok && ed.File() != nil {
 				ed.Select(ed.File().At(p))
@@ -107,9 +107,15 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 	tree := treeview.New(o...)
 	closed := map[string]bool{}
 	var text string
-	return follow(ed, primitives.Box(primitives.Expanded(tree)), func() {
+	count := state.NewSignal("")
+	body := primitives.Box(primitives.Expanded(tree)).PaddingXY(10, 8).CrossAlign(primitives.CrossAxisStretch)
+	panel := primitives.VBox(s.structureBar(tree, root, count), primitives.Expanded(body)).CrossAlign(primitives.CrossAxisStretch)
+	return follow(ed, panel, func() {
 		if root.Get() != nil && text == ed.Text() {
-			selected.Set(pathID(ed.selected))
+			if id := pathID(ed.selected); id != selected.Get() {
+				selected.Set(id)
+				reveal(tree, root.Get(), ed.selected)
+			}
 			return
 		}
 		text = ed.Text()
@@ -124,12 +130,19 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 		if r := root.Get(); r != nil {
 			note(r)
 		}
+		num := 0
 		var build func(n *screen.Node, p screen.Path) *treeview.TreeNode
 		build = func(n *screen.Node, p screen.Path) *treeview.TreeNode {
+			num++
 			id := pathID(p)
-			t := &treeview.TreeNode{ID: id, Label: caption(n), Expanded: !closed[id], Data: slices.Clone(p)}
-			for i, kid := range n.Kids() {
-				t.Children = append(t.Children, build(kid, append(p, i)))
+			t := &treeview.TreeNode{ID: id, Label: structureLabel(n), Expanded: !closed[id], Data: slices.Clone(p)}
+			kids := n.Kids()
+			for i, kid := range kids {
+				child := build(kid, append(p, i))
+				if _, known := closed[child.ID]; !known && n.Type == "AutoGrid" && len(kids) > 6 {
+					child.Expanded = false
+				}
+				t.Children = append(t.Children, child)
 			}
 			return t
 		}
@@ -138,7 +151,9 @@ func NewOutline(ed *Editor, s Style) widget.Widget {
 		} else {
 			root.Set(&treeview.TreeNode{Label: "(mistakes in the file)"})
 		}
+		count.Set(strconv.Itoa(num))
 		selected.Set(pathID(ed.selected))
+		reveal(tree, root.Get(), ed.selected)
 	})
 }
 
@@ -183,12 +198,13 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 	s = s.withDefaults()
 	var rows []row
 	of := "-" // what the rows are for
+	var overview overviewKey
 	scope, updateScope := s.scopeMenu(ed)
 	scopePart := whole(scope).Show(false)
-	title, body := primitives.VBox(), primitives.VBox().Gap(2).CrossAlign(primitives.CrossAxisStretch)
+	title, body := primitives.VBox(), primitives.VBox().Gap(fieldGap).CrossAlign(primitives.CrossAxisStretch)
 	look := newLookPanel(ed, s)
 	lookPart := whole(look)
-	all := whole(primitives.VBox(title, lookPart, scopePart, body).Gap(2).PaddingXY(12, 8).CrossAlign(primitives.CrossAxisStretch))
+	all := whole(primitives.VBox(title, lookPart, scopePart, body).Gap(4).PaddingXY(panelInset, 12).CrossAlign(primitives.CrossAxisStretch))
 	top, change := lines(0), lines(0)
 	topPart, changePart := whole(top).Show(false), whole(change).Show(false)
 	var session *lookEdit
@@ -223,32 +239,23 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 		n := ed.Selected()
 		scopePart.Show(n != nil)
 		updateScope()
-		var now string
-		var own, common []screen.Prop
-		if n != nil {
-			if own, common = ed.Props(n); n == ed.Look() {
-				own = nil // they are in the section
-			}
-			common = slices.DeleteFunc(common, func(p screen.Prop) bool { return !ed.applies(n, p.Name) })
-			now = pathID(ed.selected) + n.Type
-			for _, p := range common {
-				now += " " + p.Name
-			}
-		}
-		if now != of {
+		now, groups := ed.inspectorGroups(n)
+		key := overviewKey{ed.File(), ed.Size()}
+		if now != of || n == nil && overview != key {
+			overview = key
 			of, rows = now, nil
 			title.ClearChildren()
 			body.ClearChildren()
 			if n == nil {
-				title.AddChild(s.text("Select a widget to see its properties.", 12))
+				title.AddChild(s.overview(ed))
 				return
 			}
 			title.AddChild(primitives.HBox(s.picture(ed.icon(n.Type), 20), s.text(n.Type, 15).Bold()).Gap(8).CrossAlign(primitives.CrossAxisCenter))
-			for i, group := range [][]screen.Prop{own, common} {
+			for i, group := range groups {
 				if len(group) == 0 {
 					continue
 				}
-				body.AddChild(s.section([]string{"Properties", "Size and place"}[i]))
+				body.AddChild(s.section([]string{"Relative placement", "Properties", "Spacing", "Size and place"}[i]))
 				for _, p := range group {
 					r := s.row(ed, p, ed.defaultOf(n, p.Name), func(v screen.Value) error { return ed.Set(p.Name, v) })
 					rows = append(rows, r)
@@ -262,6 +269,36 @@ func NewInspector(ed *Editor, s Style) widget.Widget { //nolint:gocognit // a pa
 		}
 	}))
 	return primitives.VBox(topPart, primitives.Expanded(content)).CrossAlign(primitives.CrossAxisStretch)
+}
+
+// inspectorGroups separates placement and spacing from widget-specific
+// properties. The key changes if sibling ids change the available choices.
+func (e *Editor) inspectorGroups(n *screen.Node) (string, [][]screen.Prop) {
+	if n == nil {
+		return "", nil
+	}
+	own, props := e.Props(n)
+	if n == e.Look() {
+		own = nil
+	}
+	key := pathID(e.selected) + n.Type
+	links := e.linkProps(n)
+	for _, p := range links {
+		key += p.Name + strings.Join(p.Choices, "/")
+	}
+	var spacing, common []screen.Prop
+	for _, p := range props {
+		switch {
+		case linkProp(p.Name), p.Name == "margin" && n.Type == "SafeArea":
+			continue
+		case p.Kind == screen.KindSides:
+			spacing = append(spacing, p)
+		case e.applies(n, p.Name):
+			key += " " + p.Name
+			common = append(common, p)
+		}
+	}
+	return key, [][]screen.Prop{links, own, spacing, common}
 }
 
 // applies reports whether a property means something for a node, so that the
@@ -323,6 +360,9 @@ func (s Style) row(ed *Editor, p screen.Prop, def screen.Value, change func(v sc
 		control, r.show = s.choice(append([]string{unset}, choices...), change, func(choice string) *glyph { return named(p.Name + "-" + choice) })
 	} else {
 		hint := placeholder(p)
+		if p.Kind == screen.KindSides {
+			hint = "Left, top, right, bottom"
+		}
 		if def.Kind != screen.NoValue {
 			hint = showValue(p.Kind, def)
 		}
@@ -335,7 +375,7 @@ func (s Style) row(ed *Editor, p screen.Prop, def screen.Value, change func(v sc
 		r.show = func(v screen.Value) { show(v); colors(v) }
 		parts = slices.Insert(parts, 1, swatch)
 	}
-	r.widget = primitives.HBox(parts...).Gap(6).CrossAlign(primitives.CrossAxisCenter)
+	r.widget = primitives.HBox(parts...).Gap(8).CrossAlign(primitives.CrossAxisCenter)
 	return r
 }
 
@@ -488,7 +528,7 @@ func NewStatus(ed *Editor, s Style) widget.Widget {
 	s = s.withDefaults()
 	line := state.NewSignal("")
 	text := s.text("", 12).MaxLines(2).Ellipsis().ContentSignal(line)
-	return follow(ed, primitives.Box(text).PaddingXY(12, 6), func() {
+	return follow(ed, primitives.Box(text).PaddingXY(panelInset, 8), func() {
 		said, fine := "", false
 		switch problems := ed.Problems(); {
 		case ed.Message() != "":
@@ -518,8 +558,8 @@ var Sizes = []struct {
 	Size geometry.Size
 }{
 	{"1280 × 720", geometry.Sz(1280, 720)}, {"1920 × 1080", geometry.Sz(1920, 1080)}, {"2560 × 1080 wide", geometry.Sz(2560, 1080)},
-	{"1280 × 800 handheld", geometry.Sz(1280, 800)}, {"1024 × 768", geometry.Sz(1024, 768)}, {"800 × 600", geometry.Sz(800, 600)},
-	{"480 × 640 panel", geometry.Sz(480, 640)}, {"390 × 844 phone", geometry.Sz(390, 844)}, {"844 × 390 phone", geometry.Sz(844, 390)},
+	{"3840 × 2160 4K", geometry.Sz(3840, 2160)}, {"1280 × 800 handheld", geometry.Sz(1280, 800)}, {"1024 × 768", geometry.Sz(1024, 768)}, {"800 × 600", geometry.Sz(800, 600)},
+	{"1080 × 2340 phone", geometry.Sz(1080, 2340)}, {"480 × 640 panel", geometry.Sz(480, 640)}, {"390 × 844 phone", geometry.Sz(390, 844)}, {"844 × 390 phone", geometry.Sz(844, 390)},
 }
 
 // NewToolbar makes the row of commands. save is nil if the program has its
@@ -528,7 +568,7 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 	s = s.withDefaults()
 	var all []*primitives.BoxWidget
 	group := func(w ...widget.Widget) {
-		all = append(all, primitives.HBox(w...).Gap(2).CrossAlign(primitives.CrossAxisCenter))
+		all = append(all, primitives.HBox(w...).Gap(6).CrossAlign(primitives.CrossAxisCenter))
 	}
 	tool := func(icon, name string, do func(), can func() bool) widget.Widget {
 		_, w := s.tool(icon, name, do, can)
@@ -557,27 +597,35 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 		tool("ui-unwrap", "Unwrap what is in it", run(ed.Unwrap), func() bool { n, parent, _ := where(); return parent != nil && len(n.Kids()) > 0 }))
 	group(tool("ui-duplicate", "Duplicate", run(ed.Duplicate), inside), tool("ui-delete", "Delete", run(ed.Delete), inside))
 
-	size, zoom := state.NewSignal(0), state.NewSignal(0)
+	size, dpi, zoom := state.NewSignal(0), state.NewSignal(0), state.NewSignal(0)
+	ratios := []float32{0, 1, 1.25, 1.5, 1.75, 2, 2.5, 3}
+	densities := []string{"Auto DPI", "100% DPI", "125% DPI", "150% DPI", "175% DPI", "200% DPI", "250% DPI", "300% DPI"}
 	names := make([]string, len(Sizes))
 	for i, x := range Sizes {
 		names[i] = x.Name
 	}
 	scales := []float32{0, .5, 1, 2}
-	group(s.menu(primitives.Fixed(160), size, names, nil, func(i int, _ string) { ed.SetSize(Sizes[i].Size) }),
+	group(s.menu(primitives.Fixed(160), size, names, nil, func(i int, _ string) {
+		ed.SetDevice(Device{Pixels: Sizes[i].Size, Scale: ed.Device().Scale})
+	}),
+		s.menu(primitives.Fixed(112), dpi, densities, nil, func(i int, _ string) {
+			ed.SetDevice(Device{Pixels: ed.Device().Pixels, Scale: ratios[i]})
+		}),
 		s.menu(primitives.Fixed(80), zoom, []string{"Fit", "50%", "100%", "200%"}, nil, func(i int, _ string) { canvas.SetZoom(scales[i]) }))
 
 	parts := make([]widget.Widget, len(all))
 	for i := range all {
 		parts[i] = all[i]
 	}
-	bar := primitives.HBox(parts...).Gap(12).PaddingXY(8, 4).CrossAlign(primitives.CrossAxisCenter).Wrap(true)
+	bar := primitives.HBox(parts...).Gap(16).PaddingXY(panelInset, 8).CrossAlign(primitives.CrossAxisCenter).Wrap(true)
 	return follow(ed, bar, func() {
 		bar.SetNeedsRedraw(true) // for what can be done now
+		dpi.Set(slices.Index(ratios, ed.Device().Scale))
 		size.Set(slices.IndexFunc(Sizes, func(x struct {
 			Name string
 			Size geometry.Size
 		}) bool {
-			return x.Size == ed.Size()
+			return x.Size == ed.Device().Pixels
 		}))
 	})
 }
@@ -587,6 +635,9 @@ func NewToolbar(ed *Editor, canvas *Canvas, s Style, save func()) widget.Widget 
 func New(ed *Editor, s Style, save func()) *Designer {
 	s = s.withDefaults()
 	canvas := NewCanvas(ed)
+	if ink := s.color("onPrimary"); !ink.IsTransparent() {
+		canvas.highlight, canvas.labelInk = s.accent(), ink
+	}
 	canvas.OnSave = save
 	surface := s.color("surface")
 	side := func(width float32, parts ...widget.Widget) widget.Widget {
@@ -598,9 +649,9 @@ func New(ed *Editor, s Style, save func()) *Designer {
 	d := &Designer{ed: ed, canvas: canvas, BoxWidget: primitives.VBox(
 		bar(NewToolbar(ed, canvas, s, save)),
 		primitives.Expanded(primitives.HBox(
-			side(230,
+			side(260,
 				s.heading("Add"), primitives.Sized(NewPalette(ed, s), primitives.Fill(), primitives.Fill().Weight(2)),
-				s.heading("Structure"), primitives.Sized(NewOutline(ed, s), primitives.Fill(), primitives.Fill().Weight(3))),
+				primitives.Sized(NewOutline(ed, s), primitives.Fill(), primitives.Fill().Weight(3))),
 			primitives.Expanded(canvas),
 			side(300, s.heading("Inspector"), primitives.Sized(NewInspector(ed, s), primitives.Fill(), primitives.Fill())),
 		).Gap(1)),

@@ -114,7 +114,7 @@ func m3PaintTextFieldContent(canvas widget.Canvas, st *textfield.PaintState, col
 		if st.Disabled {
 			color = colors.DisabledFg
 		}
-		canvas.DrawText(st.Placeholder, st.ContentRect, fontSize, color, false, m3TFTextAlignLeft)
+		canvas.DrawText(st.Placeholder, st.ContentRect, fontSize, color, false, widget.TextAlignStart)
 		return
 	}
 
@@ -125,10 +125,10 @@ func m3PaintTextFieldContent(canvas widget.Canvas, st *textfield.PaintState, col
 
 	// Draw selection highlight from pre-computed rect.
 	if st.ShowSelection {
-		canvas.DrawRect(st.SelectionRect, colors.SelectionBg)
+		st.PaintSelection(canvas, colors.SelectionBg)
 	}
 
-	canvas.DrawText(st.DisplayText, st.TextRect, fontSize, textColor, false, m3TFTextAlignLeft)
+	st.PaintText(canvas, fontSize, textColor)
 }
 
 // m3PaintTextFieldCursorFromState draws the cursor using pre-computed CursorRect.

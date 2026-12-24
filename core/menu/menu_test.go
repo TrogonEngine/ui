@@ -2,6 +2,7 @@ package menu_test
 
 import (
 	"image"
+	"slices"
 	"testing"
 
 	"github.com/trogonengine/ui/core/menu"
@@ -2067,5 +2068,78 @@ func TestLayout_MeasuresLabels(t *testing.T) {
 	}
 	if plain, withShortcut := menuWidth("WWWWWWWWWWWWWWWWWWWW", ""), menuWidth("WWWWWWWWWWWWWWWWWWWW", "Ctrl+W"); withShortcut <= plain {
 		t.Errorf("menu: width with shortcut = %v, without = %v", withShortcut, plain)
+	}
+}
+
+// The Enter that has opened a menu may still be held: it chooses nothing.
+func TestMenuPanel_EnterRepeatDoesNotActivate(t *testing.T) {
+	chosen := 0
+	cm := menu.NewContextMenu([]menu.MenuItem{menu.Item("Cut", "", func() { chosen++ })})
+	ctx := widget.NewContext()
+	setupOverlayManager(ctx)
+	cm.Show(ctx, geometry.Pt(0, 0))
+	panel := cm.Panel()
+	panel.Event(ctx, event.NewKeyEvent(event.KeyPress, event.KeyDown, 0, event.ModNone))
+
+	if !panel.Event(ctx, event.NewKeyEvent(event.KeyRepeat, event.KeyEnter, 0, event.ModNone)) {
+		t.Error("a held Enter should be consumed")
+	}
+	if chosen != 0 {
+		t.Errorf("a held Enter chose the item %d times", chosen)
+	}
+	panel.Event(ctx, event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, event.ModNone))
+	if chosen != 1 {
+		t.Errorf("Enter chose the item %d times, want 1", chosen)
+	}
+}
+
+func TestBar_IgnoresHeldActivation(t *testing.T) {
+	bar := menu.NewBar([]menu.TopMenu{menu.BarMenu("File", menu.Item("New", "", nil))})
+	bar.SetFocused(true)
+	ctx := widget.NewContext()
+	setupOverlayManager(ctx)
+	bar.Event(ctx, event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, event.ModNone))
+	if bar.IsOpen() {
+		t.Fatal("menu opened before its label was laid out")
+	}
+	bar.SetBounds(geometry.NewRect(0, 0, 400, 32))
+	_ = bar.Layout(ctx, geometry.Loose(geometry.Sz(400, 32)))
+	for _, key := range []event.Key{event.KeyEnter, event.KeySpace} {
+		if !bar.Event(ctx, event.NewKeyEvent(event.KeyRepeat, key, 0, event.ModNone)) || bar.IsOpen() {
+			t.Errorf("holding %v across a focus change should leave the menu closed", key)
+		}
+	}
+	if !bar.Event(ctx, event.NewKeyEvent(event.KeyRepeat, event.KeyDown, 0, event.ModNone)) || !bar.IsOpen() {
+		t.Error("holding the down arrow should still open the menu")
+	}
+}
+
+// TestSubmenu_IsDrawn: an open submenu paints its items with the parent.
+func TestSubmenu_IsDrawn(t *testing.T) {
+	cm := menu.NewContextMenu([]menu.MenuItem{
+		menu.SubMenu("Export",
+			menu.Item("PDF", "", nil),
+			menu.Item("PNG", "", nil),
+		),
+		menu.Item("Close", "", nil),
+	})
+	ctx := widget.NewContext()
+	setupOverlayManager(ctx)
+	cm.Show(ctx, geometry.Pt(0, 0))
+	panel := cm.Panel()
+	b := panel.Bounds()
+	at := geometry.Pt(b.Min.X+10, b.Min.Y+10)
+	panel.Event(ctx, event.NewMouseEvent(event.MouseMove, event.ButtonNone, 0, at, at, event.ModNone))
+	if panel.SubMenuPanel() == nil {
+		t.Fatal("submenu did not open")
+	}
+	canvas := &recordingCanvas{}
+	panel.Draw(ctx, canvas)
+	drew := make([]string, 0, len(canvas.drawTexts))
+	for _, c := range canvas.drawTexts {
+		drew = append(drew, c.text)
+	}
+	if !slices.Contains(drew, "PDF") || !slices.Contains(drew, "PNG") || !slices.Contains(drew, "Close") {
+		t.Errorf("drew %q, want the menu and its open submenu", drew)
 	}
 }

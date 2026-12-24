@@ -59,6 +59,13 @@ func Radius(r float32) Option {
 	}
 }
 
+// A11yLabel sets what a screen reader calls the indicator, such as "Download".
+func A11yLabel(label string) Option {
+	return func(c *config) {
+		c.a11yLabel = label
+	}
+}
+
 // ShowLabel enables or disables the percentage label overlay.
 // When enabled, the label is drawn centered over the bar.
 func ShowLabel(show bool) Option {

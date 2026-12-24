@@ -20,6 +20,14 @@ type iconConfig struct {
 	color       widget.Color
 	colorSignal state.ReadonlySignal[widget.Color]
 	label       string
+	mirror      bool
+}
+
+// MirrorInRTL flips the icon in a right-to-left layout
+// ([widget.LayoutDirectionOf]), as an arrow back or a chevron that points
+// the way text reads should be. See [PointsAlongText].
+func MirrorInRTL(mirror bool) IconOption {
+	return func(c *iconConfig) { c.mirror = mirror }
 }
 
 // Size sets the display size of the icon in logical pixels.
@@ -57,6 +65,8 @@ type IconWidget struct {
 	color       widget.Color
 	colorSignal state.ReadonlySignal[widget.Color]
 	label       string
+	mirror      bool      // flipped in a right-to-left layout
+	mirrored    *IconData // data flipped, made when first needed
 }
 
 // NewIcon creates a new icon widget displaying the given icon data.
@@ -77,6 +87,7 @@ func NewIcon(data IconData, opts ...IconOption) *IconWidget {
 		color:       cfg.color,
 		colorSignal: cfg.colorSignal,
 		label:       cfg.label,
+		mirror:      cfg.mirror,
 	}
 	w.SetVisible(true)
 	w.SetEnabled(true)
@@ -124,7 +135,7 @@ func (*IconWidget) LayoutFlex(bool) widget.Flex {
 }
 
 // Draw renders the icon to the canvas.
-func (w *IconWidget) Draw(_ widget.Context, canvas widget.Canvas) {
+func (w *IconWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 	if !w.IsVisible() {
 		return
 	}
@@ -132,7 +143,15 @@ func (w *IconWidget) Draw(_ widget.Context, canvas widget.Canvas) {
 	if bounds.IsEmpty() {
 		return
 	}
-	Draw(canvas, w.data, bounds, w.IconColor())
+	data := w.data
+	if w.mirror && ctx != nil && widget.LayoutDirectionOf(ctx) == widget.RightToLeft {
+		if w.mirrored == nil {
+			m := w.data.Mirrored()
+			w.mirrored = &m
+		}
+		data = *w.mirrored
+	}
+	Draw(canvas, data, bounds, w.IconColor())
 }
 
 // Event returns false. Icon widgets do not consume events.

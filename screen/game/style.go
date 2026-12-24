@@ -290,6 +290,7 @@ func (s Style) Look() *screen.Look {
 		}
 	}
 	l.Button, l.Checkbox, l.Gauge, l.Radio, l.Slider = ButtonPainter{Skin: p}, CheckboxPainter{Skin: p}, GaugePainter{Skin: p}, RadioPainter{Skin: p}, SliderPainter{Skin: p}
+	l.ListView, l.GridView = listPainter{choicePainter{p}}, gridPainter{choicePainter{p}}
 	l.TextField, l.Dropdown = TextFieldPainter{Skin: p}, DropdownPainter{Skin: p}
 	plain := *t // what shows a value has no focus
 	plain.Colors.Primary = ink

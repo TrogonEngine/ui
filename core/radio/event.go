@@ -123,6 +123,8 @@ func handleActivationKey(it *Item, ctx widget.Context, e *event.KeyEvent) bool {
 			}
 		}
 		return true
+	case event.KeyRepeat:
+		return true // the key is held: its release activates
 	default:
 		return false
 	}
@@ -130,8 +132,8 @@ func handleActivationKey(it *Item, ctx widget.Context, e *event.KeyEvent) bool {
 
 // handleNavigationKey processes arrow keys to move focus between radio items.
 func handleNavigationKey(it *Item, ctx widget.Context, e *event.KeyEvent) bool {
-	// Act on a key press and while the key is held, not on release.
-	if e.KeyType == event.KeyRelease {
+	// Act on a press and while the key is held, not on the release.
+	if e.KeyType != event.KeyPress && e.KeyType != event.KeyRepeat {
 		return true // consume release to prevent bubbling
 	}
 
