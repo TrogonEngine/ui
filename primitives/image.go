@@ -44,6 +44,12 @@ type Pixels interface {
 	Image() image.Image
 }
 
+// sharedScales is a picture that several widgets show. It returns the one of
+// that size that another widget has, or else what scale returns.
+type sharedScales interface {
+	Scaled(size image.Point, scale func() *image.RGBA) *image.RGBA
+}
+
 // Picture returns an image as the source of an [ImageWidget].
 func Picture(img image.Image) Pixels { return picture{img} }
 
@@ -246,8 +252,16 @@ func (w *ImageWidget) drawPicture(canvas widget.Canvas, bounds geometry.Rect, im
 	size := image.Rect(0, 0, round(float32(from.Dx())*x), round(float32(from.Dy())*y))
 	if size.Size() != from.Size() {
 		if w.scaled == nil || w.scaled.Rect != size {
-			w.scaled = image.NewRGBA(size)
-			draw.CatmullRom.Scale(w.scaled, size, img, from, draw.Src, nil)
+			scale := func() *image.RGBA {
+				to := image.NewRGBA(size)
+				draw.CatmullRom.Scale(to, size, img, from, draw.Src, nil)
+				return to
+			}
+			if p, ok := w.source.(sharedScales); ok {
+				w.scaled = p.Scaled(size.Size(), scale)
+			} else {
+				w.scaled = scale()
+			}
 		}
 		img = w.scaled
 	}
