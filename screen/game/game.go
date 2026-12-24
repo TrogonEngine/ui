@@ -21,14 +21,16 @@
 // [Erase], and text from [UI.Paste] and [UI.IME]; see [UI.TextInput].
 //
 // The player can arrange the parts of a Hud: see [UI.EditHUD] and [HUD].
+//
+// A [Style] is how everything looks, and the player can choose one. Some are
+// of glass, which needs the frame of the game: use [UI.DrawOver] or
+// [UI.Layers] instead of [UI.Image] for those.
 package game
 
 import (
 	"embed"
 	"errors"
 	"image"
-	"image/color"
-	"image/draw"
 	"io/fs"
 	"maps"
 	"math"
@@ -39,8 +41,10 @@ import (
 
 	"github.com/gogpu/gpucontext"
 	"github.com/trogonengine/ui/app"
+	"github.com/trogonengine/ui/core/radio"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/glass"
 	"github.com/trogonengine/ui/offscreen"
 	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/screen"
@@ -126,6 +130,11 @@ type Options struct {
 	// is 720. How many points the width has depends on the window, and files
 	// can follow it with when blocks.
 	Height float32
+	// Style is the name of one of [UI.Styles]. "" is "trogon", or the Look if
+	// there is one.
+	Style string
+	// Styles are styles of the game by name, besides the files "*.style".
+	Styles map[string]Style
 	// Menu is the screen that the Menu button opens over the game.
 	Menu string
 	// Scale makes everything larger or smaller at first. See [UI.SetScale].
@@ -160,7 +169,9 @@ type UI struct {
 	click    bool // the pointer is pressed in a screen
 	img      *image.RGBA
 	damage   image.Rectangle // of img, by the last Image
-	composed []shownLayer    // what img shows
+	pending  image.Rectangle // changed since the last Image
+	composed []shownLayer    // what the last Layers had
+	paned    bool            // and whether that had glass
 	stale    bool            // a screen has come or gone, or fades
 	hud      HUD
 	parts    state.Signal[screen.Parts] // what the screens follow
@@ -171,6 +182,27 @@ type UI struct {
 
 	// The values hud.scale and hud.opacity.
 	hudScale, hudOpacity state.Signal[float64]
+
+	style               string
+	styleNow            Style // that the look is made of
+	styles              map[string]Style
+	added               map[string]Style // those without a file
+	styleErr, optionErr error            // in the files, and in the Options
+	restyle             bool             // the screens have another look than o.Look
+	since               time.Duration    // the files of styles were read
+
+	// The values style, styles and style.glass.
+	styleTitle  state.Signal[string]
+	styleTitles state.Signal[[]string]
+	glassy      state.Signal[bool]
+
+	adjust      glass.Adjust
+	glassValues [4]state.Signal[float64] // of glassParts
+	glassSolid  state.Signal[bool]
+
+	// What is below and above the parts that the player arranges.
+	dim, marks *image.RGBA
+	changed    bool // something has, since the last Image
 }
 
 // shownLayer is a layer as it is in the picture of all.
@@ -188,7 +220,7 @@ type layer struct {
 }
 
 // New makes a user interface without screens.
-func New(o Options) *UI {
+func New(o Options) *UI { //nolint:gocritic // called once, and o is changed here
 	if o.Height <= 0 {
 		o.Height = 720
 	}
@@ -196,9 +228,10 @@ func New(o Options) *UI {
 	if o.Library == nil {
 		o.Library = screen.NewLibrary()
 	}
-	if o.Look == nil {
-		o.Look = Look()
+	if o.Look == nil && o.Style == "" {
+		o.Style = trogon
 	}
+	o.Look = complete(o.Look)
 	o.Files = Files(o.Files)
 	u := &UI{o: o, size: image.Pt(1280, 720), down: map[Button]*layer{}, stale: true, parts: state.NewSignal(screen.Parts{}),
 		hudScale: state.NewSignal(1.0), hudOpacity: state.NewSignal(1.0)}
@@ -215,6 +248,7 @@ func New(o Options) *UI {
 		}
 		u.change("opacity", func(h *HUD) { h.Opacity = float32(min(max(v, .1), 1)) })
 	})
+	u.startStyles()
 	u.o.Data = u.data(o.Data)
 	u.syncDisplay()
 	return u
@@ -227,7 +261,15 @@ func (u *UI) data(d screen.Data) screen.Data {
 	for _, name := range u.Layouts() {
 		actions["hud.layout."+name] = func() { _ = u.LayoutHUD(name) }
 	}
-	values := map[string]any{"hud.scale": u.hudScale, "hud.opacity": u.hudOpacity}
+	for _, name := range u.Styles() {
+		actions["style."+name] = func() { _ = u.SetStyle(name) }
+	}
+	actions["glass.reset"] = func() { _ = u.SetGlass(glass.AsDesigned()) }
+	values := map[string]any{
+		"hud.scale": u.hudScale, "hud.opacity": u.hudOpacity, "style": u.styleTitle, "styles": u.styleTitles, "style.glass": u.glassy,
+		"glass.blur": u.glassValues[0], "glass.refraction": u.glassValues[1], "glass.dispersion": u.glassValues[2], "glass.tint": u.glassValues[3],
+		"glass.solid": u.glassSolid,
+	}
 	maps.Copy(values, d.Values)
 	d.Values = values
 	files, _ := fs.Glob(u.o.Files, "*"+screen.Ext)
@@ -267,7 +309,7 @@ func (u *UI) load(name string, hud bool) (*layer, error) {
 	if s.View() == nil {
 		return nil, s.Err()
 	}
-	l := &layer{name: name, hud: hud, screen: s, window: offscreen.NewWindow(s.Watch(u.o.Watch), app.WithTextSettings(u.o.Text))}
+	l := &layer{name: name, hud: hud, screen: s, window: offscreen.NewWindow(s.Watch(u.o.Watch), app.WithTextSettings(u.o.Text), app.WithComposedGlass())}
 	l.window.Window().FocusManager().SetDirectionalNavigation(true)
 	u.fit(l)
 	u.stale = true
@@ -346,7 +388,17 @@ func (u *UI) Open(name string) error {
 	u.leave()
 	u.menus = append(u.menus, l)
 	l.window.Draw() // controls have their place only now
-	l.window.Window().FocusManager().Next()
+	focus := l.window.Window().FocusManager()
+	focus.Next()
+	if it, ok := focus.Focused().(*radio.Item); ok {
+		if g, ok := it.Parent().(*radio.Group); ok { // start at the chosen one
+			for i := range g.ItemCount() {
+				if g.ItemAt(i).Value() == g.Selected() {
+					focus.Focus(g.ItemAt(i))
+				}
+			}
+		}
+	}
 	u.syncIME()
 	return nil
 }
@@ -409,7 +461,7 @@ func (u *UI) Screen(name string) *screen.Screen {
 // Err returns the mistakes that files have since they were last read. The
 // screens still show what worked before.
 func (u *UI) Err() error {
-	var errs []error
+	errs := []error{u.optionErr, u.styleErr}
 	for l := range u.layers() {
 		errs = append(errs, l.screen.Err())
 	}
@@ -503,7 +555,11 @@ const (
 )
 
 func (u *UI) key(l *layer, kind event.KeyEventType, b Button) bool {
-	return l.window.HandleEvent(event.NewKeyEvent(kind, keys[b], 0, modifiers[b]))
+	taken := l.window.HandleEvent(event.NewKeyEvent(kind, keys[b], 0, modifiers[b]))
+	if !taken && b == Accept { // a checkbox wants this one
+		taken = l.window.HandleEvent(event.NewKeyEvent(kind, event.KeySpace, 0, event.ModNone))
+	}
+	return taken
 }
 
 // Type gives a character to a text field. It reports whether a screen took
@@ -583,6 +639,10 @@ func (u *UI) Scroll(x, y float32) bool {
 // Step lets time pass, for a held button and for screens that appear.
 func (u *UI) Step(dt time.Duration) {
 	u.syncDisplay()
+	if u.since += dt; u.o.Watch > 0 && u.since >= u.o.Watch {
+		u.since = 0
+		u.setStyles()
+	}
 	for l := range u.layers() {
 		if l.shown < u.o.Fade {
 			l.shown += dt
@@ -665,72 +725,6 @@ func (u *UI) fit(l *layer) {
 	}
 	l.window.Resize(int(float64(u.size.X)/k+.5), int(float64(u.size.Y)/k+.5), k)
 }
-
-// Image returns the picture of all screens, to draw over the game, and
-// whether it has changed since the last call. It is transparent where there
-// is nothing, and nil without screens. Its alpha is premultiplied. The next
-// change draws into the same image; [UI.Damage] tells where.
-func (u *UI) Image() (img *image.RGBA, changed bool) {
-	u.syncDisplay()
-	u.damage = image.Rectangle{}
-	stale := u.stale
-	changed, u.stale = u.stale, false
-	none := true
-	var damage image.Rectangle
-	var pictures []*image.RGBA // drawing again would lose the damage
-	for l := range u.drawn() {
-		none = false
-		picture, drawn := l.window.Draw()
-		changed = changed || drawn
-		damage = damage.Union(l.window.Damage())
-		pictures = append(pictures, picture)
-	}
-	if none {
-		u.composed = nil
-		return nil, changed
-	}
-	if !changed {
-		return u.img, false
-	}
-	shown := u.composed[:0:0]
-	for l := range u.drawn() {
-		alpha := float32(1)
-		if l.shown < u.o.Fade {
-			alpha = float32(l.shown) / float32(u.o.Fade)
-		}
-		if l.hud {
-			alpha *= u.hud.opacity()
-		}
-		shown = append(shown, shownLayer{l, uint8(255 * alpha)})
-	}
-	// Only where a screen changed, if the same screens are shown as before.
-	if stale || u.edit != nil || u.img == nil || u.img.Rect.Max != u.size || !slices.Equal(shown, u.composed) {
-		damage = image.Rectangle{Max: u.size}
-	}
-	u.composed = shown
-	if u.img == nil || u.img.Rect.Max != u.size {
-		u.img = image.NewRGBA(image.Rectangle{Max: u.size})
-	}
-	if damage = damage.Intersect(u.img.Rect); damage.Empty() {
-		return u.img, true // drawn the same again
-	}
-	op := draw.Src
-	if u.edit != nil { // the parts stand out from the game
-		draw.Draw(u.img, damage, image.NewUniform(color.NRGBA{A: 110}), image.Point{}, op)
-		op = draw.Over
-	}
-	for i, s := range shown {
-		composite(u.img, damage, pictures[i], damage.Min, s.alpha, op)
-		op = draw.Over
-	}
-	u.outline()
-	u.damage = damage
-	return u.img, true
-}
-
-// Damage returns the part of the picture that the last [UI.Image] changed,
-// to upload only that. It is empty if nothing changed.
-func (u *UI) Damage() image.Rectangle { return u.damage }
 
 //go:embed forms/*.screen
 var forms embed.FS

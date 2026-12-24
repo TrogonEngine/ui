@@ -13,7 +13,7 @@ Row {
     Text {
         text: label
         style: label
-        Outline { width: 1.5; color: "#061B2Aa0" }
-        Shadow { y: 1; blur: 4; color: "#061B2A" }
+        Outline { width: 1.5; color: halo }
+        Shadow { y: 1; blur: 4; color: background }
     }
 }

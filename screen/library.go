@@ -163,9 +163,11 @@ func (t *Type) props() []string {
 
 const wordLeft = "left"
 const wordRight = "right"
+const wordBottom = "bottom"
+const presetName = "preset"
 const safeAreaName = "SafeArea"
 
-var anchors = []string{"topLeft", "top", "topRight", wordLeft, wordCenter, wordRight, "bottomLeft", "bottom", "bottomRight"}
+var anchors = []string{"topLeft", "top", "topRight", wordLeft, wordCenter, wordRight, "bottomLeft", wordBottom, "bottomRight"} //nolint:goconst // names
 
 // commonProps are the properties that every widget has.
 var commonProps = []Prop{
@@ -184,7 +186,7 @@ var commonProps = []Prop{
 	{Name: "xTarget", Kind: KindID, Doc: "In Relative, the sibling that sets the horizontal position."},
 	{Name: "xAlign", Kind: KindChoice, Choices: []string{"rightOf", "leftOf", wordLeft, wordCenter, wordRight}, Doc: "Horizontal placement against xTarget. The default is rightOf."},
 	{Name: "yTarget", Kind: KindID, Doc: "In Relative, the sibling that sets the vertical position."},
-	{Name: "yAlign", Kind: KindChoice, Choices: []string{"below", "above", "top", wordCenter, "bottom"}, Doc: "Vertical placement against yTarget. The default is below."},
+	{Name: "yAlign", Kind: KindChoice, Choices: []string{"below", "above", "top", wordCenter, wordBottom}, Doc: "Vertical placement against yTarget. The default is below."},
 	{Name: "padding", Kind: KindSides, Doc: "Space inside the declared size, in points."},
 	{Name: "margin", Kind: KindSides, Doc: "Space outside the widget, in points. Use one value, horizontal and vertical, or left, top, right and bottom."},
 }
@@ -227,7 +229,7 @@ func lookProps(k *looks.Look) ([]Prop, error) {
 	}
 	var all []Prop
 	if len(k.Presets) > 0 {
-		p := Prop{Name: "preset", Kind: KindChoice, Doc: "Settings that go together. "}
+		p := Prop{Name: presetName, Kind: KindChoice, Doc: "Settings that go together. "}
 		for _, x := range k.Presets {
 			if !isName(x.Name) || slices.Contains(p.Choices, x.Name) {
 				return nil, fmt.Errorf("has a preset called %q, which is taken or no name", x.Name)
@@ -242,7 +244,7 @@ func lookProps(k *looks.Look) ([]Prop, error) {
 	}
 	all = append(all, Prop{Name: "scale", Kind: KindNumber, Live: true, Doc: "How strong it is for the size of the text. The default is 1. Less makes it finer."})
 	for _, o := range k.Options {
-		if !isName(o.Name) || o.Name == "preset" || slices.ContainsFunc(all, func(p Prop) bool { return p.Name == o.Name }) {
+		if !isName(o.Name) || o.Name == presetName || slices.ContainsFunc(all, func(p Prop) bool { return p.Name == o.Name }) {
 			return nil, fmt.Errorf("has an option called %q, which is taken or no name", o.Name)
 		}
 		p, ok := Prop{Name: o.Name}, false

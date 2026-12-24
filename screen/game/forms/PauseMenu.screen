@@ -6,22 +6,27 @@ Stack {
     property quit: "Quit"
     width: fill
     height: fill
-    background: "#061B2A99"
+    style: scrim
 
-    Column {
+    Stack {
         anchor: left
         width: 400
         height: fill
-        padding: [48, 0, 48, 0]
-        background: "#061B2Aeb"
-        justify: center
-        align: stretch
-        gap: 4
+        style: aside
 
-        Row { padding: [16, 0]; Text { text: title; style: display } }
-        Spacer { height: 24 }
-        Button { id: resume; text: resume; action: game.resume; variant: text; size: large }
-        Button { id: settings; text: settings; action: open.settings; variant: text; size: large }
-        Button { id: quit; text: quit; action: game.quit; variant: text; size: large }
+        Column {
+            width: fill
+            height: fill
+            style: side
+            justify: center
+            align: stretch
+            gap: 4
+
+            Row { padding: [16, 0]; Text { text: title; style: display } }
+            Spacer { height: 24 }
+            Button { id: resume; text: resume; action: game.resume; variant: text; size: large }
+            Button { id: settings; text: settings; action: open.settings; variant: text; size: large }
+            Button { id: quit; text: quit; action: game.quit; variant: text; size: large }
+        }
     }
 }

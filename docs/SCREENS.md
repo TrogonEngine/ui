@@ -342,6 +342,34 @@ lib.RegisterLook(looks.Look{
 
 `antialias` of a `Text` or a `Button` is `normal`, `high` for finer edges that take about four times as long to paint, or `off` for hard pixels. Without it the window decides: see `TextSettings` below.
 
+## Shapes of your own
+
+`Shape` draws a path in one color, so a gauge, a dial or a frame of your own needs no code. The path is the attribute `d` of a path in an SVG file, which any vector program writes. Put several shapes into a `Stack` for a picture.
+
+```qml
+// Tank.screen
+Stack {
+    property value
+    Shape { path: "M30 10 H50 V25 Q70 30 70 50 V150 H10 V50 Q10 30 30 25 Z"; viewBox: [80, 160]; color: halo }
+    Shape { path: "M30 10 H50 V25 Q70 30 70 50 V150 H10 V50 Q10 30 30 25 Z"; viewBox: [80, 160]; color: primary; value: value; from: bottom; low: 0.2 }
+    Shape { path: "M30 10 H50 V25 Q70 30 70 50 V150 H10 V50 Q10 30 30 25 Z"; viewBox: [80, 160]; color: onSurface; line: 3 }
+}
+```
+
+`Tank { value: player.air }` in another file uses it.
+
+| Property | |
+|---|---|
+| `viewBox` | The space that the numbers in the path are for. With only a `width` or only a `height`, the shape keeps its proportions |
+| `line` | Width of a line along the path, instead of filling it. Its ends are round, unless `flat` |
+| `value`, `from` | How much shows: along the line from its `start`, or from the `left`, `right`, `top` or `bottom` |
+| `low`, `lowColor` | Another color when little is left |
+| `turn` | Degrees clockwise, such as for a needle |
+
+`value`, `turn` and `color` follow the program. A path that cannot be read is a mistake with its line. In Go, `primitives.DrawShape` draws the same.
+
+[examples/hud](../examples/hud) has a whole HUD of such files, with a widget and a style in Go.
+
 ## Widgets that the program draws
 
 A `Type` with `Draw` paints a widget itself, such as a compass, a radar or a map. Everything else is as with the other widgets: the file sets its properties and its place, mistakes have a line and a column, a saved file shows at once, and the visual editor offers it.
@@ -387,6 +415,41 @@ library.Register(screen.Type{
 A widget that takes input or has others inside comes from `New` instead, which returns any `widget.Widget`.
 
 To draw the `Gauge`s and `Crosshair`s of all screens in the style of the program, set `Gauge` and `Crosshair` of the `Look`, as for a button. Their painters get the value, the shape and the color, and can leave a shape to `DefaultPainter`.
+
+## What shows a change at once
+
+| What you change | What happens |
+|---|---|
+| A `.screen` file, also a form with `Shape`s | With `Watch`, the running program shows it |
+| A `.style` file, also one whose `base` is a style in Go | With `game.Options.Watch`, the running game shows it |
+| Go code, such as a `Type` with `Draw` or `Style.Custom` | `uiscreen run` builds the program, and the new one goes on where the old one was |
+
+```
+go run github.com/trogonengine/ui/cmd/uiscreen run ./mygame -level 3
+```
+
+It does so when a file that the program is built from is saved: Go files, and others in it with `//go:embed`, such as shaders. Those of other modules count too if they are folders of yours, as `go.work` and `replace` name them, so a change in the engine also shows. If the code does not build, the mistakes show in the terminal and the old program goes on. Flags for the build go into the environment, such as `GOFLAGS=-tags=dev`.
+
+With package [hot](../hot), the new program takes over while the old one still shows, where that one is at that moment. If the new one ends before its first frame, the old one goes on:
+
+```go
+again := hot.Start() // nil for a player, and then all of it does nothing
+
+// open the window, and load what takes long
+var s saved
+if again.Load(&s) {
+	// go on at s
+}
+again.Serve(hot.Options{Save: func() any { return saved{level, menu} }, Quit: window.Quit, Wake: window.RequestRedraw})
+
+again.Frame() // after each frame
+```
+
+`saved` is a type of yours that `encoding/json` can write. A program that cannot run twice at a time, such as one that locks its saved games, sets `Alone`, and the window closes before the new one opens. Without the package, the program is stopped and started from the beginning.
+
+The new program has a window of its own, and the desktop decides where it is. Call `Load` once before you open the window too, for its size and to leave the keyboard to your editor: `Config.NoFocus` of `platform` and of `render/window` do that on Windows, macOS and X11. A Wayland desktop gives the keyboard to each new window, so start the tool with `env -u WAYLAND_DISPLAY uiscreen run ./mygame` there, and the game is an X11 one. [examples/hud](../examples/hud/main.go) keeps its size, its style, its HUD and the open menu.
+
+In an engine, call `Frame` in a system of each frame once the window has shown one, and give `App.RequestQuit` as `Quit`.
 
 ## Editing
 
@@ -473,9 +536,9 @@ ui.SetTextSettings(primitives.TextSettings{Antialias: textfx.High, NoEffects: pl
 
 Programs with a window of their own have the same in `app.App`.
 
-It adds these forms, which a file of the game with the same name replaces: `Meter`, `Hotbar`, `Wheel`, `Prompt`, `Subtitles`, `Slot`, `ItemGrid`, `PauseMenu` and `HudMenu`. Use `-game` to have them in `uiscreen`.
+It adds these forms, which a file of the game with the same name replaces: `Meter`, `Hotbar`, `Wheel`, `Prompt`, `Subtitles`, `Slot`, `ItemGrid`, `PauseMenu`, `HudMenu` and `StyleMenu`. Use `-game` to have them in `uiscreen`.
 
-Without a `Look` in the options, a game has `game.Look()`: cream on dark plates that can be read over any scene, with amber only for what has the focus. To start from it, change its colors, text styles or painters:
+Without a `Look` or a [`Style`](#styles-and-glass) in the options, a game has `game.Look()`: cream on dark plates that can be read over any scene, with amber only for what has the focus. To start from it, change its colors, text styles or painters:
 
 ```go
 look := game.Look()
@@ -496,6 +559,148 @@ SafeArea {
     }
 }
 ```
+
+### Styles and glass
+
+A `game.Style` is how everything looks, in a few colors. `Options.Style` names the first one, and the player can choose another while the game runs:
+
+| Style | |
+|---|---|
+| `trogon` | Dark plates. The default |
+| `glass` | Glass that blurs what is behind it and bends it at the edges, with a bright rim |
+| `clear` | The same, almost without blur |
+| `frosted` | Only colors show through |
+| `light` | Bright glass with dark texts |
+| `prism` | Clear and thick, so that the edges split the light into colors |
+| `aurora` | Violet glass with strong colors, and mint for the focus |
+| `ember` | Smoked amber glass |
+| `ice` | A thick block of bright glass, with colors in its edges |
+| `obsidian` | Almost black glass with gold |
+| `blueprint` | Blue plates with thin white lines and sharp corners |
+| `contrast` | Black, white and yellow with thick lines, for those who see little |
+| `neon` | Dark violet with cyan lines, and pink for the focus |
+| `paper` | Bright paper with dark ink |
+| `terminal` | Green on black |
+
+Glass keeps its brightness within limits, so texts on it can be read over any scene.
+
+Icons that are white, gray or black get the color of texts in the forms, so they show in every style. Other pictures stay as they are. `ink: onSurface` does it for any `Image`.
+
+#### A style of your own, in code
+
+Each style is a function, such as `game.Prism()`. It returns a new `game.Style`, so change it and give it to the game:
+
+```go
+func visor() game.Style {
+	s := game.Prism()
+	s.Title, s.Corner = "Visor", 2
+	s.Ink, s.Focus = glass.Hex(0xD8FBFF), glass.Hex(0xFFB000)
+	s.Glass.Blur, s.Glass.Tint = 1.5, glass.Hex(0x00414D).Alpha(.5)
+	return s
+}
+
+ui := game.New(game.Options{
+	Style:  "visor",
+	Styles: map[string]game.Style{"visor": visor()},
+})
+```
+
+`game.GlassOf("Mine", material)` starts from a `glass.Material` of your own.
+
+`Custom` is for what the fields cannot say. It gets the look that they made, and the colors as a `game.Skin`. Put one of the painters of this package into your own, and write only what is different:
+
+```go
+type visorButton struct{ game.ButtonPainter }
+
+func (v visorButton) PaintButton(c widget.Canvas, s button.PaintState) {
+	s.Text = strings.ToUpper(s.Text)
+	v.ButtonPainter.PaintButton(c, s)
+	if s.Focused {
+		c.DrawRect(geometry.NewRect(s.Bounds.Min.X, s.Bounds.Min.Y, 5, s.Bounds.Height()), v.Ink)
+	}
+}
+
+s.Custom = func(l *screen.Look, p game.Skin) {
+	l.Button = visorButton{game.ButtonPainter{Skin: p}}
+
+	plate := l.Box["plate"]
+	plate.Paint = func(c widget.Canvas, b geometry.Rect) { /* draw over the plate or its glass */ }
+	l.Box["plate"] = plate
+
+	l.Box["alarm"] = screen.BoxStyle{Background: p.Low, Padding: 12} // style: alarm
+}
+```
+
+| What | Change in `Custom` |
+|---|---|
+| Controls | `l.Button`, `.Checkbox`, `.Radio`, `.Slider`, `.Gauge`, `.TextField`, `.Dropdown`, `.Crosshair`, `.ProgressBar`, `.ScrollView` |
+| Panels and plates | `l.Box["panel"]`, `["plate"]`, `["side"]`, `["card"]`, `["key"]`, `["scrim"]`, each with its own `Glass` and `Paint` |
+| Texts and colors | `l.Text`, `l.Colors` |
+
+While the game runs, `ui.StyleOf(name)` returns a style, and `ui.AddStyle(name, s)` adds or replaces one. If it is the chosen one, all screens change at once.
+
+#### A style in a file
+
+Players and mods can do the first part without code. A file `sunset.style` next to the screens has what is different from its `base`, which can be a style made in code:
+
+```json
+{
+  "base": "prism",
+  "title": "Sunset",
+  "ink": "#fff1e6",
+  "focus": "#ff8fb8",
+  "corner": 12,
+  "glass": { "blur": 2, "tint": "#7a1f4d73", "dispersion": 1 }
+}
+```
+
+| Field | |
+|---|---|
+| `ground`, `raised` | Plates and panels, and what stands on them |
+| `ink` | Texts, and what is full |
+| `focus` | What has the focus |
+| `low`, `good` | What runs out, and what went well |
+| `plate` | How opaque small plates are without glass, from 0 to 1 |
+| `corner` | Radius of the corners |
+| `edge`, `edgeWidth` | Line around plates and panels. A width of 0 is no line |
+| `font` | Family of the texts |
+| `glass` | `blur`, `depth` of the curved edge, `thickness`, `refraction`, `dispersion`, `saturation`, `tint`, `darkest`, `lightest`, `shine`, `light` (where it comes from, in degrees), `shadow`. `null` is no glass |
+
+With `Options.Watch`, a saved style shows at once. `ui.Err()` has the mistakes.
+
+#### A menu for the player
+
+`StyleMenu { id: style }` is a ready-made menu for the player: all styles, sliders for the glass, and solid panels for those who read better without anything behind a text. It is made of these:
+
+| Name | |
+|---|---|
+| `styles`, `style` | Values: the titles of all styles, and the chosen one |
+| `style.glass`, `style.sunset` as actions | Choose a style |
+| `style.glass` as a value | Whether the style has glass |
+| `glass.blur`, `.refraction`, `.dispersion`, `.tint` | Values from 0 to 2, which multiply those of the style |
+| `glass.solid` | Value: no glass at all |
+| `glass.reset` | Action: the glass as it was made |
+
+Save `ui.Style()` and `ui.Glass()` with the other settings, and bring them back with `ui.SetStyle` and `ui.SetGlass`.
+
+#### Draw the glass
+
+Glass needs the frame of the game, so `ui.Image()` has plain plates instead. There are two ways to draw it:
+
+```go
+ui.DrawOver(frame) // a frame in memory, an opaque *image.RGBA
+
+for _, layer := range ui.Layers() { // a frame on the graphics card
+	// 1. Draw each of layer.Panes with glass.Shader and pane.Uniforms(width, height, layer.Plain).
+	// 2. Draw layer.Image over it with layer.Opacity. Upload it only if layer.Changed.
+}
+```
+
+`Layers` says only once that a picture has changed, so draw or upload what every call returns. Package `screenui` of `github.com/trogonengine/render` does both steps in the engine, and has the code that connects the two.
+
+`glass.Shader` is WGSL, and its documentation lists the bindings. It needs a copy of the frame, with mipmaps for a wide blur.
+
+In a file, `style: panel` and `style: plate` are glass if the style is, and `GlassPane { preset: prism; blur: 1; radius: 20 }` is a container with a glass of its own. Glass shows the game and the screens below, but not other widgets of its own screen.
 
 ### Text fields
 

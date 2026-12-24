@@ -243,7 +243,7 @@ func TestEveryWidgetDraws(t *testing.T) {
 			}[p.Kind]
 			for _, value := range values {
 				src := typ.Name + " { "
-				need := map[string]string{"Icon": `name: "close"`, "Image": `source: "p.png"`}[typ.Name]
+				need := map[string]string{"Icon": `name: "close"`, "Image": `source: "p.png"`, "Shape": `path: "M0 0 H9 V9 Z"`}[typ.Name]
 				switch {
 				case p.Name == "selected" && p.Kind == KindNumber:
 					value = "0"
@@ -270,6 +270,10 @@ func TestEveryWidgetDraws(t *testing.T) {
 					value = `["p.png", "", "p.png"]`
 				case p.Name == "source":
 					value = `"p.png"`
+				case p.Name == "path":
+					value = `"M0 0 H9 V9 Z"`
+				case p.Name == "viewBox":
+					src, value = src+need+"; ", "[20, 10]"
 				case need != "":
 					src += need + "; "
 				}

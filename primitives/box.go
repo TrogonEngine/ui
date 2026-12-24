@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/a11y"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/glass"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -59,6 +60,8 @@ const (
 // Create a BoxWidget with the [Box] constructor. Use [HBox] or [VBox] for
 // convenience constructors with a pre-set direction.
 type BoxWidget struct {
+	glass *glass.Material // see [BoxWidget.Glass]
+	paint func(widget.Canvas, geometry.Rect)
 	widget.WidgetBase
 
 	style              BoxStyle
@@ -159,6 +162,14 @@ func (b *BoxWidget) PaddingBottom(v float32) *BoxWidget {
 // PaddingLeft sets the left padding.
 func (b *BoxWidget) PaddingLeft(v float32) *BoxWidget {
 	relayout(b, &b.style.Padding.Left, v)
+	return b
+}
+
+// Paint draws with a function on top of [BoxWidget.Background] or
+// [BoxWidget.Glass], and below what is in the box. nil ends it.
+func (b *BoxWidget) Paint(draw func(canvas widget.Canvas, bounds geometry.Rect)) *BoxWidget {
+	b.paint = draw
+	b.SetNeedsRedraw(true)
 	return b
 }
 
@@ -382,18 +393,24 @@ func (b *BoxWidget) Draw(ctx widget.Context, canvas widget.Canvas) {
 
 	bounds := b.Bounds()
 
+	// The program draws a pane of glass, with its shadow.
+	pane := b.glass != nil && composesGlass(ctx)
+
 	// Draw shadow layers (outermost first, innermost last).
-	if !b.style.Shadow.IsZero() {
+	if !b.style.Shadow.IsZero() && !pane {
 		b.drawShadow(canvas, bounds)
 	}
 
 	// Draw background
-	if !b.style.Background.IsTransparent() {
+	if !b.style.Background.IsTransparent() && !pane {
 		if b.style.Radius > 0 {
 			canvas.DrawRoundRect(bounds, b.style.Background, b.style.Radius)
 		} else {
 			canvas.DrawRect(bounds, b.style.Background)
 		}
+	}
+	if b.paint != nil {
+		b.paint(canvas, bounds)
 	}
 
 	// Clip children when the box has a border or rounded corners,
