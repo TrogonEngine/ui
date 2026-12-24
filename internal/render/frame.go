@@ -138,14 +138,6 @@ func partOf(m gg.Point, at image.Rectangle) (p pixelPart) {
 	return p
 }
 
-func (cmd *frameCommand) part(at image.Rectangle) pixelPart {
-	p := cmd.clip.part(at)
-	for i := range cmd.inside {
-		p = p.join(cmd.inside[i].part(at))
-	}
-	return p
-}
-
 type frameCommandKind uint8
 
 const (
@@ -179,6 +171,14 @@ type frameCommand struct {
 	blend     gg.BlendMode
 	alpha     float64
 	inside    []frameCommand
+}
+
+func (cmd *frameCommand) part(at image.Rectangle) pixelPart {
+	p := cmd.clip.part(at)
+	for i := range cmd.inside {
+		p = p.join(cmd.inside[i].part(at))
+	}
+	return p
 }
 
 // BeginFrame starts a frame on background. What is drawn until [Canvas.EndFrame]
@@ -435,7 +435,7 @@ type frameParser struct {
 
 // parse appends the commands up to the end of the scene, or of the layer. It
 // follows [scene.GPUSceneRenderer.RenderScene].
-func (p *frameParser) parse(out []frameCommand, layer bool) ([]frameCommand, bool) { //nolint:gocyclo,cyclop,funlen // one case for each tag
+func (p *frameParser) parse(out []frameCommand, layer bool) ([]frameCommand, bool) { //nolint:gocyclo,gocognit,cyclop // one case for each tag
 	d := p.dec
 	depth := len(p.saved)
 	for d.Next() {
@@ -472,7 +472,7 @@ func (p *frameParser) parse(out []frameCommand, layer bool) ([]frameCommand, boo
 			cmd.evenOdd, cmd.path = style == scene.FillEvenOdd, p.path
 			p.path = gg.NewPath()
 			p.hashPath(cmd.path)
-			out = p.add(out, cmd, pathBounds(cmd.path), 0)
+			out = p.add(out, &cmd, pathBounds(cmd.path), 0)
 		case scene.TagFillRoundRect:
 			brush, style, rect, rx, ry := d.FillRoundRect()
 			if brush.Kind != scene.BrushSolid {
@@ -481,7 +481,7 @@ func (p *frameParser) parse(out []frameCommand, layer bool) ([]frameCommand, boo
 			cmd := p.command(frameRoundRect, brush.Color)
 			cmd.evenOdd, cmd.rect, cmd.radius = style == scene.FillEvenOdd, rect, float64(max(rx, ry))
 			p.floats(float64(rect.MinX), float64(rect.MinY), float64(rect.MaxX), float64(rect.MaxY), cmd.radius)
-			out = p.add(out, cmd, geometry.Rect{Min: geometry.Pt(rect.MinX, rect.MinY), Max: geometry.Pt(rect.MaxX, rect.MaxY)}, 0)
+			out = p.add(out, &cmd, geometry.Rect{Min: geometry.Pt(rect.MinX, rect.MinY), Max: geometry.Pt(rect.MaxX, rect.MaxY)}, 0)
 		case scene.TagStroke:
 			brush, style := d.Stroke()
 			if brush.Kind != scene.BrushSolid || style == nil || style.Width <= 0 || style.MiterLimit <= 0 {
@@ -496,7 +496,7 @@ func (p *frameParser) parse(out []frameCommand, layer bool) ([]frameCommand, boo
 			if style.Join == scene.LineJoinMiter {
 				reach = float64(style.Width) / 2 * max(math.Sqrt2, float64(style.MiterLimit))
 			}
-			out = p.add(out, cmd, pathBounds(cmd.path), reach)
+			out = p.add(out, &cmd, pathBounds(cmd.path), reach)
 		case scene.TagText:
 			run, glyphs, _, brush := d.Text()
 			font := p.scene.FontRegistry()[run.FontSourceID]
@@ -530,7 +530,7 @@ func (p *frameParser) parse(out []frameCommand, layer bool) ([]frameCommand, boo
 				float64(img.Width), float64(img.Height))
 			p.f.buf = binary.LittleEndian.AppendUint64(p.f.buf, maphash.Bytes(p.f.seed, img.Data))
 			w, h := float32(math.Abs(float64(place.A)*float64(img.Width))), float32(math.Abs(float64(place.E)*float64(img.Height)))
-			out = p.add(out, cmd, geometry.NewRect(place.C, place.F, w, h), 0)
+			out = p.add(out, &cmd, geometry.NewRect(place.C, place.F, w, h), 0)
 		case scene.TagPushLayer:
 			blend, alpha := d.PushLayer()
 			cmd := frameCommand{kind: frameLayer, matrix: p.state.matrix, clip: p.state.clip, antiAlias: p.state.antiAlias,
@@ -642,7 +642,7 @@ func (p *frameParser) hashPath(path *gg.Path) { p.f.buf = appendPath(p.f.buf, pa
 
 // add finishes a command that draws in bounds and up to reach around it. One
 // that cannot be seen is left out.
-func (p *frameParser) add(out []frameCommand, cmd frameCommand, bounds geometry.Rect, reach float64) []frameCommand {
+func (p *frameParser) add(out []frameCommand, cmd *frameCommand, bounds geometry.Rect, reach float64) []frameCommand {
 	if cmd.evenOdd {
 		p.f.buf = append(p.f.buf, 'e')
 	}
@@ -658,7 +658,7 @@ func (p *frameParser) add(out []frameCommand, cmd frameCommand, bounds geometry.
 		return out
 	}
 	cmd.hash = maphash.Bytes(p.f.seed, p.f.buf)
-	return append(out, cmd)
+	return append(out, *cmd)
 }
 
 func (p *frameParser) addText(out []frameCommand, run scene.GlyphRunData, glyphs []scene.GlyphEntry, font *text.FontSource, color gg.RGBA) []frameCommand {
@@ -687,7 +687,7 @@ func (p *frameParser) addText(out []frameCommand, run scene.GlyphRunData, glyphs
 			bounds = joinRects(bounds, at)
 		}
 	}
-	return p.add(out, cmd, bounds, cmd.fontSize/16)
+	return p.add(out, &cmd, bounds, cmd.fontSize/16)
 }
 
 // glyphBounds returns the bounds of a glyph at glyphEm. One without any, such
