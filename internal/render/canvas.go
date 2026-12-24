@@ -46,6 +46,10 @@ type Canvas struct {
 	// directBoundaries makes repaint boundaries draw their widgets here,
 	// see SetDrawBoundariesDirectly.
 	directBoundaries bool
+
+	// frame is what waits to be drawn, see BeginFrame. It is nil when
+	// everything is drawn at once.
+	frame *frameRecord
 }
 
 // SetDrawBoundariesDirectly makes repaint boundaries draw their widgets into
@@ -97,16 +101,19 @@ func (c *Canvas) Height() int {
 // This is provided for advanced use cases where direct access to gg
 // functionality is needed. Use with caution as it bypasses Canvas state.
 func (c *Canvas) Context() *gg.Context {
+	c.drawWhole()
 	return c.dc
 }
 
 // Clear fills the entire canvas with the given color.
 func (c *Canvas) Clear(color widget.Color) {
+	c.drawWhole()
 	c.dc.ClearWithColor(ToGGColor(color))
 }
 
 // DrawRect fills a rectangle with the given color.
 func (c *Canvas) DrawRect(r geometry.Rect, color widget.Color) {
+	c.drawWhole()
 	// Apply current transform
 	r = c.applyTransform(r)
 
@@ -130,6 +137,7 @@ func (c *Canvas) DrawRect(r geometry.Rect, color widget.Color) {
 // GPU shape accelerator. This prevents SDF shapes from being queued on the
 // compositor canvas, enabling the non-MSAA blit-only fast path (ADR-016).
 func (c *Canvas) FillRectDirect(r geometry.Rect, color widget.Color) {
+	c.drawWhole()
 	r = c.applyTransform(r)
 	if !c.isVisible(r) {
 		return
@@ -143,6 +151,7 @@ func (c *Canvas) FillRectDirect(r geometry.Rect, color widget.Color) {
 
 // StrokeRect draws the outline of a rectangle.
 func (c *Canvas) StrokeRect(r geometry.Rect, color widget.Color, strokeWidth float32) {
+	c.drawWhole()
 	// Apply current transform
 	r = c.applyTransform(r)
 
@@ -165,6 +174,7 @@ func (c *Canvas) StrokeRect(r geometry.Rect, color widget.Color, strokeWidth flo
 
 // DrawRoundRect fills a rounded rectangle with the given color.
 func (c *Canvas) DrawRoundRect(r geometry.Rect, color widget.Color, radius float32) {
+	c.drawWhole()
 	// Apply current transform
 	r = c.applyTransform(r)
 
@@ -199,6 +209,7 @@ func (c *Canvas) setOutline(color widget.Color, width float32) {
 
 // StrokeRoundRect draws the outline of a rounded rectangle.
 func (c *Canvas) StrokeRoundRect(r geometry.Rect, color widget.Color, radius float32, strokeWidth float32) {
+	c.drawWhole()
 	// Apply current transform
 	r = c.applyTransform(r)
 
@@ -222,6 +233,7 @@ func (c *Canvas) StrokeRoundRect(r geometry.Rect, color widget.Color, radius flo
 
 // DrawCircle fills a circle with the given color.
 func (c *Canvas) DrawCircle(center geometry.Point, radius float32, color widget.Color) {
+	c.drawWhole()
 	// Apply current transform to center
 	center = c.applyTransformPoint(center)
 
@@ -244,6 +256,7 @@ func (c *Canvas) DrawCircle(center geometry.Point, radius float32, color widget.
 
 // StrokeCircle draws the outline of a circle.
 func (c *Canvas) StrokeCircle(center geometry.Point, radius float32, color widget.Color, strokeWidth float32) {
+	c.drawWhole()
 	// Apply current transform to center
 	center = c.applyTransformPoint(center)
 
@@ -270,6 +283,7 @@ func (c *Canvas) StrokeCircle(center geometry.Point, radius float32, color widge
 // Uses gg.DrawArc which approximates arcs with cubic Bézier curves.
 func (c *Canvas) StrokeArc(center geometry.Point, radius float32,
 	startAngle, sweepAngle float64, color widget.Color, strokeWidth float32) {
+	c.drawWhole()
 	if sweepAngle == 0 {
 		return
 	}
@@ -299,6 +313,7 @@ func (c *Canvas) StrokeArc(center geometry.Point, radius float32,
 // StrokeArcStyled draws a circular arc with the specified line cap style.
 func (c *Canvas) StrokeArcStyled(center geometry.Point, radius float32,
 	startAngle, sweepAngle float64, color widget.Color, strokeWidth float32, lineCap widget.LineCap) {
+	c.drawWhole()
 	if sweepAngle == 0 {
 		return
 	}
@@ -328,6 +343,7 @@ func (c *Canvas) StrokeArcStyled(center geometry.Point, radius float32,
 
 // DrawLine draws a line between two points.
 func (c *Canvas) DrawLine(from, to geometry.Point, color widget.Color, strokeWidth float32) {
+	c.drawWhole()
 	// Apply current transform
 	from = c.applyTransformPoint(from)
 	to = c.applyTransformPoint(to)
@@ -366,6 +382,7 @@ func (c *Canvas) PushClip(r geometry.Rect) {
 	clip := c.currentClip
 	c.dc.ClipRect(float64(clip.Min.X), float64(clip.Min.Y),
 		float64(clip.Width()), float64(clip.Height()))
+	c.recordClip(clip, 0)
 }
 
 // PushClipRoundRect pushes a rounded rectangle clipping region.
@@ -384,6 +401,7 @@ func (c *Canvas) PushClipRoundRect(r geometry.Rect, radius float32) {
 		float64(r.Width()), float64(r.Height()),
 		float64(radius),
 	)
+	c.recordClip(r, radius)
 }
 
 // PopClip removes the most recently pushed clipping region.
@@ -401,6 +419,9 @@ func (c *Canvas) PopClip() {
 
 	// Restore gg context state
 	c.dc.Pop()
+	if c.frame != nil && c.frame.clip != nil {
+		c.frame.clip = c.frame.clip.outer
+	}
 }
 
 // PushTransform pushes a translation transform onto the transform stack.
@@ -492,6 +513,7 @@ func (c *Canvas) TextFonts() widget.TextFonts { return c.textFonts }
 // DrawText draws text within the given bounding rectangle, in the family and
 // with the fallback of [Canvas.TextFonts].
 func (c *Canvas) DrawText(s string, bounds geometry.Rect, fontSize float32, color widget.Color, bold bool, align widget.TextAlign) {
+	c.drawWhole()
 	c.DrawStyledText(s, bounds, widget.TextStyle{FontSize: fontSize, Bold: bold, Color: color, Align: align})
 }
 
@@ -523,6 +545,7 @@ func (c *Canvas) RuneBoxes(s string, style widget.TextStyle) ([]widget.RuneBox, 
 //
 // With a custom shaper installed (text.SetShaper), the shaped glyphs are drawn.
 func (c *Canvas) DrawStyledText(s string, bounds geometry.Rect, style widget.TextStyle) {
+	c.drawWhole()
 	if s == "" {
 		return
 	}
@@ -597,6 +620,7 @@ func (c *Canvas) MeasureStyledText(s string, style widget.TextStyle) float32 {
 // The position is adjusted by the current transform offset and snapped
 // to the pixel grid.
 func (c *Canvas) DrawImage(img image.Image, at geometry.Point) {
+	c.drawWhole()
 	if img == nil {
 		return
 	}
@@ -654,6 +678,7 @@ func (c *Canvas) DeviceScale() float32 { return float32(c.dc.DeviceScale()) }
 // DrawScaledImage draws an image with scale pixels for each point, its corner
 // on the pixel of the display nearest to at.
 func (c *Canvas) DrawScaledImage(img image.Image, at geometry.Point, scale float32) {
+	c.drawWhole()
 	if img == nil || scale <= 0 {
 		return
 	}
@@ -698,6 +723,7 @@ func snapTo(v, device float32) float64 {
 // The position is adjusted by the current transform offset and snapped to the
 // pixel grid, consistent with DrawImage behavior.
 func (c *Canvas) DrawGPUTexture(view gpucontext.TextureView, x, y float64, width, height int) {
+	c.drawWhole()
 	// Apply canvas transform offset.
 	offset := c.currentOffset
 	x += float64(offset.X)
@@ -744,6 +770,7 @@ func (c *Canvas) isVisible(r geometry.Rect) bool {
 
 // FillSVGPath fills an SVG path within the given bounds.
 func (c *Canvas) FillSVGPath(svgData string, viewBox float32, bounds geometry.Rect, color widget.Color) {
+	c.drawWhole()
 	if svgData == "" || viewBox <= 0 {
 		return
 	}
@@ -802,8 +829,18 @@ func (c *Canvas) ReplayScene(s widget.SceneCache) {
 	// For now, use the direct GPU renderer with Push/Pop + Translate
 	// to position the scene output correctly.
 	c.dc.Push()
+	defer c.dc.Pop()
 	// On whole pixels of the display, or pictures in the scene would blur.
 	c.dc.Translate(snapTo(c.currentOffset.X, c.DeviceScale()), snapTo(c.currentOffset.Y, c.DeviceScale()))
+	if r := c.frame; r != nil {
+		r.scenes = append(r.scenes, frameScene{sc, c.dc.GetTransform(), r.clip})
+		return
+	}
+	c.renderScene(sc)
+}
+
+// renderScene draws a scene where the context is.
+func (c *Canvas) renderScene(sc *scene.Scene) {
 	if c.dc.GPURenderContext() == nil {
 		// As in imageBuf. The scene gets its own pixels back.
 		images := sc.Images()
@@ -816,7 +853,6 @@ func (c *Canvas) ReplayScene(s widget.SceneCache) {
 	}
 	renderer := scene.NewGPUSceneRenderer(c.dc)
 	_ = renderer.RenderScene(sc)
-	c.dc.Pop()
 }
 
 // SetDamageTracking enables or disables damage tracking on the underlying gg.Context.
@@ -829,6 +865,7 @@ func (c *Canvas) SetDamageTracking(enabled bool) {
 // Uses gg/svg.Document.RenderToWithColor to draw directly into the gg.Context.
 // Documents are parsed once, see [iconCache].
 func (c *Canvas) RenderSVG(svgXML []byte, bounds geometry.Rect, color widget.Color) {
+	c.drawWhole()
 	if len(svgXML) == 0 {
 		return
 	}
@@ -852,6 +889,7 @@ func (c *Canvas) RenderSVG(svgXML []byte, bounds geometry.Rect, color widget.Col
 // SetTextMode sets the text rendering strategy on the underlying gg.Context.
 // Implements widget.TextModeController.
 func (c *Canvas) SetTextMode(mode widget.TextMode) {
+	c.drawWhole()
 	c.dc.SetTextMode(gg.TextMode(mode))
 }
 

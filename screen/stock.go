@@ -1,7 +1,6 @@
 package screen
 
 import (
-	"image"
 	_ "image/jpeg" // pictures of an Image
 	_ "image/png"
 	"path"
@@ -457,7 +456,7 @@ func newImage(a *Args) widget.Widget {
 		if err != nil {
 			return nil, err
 		}
-		return primitives.Picture(img), nil
+		return img, nil
 	}
 	show := func(src primitives.ImageSource) *primitives.ImageWidget {
 		w := primitives.Image(src).Rounded(a.Number("radius", 0)).Alt(a.String("alt"))
@@ -501,15 +500,9 @@ func newImage(a *Args) widget.Widget {
 	})
 }
 
-func readImage(a *Args, name string) (image.Image, error) {
+func readImage(a *Args, name string) (*loadedPicture, error) {
 	a.b.view.files = append(a.b.view.files, name)
-	f, err := a.Files().Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	img, _, err := image.Decode(f)
-	return img, err
+	return loadPicture(a.Files(), name)
 }
 
 // set returns a signal that can be set: the program's, or one that only

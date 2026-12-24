@@ -146,7 +146,7 @@ func gridIcons(a *Args) []primitives.ImageSource {
 				a.Failf(iconsProp, "cannot show %s: %v", entry.Text, err)
 				return nil
 			}
-			cache[name] = primitives.Picture(img)
+			cache[name] = img
 		}
 		icons[i] = cache[name]
 	}

@@ -73,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A screen made again keeps its pictures** — the widgets of a `.screen` file share the decoded and scaled pictures that others still show. A change in the visual editor, or opening a screen that is already shown, no longer waits for its PNG and JPEG files to be decoded. A changed file shows its new picture as before.
+- **A window in memory draws only what changed** — `offscreen.Window` without a GPU compares each frame with the last one and draws again only the places that differ, with the pixels of a full drawing. Moving the pointer in the visual editor or changing one item of a screen takes a fraction of the time.
 - **Go 1.27 or newer is required** (was 1.25), as gpucontext v0.32.3 does. An event source of your own for `app.WithEventSource` gets callbacks for `OnKeyPress` and `OnKeyRelease` that take a `gpucontext.KeyEvent`.
 - **Shadows have a soft edge** — `ShadowLevel` follows the falloff of a blurred box instead of two to four visible steps.
 - **deps:** gg v0.52.9, gogpu v0.56.0, wgpu v0.35.6, gputypes v0.9.2, gpucontext v0.32.1, naga v0.22.7. The wgpu v0.35.x line moves the implementation into `internal/` (ADR-070) and gogpu v0.56.0 removes its legacy backend/provider API; ui's own surface is unchanged — the signature golden stays byte-identical in all three build contexts, and ui used none of the removed API. **ui on this stack requires gg v0.52.8 or newer** — earlier gg releases import the `wgpu/core` and `hal` packages that wgpu v0.35.0 moved to `internal/`, so the module graph cannot resolve.
