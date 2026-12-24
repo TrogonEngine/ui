@@ -95,7 +95,7 @@ func isProgram(ctx context.Context, pkg string) error {
 	return nil
 }
 
-func (r *runner) say(format string, args ...any) {
+func (r *runner) sayf(format string, args ...any) {
 	_, _ = fmt.Fprintf(r.out, "uiscreen: "+format+"\n", args...)
 }
 
@@ -199,21 +199,21 @@ func (r *runner) built(ctx context.Context, b *build, text []byte, err error) {
 	_, _ = r.out.Write(text)
 	switch {
 	case err != nil && r.now != nil:
-		r.say("it does not build. The old program goes on.")
+		r.sayf("it does not build. The old program goes on.")
 		return
 	case err != nil:
-		r.say("it does not build. Save a file to try again.")
+		r.sayf("it does not build. Save a file to try again.")
 		return
 	}
 	r.drop()
 	if r.now != nil && same(r.now.file, b.program) {
-		r.say("the program is the same as before.")
+		r.sayf("the program is the same as before.")
 		_ = os.Remove(b.program)
 		return
 	}
 	if r.now != nil && r.now.ready && r.now.serves && !r.now.alone {
 		if r.next, err = r.launch(ctx, b); err != nil {
-			r.say("it does not start: %v", err)
+			r.sayf("it does not start: %v", err)
 		}
 		return
 	}
@@ -225,7 +225,7 @@ func (r *runner) built(ctx context.Context, b *build, text []byte, err error) {
 		r.end(err)
 		return
 	}
-	r.say("started after %v", since(b.began))
+	r.sayf("started after %v", since(b.began))
 }
 
 // drop stops the program that would have taken over.
@@ -319,7 +319,7 @@ func (r *runner) got(ctx context.Context, p *process, m *hot.Message) {
 		old := r.now
 		r.now, r.next, r.waiting = p, nil, false
 		r.stop(old)
-		r.say("the new program goes on after %v", since(p.began))
+		r.sayf("the new program goes on after %v", since(p.began))
 	}
 }
 
@@ -353,7 +353,7 @@ func (r *runner) exited(p *process) {
 	switch p {
 	case r.next:
 		r.drop()
-		r.say("the new program ended before it has drawn: %v. The old one goes on.", reason(p.err))
+		r.sayf("the new program ended before it has drawn: %v. The old one goes on.", reason(p.err))
 	case r.now:
 		if p.err == nil { // the user has closed it
 			r.end(nil)
@@ -361,7 +361,7 @@ func (r *runner) exited(p *process) {
 		}
 		r.remove(p)
 		r.now = nil
-		r.say("the program ended: %v. Save a file to start it again.", p.err)
+		r.sayf("the program ended: %v. Save a file to start it again.", p.err)
 		if r.next != nil {
 			r.now, r.next = r.next, nil
 			r.give()
@@ -380,7 +380,7 @@ func reason(err error) any {
 func (r *runner) late(p *process) {
 	if p == r.next {
 		r.drop()
-		r.say("the new program has not drawn in %v. The old one goes on.", readyTime)
+		r.sayf("the new program has not drawn in %v. The old one goes on.", readyTime)
 	}
 }
 

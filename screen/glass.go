@@ -8,7 +8,7 @@ import (
 
 //nolint:goconst // a table
 var glassProps = []Prop{
-	{Name: "preset", Kind: KindChoice, Choices: glass.Names(), Doc: "The glass that the other properties change. The default is that of the style, or else regular."},
+	{Name: presetName, Kind: KindChoice, Choices: glass.Names(), Doc: "The glass that the other properties change. The default is that of the style, or else regular."},
 	{Name: "blur", Kind: KindNumber, Doc: "How far what is behind runs together, in points. 0 is clear."},
 	{Name: "depth", Kind: KindNumber, Doc: "Width of the curved edge, which bends the light."},
 	{Name: "thickness", Kind: KindNumber, Doc: "Thicker glass bends the light further."},
@@ -29,8 +29,8 @@ func newGlass(a *Args) widget.Widget {
 	if s.Glass != nil {
 		m = *s.Glass
 	}
-	if a.Has("preset") {
-		m = glass.Presets()[glass.Names()[a.Choice("preset", 0)]]
+	if a.Has(presetName) {
+		m = glass.Presets()[glass.Names()[a.Choice(presetName, 0)]]
 	}
 	for _, p := range []struct {
 		name string

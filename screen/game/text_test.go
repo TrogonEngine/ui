@@ -25,7 +25,7 @@ type typist struct {
 }
 
 // startTyping opens a screen whose text field has the focus and the text.
-func startTyping(t *testing.T, text string, o Options) *typist {
+func startTyping(t *testing.T, text string, o Options) *typist { //nolint:gocritic // like New
 	t.Helper()
 	w := &typist{name: state.NewSignal(text)}
 	o.Options = screen.Options{

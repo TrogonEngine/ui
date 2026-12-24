@@ -133,7 +133,7 @@ func Prism() Material {
 
 // Presets returns the materials of this package by name.
 func Presets() map[string]Material {
-	return map[string]Material{"regular": Regular(), "clear": Clear(), "frosted": Frosted(), "light": Light(), "prism": Prism()} //nolint:goconst // names
+	return map[string]Material{"regular": Regular(), "clear": Clear(), "frosted": Frosted(), "light": Light(), "prism": Prism()}
 }
 
 // Validate returns what is wrong with the material, such as in a file.

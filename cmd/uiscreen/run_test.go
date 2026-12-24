@@ -174,10 +174,10 @@ func TestRunHot(t *testing.T) {
 	out.wait(t, "the new program goes on after")
 	text := out.String()
 	var from, end int
-	if _, err := fmt.Sscanf(text[strings.Index(text, "two from"):], "two from %d", &from); err != nil {
+	if _, err := fmt.Sscanf(after(text, "two from"), "two from %d", &from); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fmt.Sscanf(text[strings.Index(text, "one ends at"):], "one ends at %d", &end); err != nil {
+	if _, err := fmt.Sscanf(after(text, "one ends at"), "one ends at %d", &end); err != nil {
 		t.Fatal(err)
 	}
 	if from == 0 || end <= from {
@@ -266,4 +266,12 @@ func TestSources(t *testing.T) {
 			t.Errorf("a change of %s counts: %v", c.name, !c.counts)
 		}
 	}
+}
+
+// after returns text from the first word on, or nothing if word is not there.
+func after(text, word string) string {
+	if i := strings.Index(text, word); i >= 0 {
+		return text[i:]
+	}
+	return ""
 }

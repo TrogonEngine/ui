@@ -105,8 +105,8 @@ func Start() *Program {
 	if name == "" {
 		return nil
 	}
-	_ = os.Unsetenv(Env) // it is not for the programs that this one starts
-	conn, err := net.DialTimeout("unix", name, time.Second)
+	_ = os.Unsetenv(Env)                                    // it is not for the programs that this one starts
+	conn, err := net.DialTimeout("unix", name, time.Second) //nolint:gosec // the tool that started the program gives the socket
 	if err != nil {
 		slog.Warn("hot: the program runs without its tool", "err", err)
 		return nil

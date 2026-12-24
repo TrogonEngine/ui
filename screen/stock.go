@@ -67,7 +67,7 @@ func props(groups ...[]Prop) []Prop {
 
 // NewLibrary returns a library with the widgets of this toolkit.
 //
-//nolint:funlen,goconst // a table
+//nolint:funlen,goconst,maintidx // a table
 func NewLibrary() *Library {
 	l := &Library{types: map[string]*Type{}}
 	for _, t := range []*Type{

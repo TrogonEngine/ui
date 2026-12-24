@@ -220,7 +220,7 @@ type layer struct {
 }
 
 // New makes a user interface without screens.
-func New(o Options) *UI {
+func New(o Options) *UI { //nolint:gocritic // called once, and o is changed here
 	if o.Height <= 0 {
 		o.Height = 720
 	}
