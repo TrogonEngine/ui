@@ -476,9 +476,9 @@ func newImage(a *Args) widget.Widget {
 			return nil, err
 		}
 		if c, ok := a.Color("ink"); ok {
-			img = inked(img, c)
+			return img.inked(c), nil
 		}
-		return primitives.Picture(img), nil
+		return img, nil
 	}
 	show := func(src primitives.ImageSource) *primitives.ImageWidget {
 		w := primitives.Image(src).Rounded(a.Number("radius", 0)).Alt(a.String("alt"))
@@ -563,15 +563,9 @@ func inked(img image.Image, ink widget.Color) image.Image {
 	return out
 }
 
-func readImage(a *Args, name string) (image.Image, error) {
+func readImage(a *Args, name string) (*loadedPicture, error) {
 	a.b.view.files = append(a.b.view.files, name)
-	f, err := a.Files().Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	img, _, err := image.Decode(f)
-	return img, err
+	return loadPicture(a.Files(), name)
 }
 
 // set returns a signal that can be set: the program's, or one that only

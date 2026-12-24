@@ -9,7 +9,7 @@ import (
 
 	gg "github.com/trogonengine/canvas"
 	"github.com/trogonengine/ui/app"
-	"github.com/trogonengine/ui/render"
+	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -43,6 +43,7 @@ type Window struct {
 	dirty         atomic.Bool
 	img           *image.RGBA
 	dc            *gg.Context     // draws at the size of img
+	frames        *render.Frames  // what img shows, or nil
 	damage        image.Rectangle // of img, by the last Draw
 }
 
@@ -114,16 +115,35 @@ func (w *Window) Draw() (img *image.RGBA, changed bool) {
 		w.dc = gg.NewContext(dw, dh, gg.WithDeviceScale(scale))
 	}
 	canvas := render.NewCanvas(w.dc, width, height)
-	if d, ok := canvas.(interface{ SetDrawBoundariesDirectly(bool) }); ok {
-		d.SetDrawBoundariesDirectly(w.Direct && w.dc.GPURenderContext() == nil)
+	var parts []image.Rectangle
+	whole := true
+	if w.dc.GPURenderContext() != nil || w.Direct || fresh {
+		w.frames = nil
 	}
-	canvas.Clear(w.Background)
-	w.Window().DrawTo(canvas)
+	if w.dc.GPURenderContext() == nil && !w.Direct {
+		if w.frames == nil {
+			w.frames = render.NewFrames()
+		}
+		canvas.BeginFrame(w.frames, w.Background)
+		w.Window().DrawTo(canvas)
+		parts, whole = canvas.EndFrame()
+	} else {
+		canvas.SetDrawBoundariesDirectly(w.Direct && w.dc.GPURenderContext() == nil)
+		canvas.Clear(w.Background)
+		w.Window().DrawTo(canvas)
+	}
 	_ = w.dc.FlushGPU() // without a GPU there is nothing to wait for
-	if src := w.dc.ResizeTarget().ImageView(); fresh || !w.img.Rect.In(src.Rect) {
+	src := w.dc.ResizeTarget().ImageView()
+	switch {
+	case !whole:
+		for _, at := range parts {
+			at = at.Intersect(w.img.Rect)
+			w.damage = w.damage.Union(copyChanged(w.img.SubImage(at).(*image.RGBA), src.SubImage(at).(*image.RGBA)))
+		}
+	case fresh || !w.img.Rect.In(src.Rect):
 		draw.Draw(w.img, w.img.Rect, src, image.Point{}, draw.Src)
 		w.damage = w.img.Rect
-	} else {
+	default:
 		w.damage = copyChanged(w.img, src)
 	}
 	return w.img, true
@@ -147,7 +167,7 @@ func copyChanged(dst, src *image.RGBA) (changed image.Rectangle) {
 		}
 		first, last := firstDifference(d, s), lastDifference(d, s)
 		copy(d[first:last], s[first:last])
-		changed = changed.Union(image.Rect(first/4, y, (last+3)/4, y+1))
+		changed = changed.Union(image.Rect(first/4, y, (last+3)/4, y+1).Add(dst.Rect.Min))
 	}
 	return changed
 }
@@ -190,6 +210,6 @@ func (w *Window) Close() {
 func (w *Window) release() {
 	if w.dc != nil {
 		_ = w.dc.Close()
-		w.dc = nil
+		w.dc, w.frames = nil, nil
 	}
 }

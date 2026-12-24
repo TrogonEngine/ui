@@ -1,9 +1,13 @@
 package screen
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/png"
+	"runtime"
 	"testing"
+	"testing/fstest"
 
 	"github.com/trogonengine/ui/widget"
 )
@@ -39,4 +43,33 @@ func TestInked(t *testing.T) {
 			t.Errorf("%s has another color", name)
 		}
 	}
+}
+
+// Building a screen again makes no new picture in another color either.
+func TestInkedIsShared(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	img.SetNRGBA(1, 1, color.NRGBA{255, 255, 255, 255})
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	files := fstest.MapFS{"a.png": {Data: b.Bytes()}}
+	inked := func(c widget.Color) *loadedPicture {
+		t.Helper()
+		p, err := loadPicture(files, "a.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.inked(c)
+	}
+	red, blue := widget.RGBA8(200, 0, 0, 255), widget.RGBA8(0, 0, 200, 255)
+	p := inked(red)
+	runtime.GC()
+	if inked(red) != p {
+		t.Error("a picture that is shown is made again")
+	}
+	if q := inked(blue); q == p || color.NRGBAModel.Convert(q.Image().At(1, 1)) != (color.NRGBA{0, 0, 200, 255}) {
+		t.Error("another color shows the same picture")
+	}
+	runtime.KeepAlive(p)
 }
