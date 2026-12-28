@@ -5,6 +5,7 @@ import (
 
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -43,6 +44,8 @@ type ThemeScopeWidget struct {
 	theme     widget.ThemeProvider
 	direction widget.ReadingDirection // of the layout, or Auto to keep the parent's
 	child     widget.Widget
+
+	kids kids.List // see Children
 }
 
 // ThemeScope creates a new ThemeScopeWidget that overrides the theme for
@@ -171,10 +174,7 @@ func (ts *ThemeScopeWidget) Event(ctx widget.Context, e event.Event) bool {
 
 // Children returns the child widget, or nil if none.
 func (ts *ThemeScopeWidget) Children() []widget.Widget {
-	if ts.child == nil {
-		return nil
-	}
-	return []widget.Widget{ts.child}
+	return ts.kids.Of(ts.child)
 }
 
 // ScopeContext implements [widget.ContextScoper]. It returns parent with the

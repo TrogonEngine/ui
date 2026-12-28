@@ -9,6 +9,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -305,6 +306,8 @@ type Widget struct {
 	// Interaction state.
 	hoveredRow    int // data row under cursor, -1 = none
 	hoveredColHdr int // header column under cursor, -1 = none
+
+	kids kids.List // see Children
 }
 
 // New creates a new data table Widget with the given options.
@@ -504,7 +507,7 @@ func (w *Widget) Children() []widget.Widget {
 	if w.scroll == nil {
 		return nil
 	}
-	return []widget.Widget{w.scroll}
+	return w.kids.Of(w.scroll)
 }
 
 // Mount creates signal bindings for push-based invalidation.

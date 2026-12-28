@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/a11y"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -12,6 +13,8 @@ import (
 type wrapper struct {
 	widget.WidgetBase
 	child widget.Widget
+
+	kids kids.List // see Children
 }
 
 // wrap puts the child in. self is the widget that embeds the wrapper.
@@ -79,10 +82,7 @@ func (w *wrapper) hit(at geometry.Point) bool {
 
 // Children returns the wrapped child as a single-element slice.
 func (w *wrapper) Children() []widget.Widget {
-	if w.child == nil {
-		return nil
-	}
-	return []widget.Widget{w.child}
+	return w.kids.Of(w.child)
 }
 
 // LayoutFlex returns what the child does with the space it gets.

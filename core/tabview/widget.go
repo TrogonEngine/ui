@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -31,6 +32,9 @@ type Widget struct {
 	// Computed layout state.
 	tabBarBounds geometry.Rect
 	tabStates    []TabState
+
+	kids        kids.List // see Children
+	pointerKids kids.List // see PointerChildren
 }
 
 // New creates a new tabview Widget with the given tabs and options.
@@ -262,16 +266,14 @@ func (w *Widget) handleLocalWheelEvent(ctx widget.Context, we *event.WheelEvent)
 // Only the selected tab's content is laid out and drawn, but all
 // content widgets are reported for tree traversal purposes.
 func (w *Widget) Children() []widget.Widget {
-	var children []widget.Widget
+	var buf [8]widget.Widget
+	children := buf[:0]
 	for i := range w.cfg.tabs {
 		if w.cfg.tabs[i].Content != nil {
 			children = append(children, w.cfg.tabs[i].Content)
 		}
 	}
-	if len(children) == 0 {
-		return nil
-	}
-	return children
+	return w.kids.Of(children...)
 }
 
 // PointerChildren returns the selected tab's content, the only content that can
@@ -282,7 +284,7 @@ func (w *Widget) PointerChildren() []widget.Widget {
 	if selectedIdx < 0 || selectedIdx >= len(w.cfg.tabs) || w.cfg.tabs[selectedIdx].Content == nil {
 		return nil
 	}
-	return []widget.Widget{w.cfg.tabs[selectedIdx].Content}
+	return w.pointerKids.Of(w.cfg.tabs[selectedIdx].Content)
 }
 
 // Mount creates signal bindings for push-based invalidation.

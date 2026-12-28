@@ -3,6 +3,7 @@ package listview
 import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -16,6 +17,8 @@ import (
 type virtualContent struct {
 	widget.WidgetBase
 	list *Widget // back-reference to parent ListView
+
+	kids kids.List // see Children
 }
 
 // Layout returns the total content size: full viewport width and the sum of
@@ -150,15 +153,5 @@ func (vc *virtualContent) Children() []widget.Widget {
 	if vc.list == nil {
 		return nil
 	}
-	widgets := vc.list.cache.widgets
-	if len(widgets) == 0 {
-		return nil
-	}
-	children := make([]widget.Widget, 0, len(widgets))
-	for _, w := range widgets {
-		if w != nil {
-			children = append(children, w)
-		}
-	}
-	return children
+	return vc.kids.Of(vc.list.cache.widgets...)
 }

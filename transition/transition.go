@@ -6,6 +6,7 @@ import (
 	"github.com/trogonengine/ui/animation"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -93,6 +94,8 @@ type Transition struct {
 
 	// Cached child size from last layout (used for slide/scale calculations).
 	childSize geometry.Size
+
+	kids kids.List // see Children
 }
 
 // Wrap creates a new Transition that wraps the given child widget.
@@ -332,10 +335,7 @@ func (t *Transition) drawWithEffects(
 
 // Children returns the wrapped child as a single-element slice.
 func (t *Transition) Children() []widget.Widget {
-	if t.child == nil {
-		return nil
-	}
-	return []widget.Widget{t.child}
+	return t.kids.Of(t.child)
 }
 
 // Event dispatches events to the child widget if visible.

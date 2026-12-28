@@ -6,6 +6,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -211,6 +212,8 @@ type Widget struct {
 	preCollapse  float32 // ratio before collapse, for restore
 	lastClickAt  time.Time
 	lastClickPos geometry.Point
+
+	kids kids.List // see Children
 }
 
 // New creates a new split view Widget with the given options.
@@ -762,14 +765,7 @@ func (w *Widget) updateCursor(ctx widget.Context) {
 
 // Children returns the two panel widgets.
 func (w *Widget) Children() []widget.Widget {
-	var children []widget.Widget
-	if w.cfg.first != nil {
-		children = append(children, w.cfg.first)
-	}
-	if w.cfg.second != nil {
-		children = append(children, w.cfg.second)
-	}
-	return children
+	return w.kids.Of(w.cfg.first, w.cfg.second)
 }
 
 // Mount creates signal bindings for push-based invalidation.

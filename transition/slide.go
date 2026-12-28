@@ -6,6 +6,7 @@ import (
 	"github.com/trogonengine/ui/animation"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -41,6 +42,8 @@ type Slide struct {
 	animating bool      // animation is in progress
 	slideIn   bool      // true = sliding in, false = sliding out
 	startTime time.Time // set on first Draw tick from ctx.Now()
+
+	kids kids.List // see Children
 }
 
 // Default slide configuration values.
@@ -301,10 +304,7 @@ func (s *Slide) Event(ctx widget.Context, e event.Event) bool {
 
 // Children returns the wrapped child as a single-element slice.
 func (s *Slide) Children() []widget.Widget {
-	if s.child == nil {
-		return nil
-	}
-	return []widget.Widget{s.child}
+	return s.kids.Of(s.child)
 }
 
 // Mount starts the auto-start animation if enabled.

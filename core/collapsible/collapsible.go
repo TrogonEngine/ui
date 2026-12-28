@@ -7,6 +7,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -50,6 +51,8 @@ type Widget struct {
 	// It participates in Children() so dirty.Collector can track title
 	// changes independently (e.g., TitleSignal updates → cyan overlay).
 	headerTitle widget.Widget
+
+	kids kids.List // see Children
 }
 
 // Default configuration values.
@@ -310,17 +313,7 @@ func (w *Widget) Event(ctx widget.Context, e event.Event) bool {
 // The content is always returned even when collapsed, to allow the framework
 // to manage lifecycle and focus traversal.
 func (w *Widget) Children() []widget.Widget {
-	children := make([]widget.Widget, 0, 2)
-	if w.headerTitle != nil {
-		children = append(children, w.headerTitle)
-	}
-	if w.cfg.content != nil {
-		children = append(children, w.cfg.content)
-	}
-	if len(children) == 0 {
-		return nil
-	}
-	return children
+	return w.kids.Of(w.headerTitle, w.cfg.content)
 }
 
 // Mount creates signal bindings for push-based invalidation.

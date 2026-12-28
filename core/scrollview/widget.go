@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -38,6 +39,8 @@ type Widget struct {
 
 	// Track repeat state: page-scroll repeats while mouse is held on the track.
 	trackRepeat trackRepeatState
+
+	kids kids.List // see Children
 }
 
 // New creates a new scroll view Widget wrapping the given content widget.
@@ -368,10 +371,7 @@ func (w *Widget) IsViewportClip() bool { return true }
 
 // Children returns the content widget as the single child.
 func (w *Widget) Children() []widget.Widget {
-	if w.content == nil {
-		return nil
-	}
-	return []widget.Widget{w.content}
+	return w.kids.Of(w.content)
 }
 
 // Mount creates signal bindings for push-based invalidation.

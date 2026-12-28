@@ -3,6 +3,7 @@ package listview
 import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -17,6 +18,8 @@ type itemDecorator struct {
 	child widget.Widget
 	list  *Widget // back-reference for hover/selection/painter state
 	index int     // data index (absolute, not offset)
+
+	kids kids.List // see Children
 }
 
 // newItemDecorator creates a decorator wrapping the user widget.
@@ -85,10 +88,7 @@ func (d *itemDecorator) Event(_ widget.Context, _ event.Event) bool {
 
 // Children returns the wrapped child widget.
 func (d *itemDecorator) Children() []widget.Widget {
-	if d.child == nil {
-		return nil
-	}
-	return []widget.Widget{d.child}
+	return d.kids.Of(d.child)
 }
 
 // Compile-time interface check.

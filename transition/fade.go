@@ -6,6 +6,7 @@ import (
 	"github.com/trogonengine/ui/animation"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -44,6 +45,8 @@ type Fade struct {
 	fadingIn  bool      // true = fading in (0->1), false = fading out (1->0)
 	startTime time.Time // set on first Draw tick from ctx.Now()
 	progress  float32   // raw animation progress 0-1
+
+	kids kids.List // see Children
 }
 
 // Default fade configuration values.
@@ -286,10 +289,7 @@ func (f *Fade) Event(ctx widget.Context, e event.Event) bool {
 
 // Children returns the wrapped child as a single-element slice.
 func (f *Fade) Children() []widget.Widget {
-	if f.child == nil {
-		return nil
-	}
-	return []widget.Widget{f.child}
+	return f.kids.Of(f.child)
 }
 
 // Mount starts the auto-start fade-in animation if enabled.

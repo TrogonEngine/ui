@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -97,6 +98,8 @@ type Host struct {
 
 	// Tab interaction state per zone.
 	tabStates [zoneCount][]ZoneTabState
+
+	kids kids.List // see Children
 }
 
 // NewHost creates a new dock host with the given options.
@@ -345,7 +348,8 @@ func (h *Host) Event(ctx widget.Context, e event.Event) bool {
 
 // Children returns all visible content widgets (zone panels + center).
 func (h *Host) Children() []widget.Widget {
-	var children []widget.Widget
+	var buf [8]widget.Widget
+	children := buf[:0]
 
 	// Center content.
 	if h.cfg.centerContent != nil {
@@ -363,10 +367,7 @@ func (h *Host) Children() []widget.Widget {
 		}
 	}
 
-	if len(children) == 0 {
-		return nil
-	}
-	return children
+	return h.kids.Of(children...)
 }
 
 // undockFromAll removes a panel from any zone it is in.

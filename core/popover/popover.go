@@ -4,6 +4,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -29,6 +30,8 @@ type Popover struct {
 	// The context of the last Draw, to open the content when assistive
 	// technology asks.
 	ctx widget.Context
+
+	kids kids.List // see Children
 }
 
 // NewPopover creates a new Popover with the given options.
@@ -145,10 +148,7 @@ func (p *Popover) Event(ctx widget.Context, e event.Event) bool {
 // Children returns the trigger widget as the sole child.
 // The popover content is rendered in the overlay, not as a child.
 func (p *Popover) Children() []widget.Widget {
-	if p.cfg.trigger == nil {
-		return nil
-	}
-	return []widget.Widget{p.cfg.trigger}
+	return p.kids.Of(p.cfg.trigger)
 }
 
 // IsOpen returns true if the popover content is currently visible.
@@ -356,6 +356,8 @@ type overlayContent struct {
 	painter   Painter
 	placement Placement
 	popover   *Popover // that showed it
+
+	kids kids.List // see Children
 }
 
 // newOverlayContent creates a new overlay content wrapper.
@@ -412,10 +414,7 @@ func (oc *overlayContent) Event(ctx widget.Context, e event.Event) bool {
 
 // Children returns the content widget.
 func (oc *overlayContent) Children() []widget.Widget {
-	if oc.content == nil {
-		return nil
-	}
-	return []widget.Widget{oc.content}
+	return oc.kids.Of(oc.content)
 }
 
 // SetBounds sets the bounds and propagates to the content.

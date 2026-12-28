@@ -5,6 +5,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/widget"
 )
@@ -93,6 +94,8 @@ type Widget struct {
 
 	// Gesture recognizer for toolbar item click handling (ADR-049).
 	clickRec *gesture.ClickRecognizer
+
+	kids kids.List // see Children
 }
 
 // New creates a new toolbar Widget with the given options.
@@ -657,13 +660,14 @@ func (w *Widget) dispatchToCustomItems(ctx widget.Context, e event.Event) bool {
 
 // Children returns the custom widget items embedded in the toolbar.
 func (w *Widget) Children() []widget.Widget {
-	var children []widget.Widget
+	var buf [8]widget.Widget
+	children := buf[:0]
 	for _, item := range w.cfg.items { //nolint:gocritic
 		if item.Kind == ItemCustom && item.Widget != nil {
 			children = append(children, item.Widget)
 		}
 	}
-	return children
+	return w.kids.Of(children...)
 }
 
 // IsFocusable reports whether the toolbar can receive focus.

@@ -7,6 +7,7 @@ import (
 	"github.com/trogonengine/ui/a11y"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/internal/rastercache"
 	internalRender "github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/internal/units"
@@ -118,6 +119,8 @@ type RepaintBoundary struct {
 	raster *rastercache.Cache
 	// rasterOwner tells the boundary that the cache took its texture away.
 	rasterOwner rastercache.Owner
+
+	kids kids.List // see Children
 }
 
 // Option configures a [RepaintBoundary].
@@ -615,10 +618,7 @@ func (rb *RepaintBoundary) Event(ctx widget.Context, e event.Event) bool {
 
 // Children returns the child widget, or nil if none.
 func (rb *RepaintBoundary) Children() []widget.Widget {
-	if rb.child == nil {
-		return nil
-	}
-	return []widget.Widget{rb.child}
+	return rb.kids.Of(rb.child)
 }
 
 // Mount does nothing; with it the boundary is a [widget.Lifecycle], whose

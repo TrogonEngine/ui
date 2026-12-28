@@ -5,6 +5,7 @@ import (
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/gesture"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/widget"
 )
 
@@ -109,6 +110,8 @@ type Widget struct {
 	// hoveredChild tracks the currently hovered child for MouseLeave dispatch.
 	// nil means no child is hovered.
 	hoveredChild widget.Widget
+
+	kids kids.List // see Children
 }
 
 // New creates a new title bar Widget with the given options.
@@ -700,7 +703,8 @@ func (w *Widget) dispatchToChildren(ctx widget.Context, e event.Event) bool {
 
 // Children returns all child widgets (leading + center).
 func (w *Widget) Children() []widget.Widget {
-	var children []widget.Widget
+	var buf [8]widget.Widget
+	children := buf[:0]
 	for _, child := range w.cfg.leading {
 		if child != nil {
 			children = append(children, child)
@@ -711,10 +715,7 @@ func (w *Widget) Children() []widget.Widget {
 			children = append(children, child)
 		}
 	}
-	if len(children) == 0 {
-		return nil
-	}
-	return children
+	return w.kids.Of(children...)
 }
 
 // IsFocusable reports whether the title bar can receive keyboard focus.

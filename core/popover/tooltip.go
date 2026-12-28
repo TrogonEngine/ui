@@ -6,6 +6,7 @@ import (
 
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/internal/render"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
@@ -37,6 +38,8 @@ type Tooltip struct {
 
 	// overlayWidget is the tooltip overlay pushed to the stack.
 	overlayWidget *tooltipOverlay
+
+	kids kids.List // see Children
 }
 
 // NewTooltip creates a new Tooltip with the given options.
@@ -196,10 +199,7 @@ func (t *Tooltip) Event(ctx widget.Context, e event.Event) bool {
 
 // Children returns the trigger widget as the sole child.
 func (t *Tooltip) Children() []widget.Widget {
-	if t.cfg.trigger == nil {
-		return nil
-	}
-	return []widget.Widget{t.cfg.trigger}
+	return t.kids.Of(t.cfg.trigger)
 }
 
 // IsOpen returns true if the tooltip is currently visible.

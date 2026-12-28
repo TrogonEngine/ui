@@ -5,6 +5,7 @@ import (
 
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/internal/kids"
 	"github.com/trogonengine/ui/state"
 	"github.com/trogonengine/ui/widget"
 )
@@ -27,6 +28,8 @@ type Group struct {
 	cfg      groupConfig
 	items    []*Item
 	selected int // index of selected item, -1 = none
+
+	kids kids.List // see Children
 }
 
 // NewGroup creates a new radio Group with the given options.
@@ -343,11 +346,15 @@ func (g *Group) Children() []widget.Widget {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 
-	children := make([]widget.Widget, len(g.items))
-	for i, it := range g.items {
-		children[i] = it
+	if len(g.items) == 0 {
+		return []widget.Widget{} // a group never returns nil
 	}
-	return children
+	var buf [8]widget.Widget
+	children := buf[:0]
+	for _, it := range g.items {
+		children = append(children, it)
+	}
+	return g.kids.Of(children...)
 }
 
 // Mount creates signal bindings for push-based invalidation.
