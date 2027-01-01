@@ -9,55 +9,58 @@ import (
 
 // Rows and tiles share a focus treatment. The check stays on the chosen
 // item when the player moves focus to another control.
-type choicePainter struct{}
+type choicePainter struct{ Skin }
 
-func (choicePainter) PaintDivider(c widget.Canvas, s listview.DividerState) {
-	c.DrawRect(s.Bounds, cream.WithAlpha(.13))
+func (p choicePainter) PaintDivider(c widget.Canvas, s listview.DividerState) {
+	c.DrawRect(s.Bounds, p.Ink.WithAlpha(.13))
 }
 
-func (choicePainter) PaintEmptyState(c widget.Canvas, b geometry.Rect) {
-	c.DrawText("No items", b, 15, cream.WithAlpha(.7), false, widget.TextAlignCenter)
+func (p choicePainter) PaintEmptyState(c widget.Canvas, b geometry.Rect) {
+	c.DrawText("No items", b, 15, p.Ink.WithAlpha(.7), false, widget.TextAlignCenter)
 }
 
-func (choicePainter) PaintItemBackground(c widget.Canvas, s listview.ItemPaintState) {
+func (p choicePainter) PaintItemBackground(c widget.Canvas, s listview.ItemPaintState) {
 	if !s.Selected && !s.Bounds.IsEmpty() {
-		back := night
+		back := p.Ground
+		if p.Glassy { // the panel shows
+			back = widget.ColorTransparent
+		}
 		if s.Hovered && !s.Disabled {
-			back = deep
+			back = p.Raised
 		}
 		c.DrawRect(s.Bounds, back)
 	}
 }
 
-func (choicePainter) PaintCellBackground(c widget.Canvas, s gridview.CellPaintState) {
+func (p choicePainter) PaintCellBackground(c widget.Canvas, s gridview.CellPaintState) {
 	if s.Selected || s.Bounds.IsEmpty() {
 		return
 	}
 	b := s.Bounds.Expand(-.5)
-	back, line := deep, cream.WithAlpha(.2)
+	back, line := p.Raised, p.Ink.WithAlpha(.2)
 	switch {
 	case s.Disabled:
-		back, line = night, cream.WithAlpha(.1)
+		back, line = p.Ground, p.Ink.WithAlpha(.1)
 	case s.Hovered:
-		back, line = deep.Lerp(cream, .12), cream.WithAlpha(.65)
+		back, line = p.Raised.Lerp(p.Ink, .12), p.Ink.WithAlpha(.65)
 	}
-	c.DrawRoundRect(b, back, corner)
-	c.StrokeRoundRect(b, line, corner, 1)
+	c.DrawRoundRect(b, back, p.Corner)
+	c.StrokeRoundRect(b, line, p.Corner, 1)
 }
 
-func choiceSelection(c widget.Canvas, b geometry.Rect, focused, disabled, tile bool) {
+func (p Skin) choice(c widget.Canvas, b geometry.Rect, focused, disabled, tile bool) {
 	if b.IsEmpty() {
 		return
 	}
-	ink, fill := mint, deep.Lerp(mint, .12)
+	ink, fill := p.Good, p.Raised.Lerp(p.Good, .12)
 	switch {
 	case disabled:
-		ink, fill = cream.WithAlpha(.42), deep
+		ink, fill = p.Ink.WithAlpha(.42), p.Raised
 	case focused:
-		ink, fill = amber, deep.Lerp(amber, .11)
+		ink, fill = p.Focus, p.Raised.Lerp(p.Focus, .11)
 	}
-	c.DrawRoundRect(b, fill, corner)
-	c.StrokeRoundRect(b.Expand(-1), ink, corner, 2)
+	c.DrawRoundRect(b, fill, p.Corner)
+	c.StrokeRoundRect(b.Expand(-1), ink, p.Corner, 2)
 	if b.Width() >= 32 && b.Height() >= 20 && (!tile || b.Height() >= 48) {
 		// The mark fits the trailing inset and leaves the label unobstructed.
 		x, y := b.Max.X-14, b.Center().Y
@@ -73,9 +76,9 @@ func choiceSelection(c widget.Canvas, b geometry.Rect, focused, disabled, tile b
 type listPainter struct{ choicePainter }
 type gridPainter struct{ choicePainter }
 
-func (listPainter) PaintSelection(c widget.Canvas, s listview.ItemPaintState) {
-	choiceSelection(c, s.Bounds, s.Focused, s.Disabled, false)
+func (p listPainter) PaintSelection(c widget.Canvas, s listview.ItemPaintState) {
+	p.choice(c, s.Bounds, s.Focused, s.Disabled, false)
 }
-func (gridPainter) PaintSelection(c widget.Canvas, s gridview.CellPaintState) {
-	choiceSelection(c, s.Bounds, s.Focused, s.Disabled, true)
+func (p gridPainter) PaintSelection(c widget.Canvas, s gridview.CellPaintState) {
+	p.choice(c, s.Bounds, s.Focused, s.Disabled, true)
 }

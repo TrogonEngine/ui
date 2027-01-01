@@ -18,18 +18,23 @@ type PaintState struct {
 	Open      float32       // from the center to the lines and the circle, with the spread
 	Length    float32       // of the lines
 	Thickness float32       // of the lines, and the radius of the dot
-	Outline   float32       // width of the dark edge
+	Outline   float32       // width of the edge
 	Color     widget.Color
 }
 
-// DefaultPainter draws plain shapes with a dark edge. Another painter can use
+// DefaultPainter draws plain shapes with a dark edge, or a bright one around a
+// dark crosshair. Another painter can use
 // it for those that it does not draw itself.
 type DefaultPainter struct{}
 
 // PaintCrosshair draws the edge and then the crosshair.
 func (DefaultPainter) PaintCrosshair(canvas widget.Canvas, p PaintState) {
 	if p.Outline > 0 {
-		p.draw(canvas, p.Outline, widget.RGBA(0, 0, 0, .7*p.Color.A))
+		edge := widget.RGBA(0, 0, 0, .7*p.Color.A)
+		if .3*p.Color.R+.59*p.Color.G+.11*p.Color.B < .25 {
+			edge = widget.RGBA(1, 1, 1, .7*p.Color.A)
+		}
+		p.draw(canvas, p.Outline, edge)
 	}
 	p.draw(canvas, 0, p.Color)
 }

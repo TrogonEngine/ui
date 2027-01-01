@@ -393,6 +393,10 @@ type TextStyle struct {
 	// Bold selects bold weight (700). When false, regular weight (400) is used.
 	Bold bool
 
+	// Weight is the CSS weight, 1 to 1000, of a family that has more than
+	// regular and bold. It wins over Bold; 0 leaves the weight to Bold.
+	Weight int
+
 	// Italic selects italic style. When false, normal style is used.
 	Italic bool
 

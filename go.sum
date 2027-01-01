@@ -4,8 +4,8 @@ github.com/gogpu/gpucontext v0.32.3 h1:7Rld9YpRxDv6Fr+oRGciELKT9wT3oZobrVXTf8oxc
 github.com/gogpu/gpucontext v0.32.3/go.mod h1:6Fh2HqEouOg1LLaKZPyyZoXS4QM1SV+DpaJNzjjB800=
 github.com/gogpu/gputypes v0.9.3 h1:bCkDm7S7acm7FdceoJi28PYSm5ybkicS2rVq2aBQ51Y=
 github.com/gogpu/gputypes v0.9.3/go.mod h1:/Y5SzXbo1TI9ILkulcS6B28NY/FinpbZQ9Zv1qffShA=
-github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261221023034-92dff86f3260 h1:NpXyBnE7NmNDb+iDhs6Hs9SWUOoQ46odn48vx4tsrlM=
-github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261221023034-92dff86f3260/go.mod h1:OQXWmv6GOM8EhVq7pcKvUsBi0cP0QEa5lft1uta/W60=
+github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4 h1:J2TdOcB1S3DLX9C+6tdT35MVmNoxi1dCj8yJpbNws7Q=
+github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4/go.mod h1:OQXWmv6GOM8EhVq7pcKvUsBi0cP0QEa5lft1uta/W60=
 github.com/trogonengine/gpu v0.2.0-native.1 h1:RSLchGpemcUwNOkoZ27TVhqfqDo0s7fVQvjjC757/Nk=
 github.com/trogonengine/gpu v0.2.0-native.1/go.mod h1:iDBA1hFf1WuahXor26lKBYvEdfv75vMedfgthyfP0cg=
 github.com/trogonengine/platform v0.57.0-native.1 h1:sUSWCyi1A4KO0x7PZIf4qE7rF3lsBhmfBPEgyODAz9o=

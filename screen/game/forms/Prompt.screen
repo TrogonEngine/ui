@@ -5,15 +5,13 @@ Row {
     gap: 12
     align: center
     padding: [8, 8, 16, 8]
-    radius: 4
-    background: "#061B2Ac7"
+    style: plate
 
     Row {
         padding: [10, 4]
-        radius: 3
-        background: "#FFF3D9"
+        style: key
 
-        Text { text: key; style: label; color: "#061B2A" }
+        Text { text: key; style: label; color: background }
     }
-    Text { text: text; color: "#FFF3D9" }
+    Text { text: text }
 }

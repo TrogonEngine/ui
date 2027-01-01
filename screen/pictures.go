@@ -10,6 +10,7 @@ import (
 	"weak"
 
 	"github.com/trogonengine/ui/primitives"
+	"github.com/trogonengine/ui/widget"
 )
 
 // loadedPicture is the picture of a file. All widgets that show it share it.
@@ -17,6 +18,34 @@ type loadedPicture struct {
 	primitives.Pixels
 	mu     sync.Mutex
 	scaled map[image.Point]weak.Pointer[image.RGBA] // those that widgets show
+	inks   map[widget.Color]weak.Pointer[loadedPicture]
+	from   *loadedPicture // that this one has in another color, which stays loaded for it
+}
+
+// inked returns the picture in another color, or the same one if it has more
+// than one color. Widgets with the same color share it.
+func (p *loadedPicture) inked(ink widget.Color) *loadedPicture {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if other := p.inks[ink].Value(); other != nil {
+		return other
+	}
+	img := p.Image()
+	out := inked(img, ink)
+	if out == img {
+		return p
+	}
+	for c, old := range p.inks {
+		if old.Value() == nil {
+			delete(p.inks, c)
+		}
+	}
+	if p.inks == nil {
+		p.inks = map[widget.Color]weak.Pointer[loadedPicture]{}
+	}
+	other := &loadedPicture{Pixels: primitives.Picture(out), from: p}
+	p.inks[ink] = weak.Make(other)
+	return other
 }
 
 // Scaled returns the picture at another size. Widgets made again for the same

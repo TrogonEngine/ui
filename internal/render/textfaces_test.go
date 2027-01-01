@@ -425,3 +425,36 @@ func BenchmarkRunsWithFallback(b *testing.B) {
 		})
 	}
 }
+
+// A CSS weight picks the family's face of that weight, or the closest one, and
+// wins over Bold.
+func TestWeightPicksTheFace(t *testing.T) {
+	for _, w := range []font.Weight{font.Light, font.Regular, font.Black} {
+		register(t, "TestWeights", w, font.Normal, FontWith(t, fonts.InterRegular, map[rune]rune{'a': 'a'}))
+	}
+	registry := GlobalFontRegistry()
+	for _, tc := range []struct {
+		style widget.TextStyle
+		want  font.Weight
+	}{
+		{widget.TextStyle{FontFamily: "TestWeights", Weight: 300, Bold: true}, font.Light},
+		{widget.TextStyle{FontFamily: "TestWeights", Weight: 850}, font.Black},
+		{widget.TextStyle{FontFamily: "TestWeights", Weight: 5000}, font.Black},
+		{widget.TextStyle{FontFamily: "TestWeights", Bold: true}, font.Black},
+	} {
+		f := resolveTextFaces(tc.style, widget.TextFonts{})
+		if f.face == nil || f.face.Source() != registry.Resolve("TestWeights", tc.want, font.Normal) {
+			t.Errorf("%+v: not the %v face", tc.style, tc.want)
+		}
+	}
+	// The embedded font has regular and bold: weight 700 is the bold face, and
+	// 800 the registered Inter's closest, its bold.
+	if f := resolveTextFaces(widget.TextStyle{FontSize: 20, Weight: 700}, widget.TextFonts{}); f.face == nil ||
+		f.face.Source() != resolveTextFaces(widget.TextStyle{FontSize: 20, Bold: true}, widget.TextFonts{}).face.Source() {
+		t.Error("weight 700 is not the embedded bold face")
+	}
+	if f := resolveTextFaces(widget.TextStyle{FontSize: 20, Weight: 800}, widget.TextFonts{}); f.face == nil ||
+		f.face.Source() != registry.Resolve(defaultFontFamily, font.Bold, font.Normal) {
+		t.Error("weight 800 is not Inter's bold face")
+	}
+}

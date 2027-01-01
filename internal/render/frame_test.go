@@ -187,7 +187,8 @@ func TestFrameDrawsOnlyChanges(t *testing.T) {
 			off := 0
 			for i, v := range want.Pix {
 				if d := int(shown.Pix[i]) - int(v); d != 0 {
-					if off++; d < -1 || d > 1 || off > 16 {
+					off++
+					if d < -1 || d > 1 || off > 16 {
 						t.Fatalf("seed %d, step %d, scale %v: pixel %d,%d is off by %d; redrew %v (whole %v)",
 							seed, step, scale, i%want.Stride/4, i/want.Stride, d, parts, whole)
 					}
@@ -197,7 +198,8 @@ func TestFrameDrawsOnlyChanges(t *testing.T) {
 		}
 		_ = dc.Close()
 	}
-	if t.Logf("%d frames were drawn in part", partial); partial < 100 {
+	t.Logf("%d frames were drawn in part", partial)
+	if partial < 100 {
 		t.Errorf("only %d of 192 frames were drawn in part", partial)
 	}
 }

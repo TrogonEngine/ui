@@ -10,6 +10,7 @@ type groupConfig struct {
 	selected            string
 	selectedSignal      state.Signal[string]
 	direction           Direction
+	columns             int
 	disabled            bool
 	disabledFn          func() bool
 	disabledSignal      state.Signal[bool]

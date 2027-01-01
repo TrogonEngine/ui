@@ -232,24 +232,28 @@ func (*Group) LayoutFlex(bool) widget.Flex {
 // The parent widget sets the group's bounds; Draw applies PushTransform.
 // Caller must hold mu.
 func (g *Group) layoutVertical(ctx widget.Context, constraints geometry.Constraints) geometry.Size {
-	var totalWidth, totalHeight float32
-
 	// Items size to their content — use loose constraints with parent max bounds.
 	itemConstraints := geometry.Loose(geometry.Sz(constraints.MaxWidth, constraints.MaxHeight))
 
+	columns := max(1, g.cfg.columns)
+	rows := (len(g.items) + columns - 1) / columns
+	var x, y, columnWidth, totalHeight float32
 	for i, it := range g.items {
 		itemSize := widget.LayoutChild(it, ctx, itemConstraints)
-		if i > 0 {
-			totalHeight += itemSpacing
+		switch {
+		case i == 0:
+		case i%rows == 0: // the next column
+			x, y, columnWidth = x+columnWidth+columnSpacing, 0, 0
+		default:
+			y += itemSpacing
 		}
-		it.SetBounds(geometry.NewRect(0, totalHeight, itemSize.Width, itemSize.Height))
-		totalHeight += itemSize.Height
-		if itemSize.Width > totalWidth {
-			totalWidth = itemSize.Width
-		}
+		it.SetBounds(geometry.NewRect(x, y, itemSize.Width, itemSize.Height))
+		y += itemSize.Height
+		totalHeight = max(totalHeight, y)
+		columnWidth = max(columnWidth, itemSize.Width)
 	}
 
-	return geometry.Sz(totalWidth, totalHeight)
+	return geometry.Sz(x+columnWidth, totalHeight)
 }
 
 // layoutHorizontal positions items from left to right and returns the total size.
@@ -276,8 +280,12 @@ func (g *Group) layoutHorizontal(ctx widget.Context, constraints geometry.Constr
 	return geometry.Sz(totalWidth, totalHeight)
 }
 
-// itemSpacing is the spacing between items in the group.
-const itemSpacing float32 = 4
+// itemSpacing is the spacing between items in the group, and columnSpacing
+// that between its columns.
+const (
+	itemSpacing   float32 = 4
+	columnSpacing float32 = 20
+)
 
 // Draw renders all items to the canvas.
 func (g *Group) Draw(ctx widget.Context, canvas widget.Canvas) {

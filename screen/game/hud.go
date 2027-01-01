@@ -525,10 +525,7 @@ func side(at, size, space float32) (third int, offset float32) {
 }
 
 // outline draws lines around the parts that the player arranges.
-func (u *UI) outline() {
-	if u.edit == nil {
-		return
-	}
+func (u *UI) outline(img *image.RGBA) {
 	k := float32(u.scale())
 	const frameSpace = 4 // half of the usual gap, or less
 	opaque := func(c widget.Color) color.NRGBA {
@@ -548,7 +545,7 @@ func (u *UI) outline() {
 		if slices.ContainsFunc(parts, func(x *part) bool { return x.ID != p.ID && u.covers(x, p) }) {
 			c = opaque(u.o.Look.Colors["error"])
 		}
-		frame(u.img, r, k*p.scale, int(wide+.5), c)
+		frame(img, r, k*p.scale, int(wide+.5), c)
 	}
 }
 

@@ -100,20 +100,7 @@ func (w *Window) Draw() (img *image.RGBA, changed bool) {
 	}
 	units, scale := w.Window().WindowSize(), w.scale*float64(w.Zoom())
 	width, height := int(units.Width), int(units.Height)
-	// A context drops the last pixel if the units end inside of it.
-	dw, dh := width, height
-	if int(float64(dw)*scale) < size.X {
-		dw++
-	}
-	if int(float64(dh)*scale) < size.Y {
-		dh++
-	}
-	if w.dc != nil && (w.dc.Width() != dw || w.dc.Height() != dh || w.dc.DeviceScale() != scale) {
-		w.release()
-	}
-	if w.dc == nil {
-		w.dc = gg.NewContext(dw, dh, gg.WithDeviceScale(scale))
-	}
+	w.prepare(width, height, size, scale)
 	canvas := render.NewCanvas(w.dc, width, height)
 	var parts []image.Rectangle
 	whole := true
@@ -147,6 +134,24 @@ func (w *Window) Draw() (img *image.RGBA, changed bool) {
 		w.damage = copyChanged(w.img, src)
 	}
 	return w.img, true
+}
+
+// prepare makes the context for units of width by height that cover size
+// pixels, or keeps the one it has if that fits.
+func (w *Window) prepare(width, height int, size image.Point, scale float64) {
+	// A context drops the last pixel if the units end inside of it.
+	if int(float64(width)*scale) < size.X {
+		width++
+	}
+	if int(float64(height)*scale) < size.Y {
+		height++
+	}
+	if w.dc != nil && (w.dc.Width() != width || w.dc.Height() != height || w.dc.DeviceScale() != scale) {
+		w.release()
+	}
+	if w.dc == nil {
+		w.dc = gg.NewContext(width, height, gg.WithDeviceScale(scale))
+	}
 }
 
 // Damage returns the part of the picture that the last [Window.Draw]

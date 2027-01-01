@@ -12,6 +12,14 @@ import (
 	"github.com/trogonengine/ui/widget"
 )
 
+// The colors of the style "trogon".
+var (
+	night, deep, cream = widget.Hex(0x061B2A), widget.Hex(0x0B3450), widget.Hex(0xFFF3D9)
+	amber, flame, mint = widget.Hex(0xFFCA3A), widget.Hex(0xFF5A36), widget.Hex(0x3CE7BD)
+)
+
+const plateAlpha = .78
+
 func contrast(a, b widget.Color) float64 {
 	light := func(c widget.Color) float64 {
 		line := func(v float32) float64 {

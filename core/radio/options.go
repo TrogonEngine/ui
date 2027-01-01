@@ -40,6 +40,14 @@ func DirectionOpt(d Direction) GroupOption {
 	}
 }
 
+// Columns puts the items of a vertical group in columns of the same length, one
+// after the other. The default is one column.
+func Columns(n int) GroupOption {
+	return func(c *groupConfig) {
+		c.columns = n
+	}
+}
+
 // GroupDisabled sets the group's disabled state. A disabled group does not
 // respond to user input and all items are drawn with a dimmed appearance.
 func GroupDisabled(d bool) GroupOption {
