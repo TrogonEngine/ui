@@ -2,6 +2,7 @@ package textfield_test
 
 import (
 	"image"
+	"strings"
 	"testing"
 	"time"
 
@@ -514,8 +515,14 @@ type testClipboard struct{ text string }
 func (c *testClipboard) ClipboardRead() (string, error)   { return c.text, nil }
 func (c *testClipboard) ClipboardWrite(text string) error { c.text = text; return nil }
 
+func useClipboard(t *testing.T, text string) {
+	t.Helper()
+	widget.RegisterClipboardProvider(&testClipboard{text: text})
+	t.Cleanup(func() { widget.RegisterClipboardProvider(nil) })
+}
+
 func TestClipboard_CopyPaste(t *testing.T) {
-	widget.RegisterClipboardProvider(&testClipboard{})
+	useClipboard(t, "")
 
 	tf := textfield.New(textfield.InitialValue("hello"))
 	tf.SetBounds(geometry.NewRect(0, 0, 300, 48))
@@ -537,7 +544,7 @@ func TestClipboard_CopyPaste(t *testing.T) {
 }
 
 func TestClipboard_Cut(t *testing.T) {
-	widget.RegisterClipboardProvider(&testClipboard{})
+	useClipboard(t, "")
 
 	tf := textfield.New(textfield.InitialValue("hello"))
 	tf.SetBounds(geometry.NewRect(0, 0, 300, 48))
@@ -1621,6 +1628,7 @@ func TestScroll_DeleteReducesScroll(t *testing.T) {
 }
 
 func TestScroll_PasteTriggersScroll(t *testing.T) {
+	useClipboard(t, "")
 	tf, ctx, _ := newNarrowField("")
 	canvas := &mockCanvas{}
 
@@ -1637,7 +1645,9 @@ func TestScroll_PasteTriggersScroll(t *testing.T) {
 	}
 	tf.Draw(ctx, canvas)
 
-	// Text should now be "ab" * 10 + "ab" = 22 chars, definitely overflowing.
+	if got, want := tf.Text(), strings.Repeat("ab", 11); got != want {
+		t.Fatalf("pasted text = %q, want %q", got, want)
+	}
 	if tf.ScrollOffsetX() >= 0 {
 		t.Errorf("scrollOffsetX = %v after pasting overflow text, want < 0", tf.ScrollOffsetX())
 	}
