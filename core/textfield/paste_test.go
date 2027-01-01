@@ -5,7 +5,6 @@ import (
 
 	"github.com/trogonengine/ui/core/textfield"
 	"github.com/trogonengine/ui/event"
-	"github.com/trogonengine/ui/widget"
 )
 
 func TestPaste(t *testing.T) {
@@ -67,7 +66,7 @@ func TestPasteUndo(t *testing.T) {
 
 // Ctrl+V drops line breaks too, which a field of one line cannot show.
 func TestClipboard_PasteDropsControls(t *testing.T) {
-	widget.RegisterClipboardProvider(&testClipboard{text: "one\ntwo"})
+	useClipboard(t, "one\ntwo")
 	tf, ctx := focusedField()
 	pressKey(tf, ctx, event.KeyV, event.ModCtrl)
 	if tf.Text() != "onetwo" {

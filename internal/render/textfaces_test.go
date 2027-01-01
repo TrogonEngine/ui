@@ -271,6 +271,11 @@ func TestWeightAndItalicSelectTheFace(t *testing.T) {
 }
 
 func TestFamilyChoice(t *testing.T) {
+	// Capture the embedded source after its lazy initialization, even when this test runs first.
+	ensureDefaultFonts()
+	if defaultRegular == nil {
+		t.Fatal("embedded regular font failed to load")
+	}
 	register(t, "TestChoice", font.Regular, font.Normal, fonts.InterBold)
 	chosen := GlobalFontRegistry().Resolve("TestChoice", font.Regular, font.Normal)
 	inter := GlobalFontRegistry().Resolve("Inter", font.Regular, font.Normal)

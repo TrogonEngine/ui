@@ -266,11 +266,17 @@ jobs:
 
     - name: Upgrade the gogpu modules
       run: |
-        # The forks still carry upstream's version tags, whose go.mod has the
-        # upstream path, so @latest does not resolve: take their main.
-        go get github.com/trogonengine/canvas@main github.com/trogonengine/platform@main \
-          github.com/gogpu/gpucontext@latest github.com/gogpu/gputypes@latest \
-          github.com/trogonengine/gpu@main
+        # Proxy caches for @main can disagree after coordinated merges.
+        # Resolve the branch tips first, then use the module proxy by commit.
+        set -euo pipefail
+        forks=()
+        for repo in canvas platform gpu; do
+          ref=$(git ls-remote --exit-code "https://github.com/TrogonEngine/$repo.git" refs/heads/main)
+          sha=${ref%%[[:space:]]*}
+          [[ $sha =~ ^[0-9a-f]{40}$ ]]
+          forks+=("github.com/trogonengine/$repo@$sha")
+        done
+        go get "${forks[@]}" github.com/gogpu/gpucontext@latest github.com/gogpu/gputypes@latest
         go mod tidy
         git diff go.mod
 
