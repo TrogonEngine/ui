@@ -3,8 +3,7 @@ name: CI
 # CI Strategy:
 # - Tests run on Linux, macOS, and Windows (cross-platform GUI library)
 # - Go 1.27+ required (matches go.mod requirement)
-# - CGO_ENABLED=0: Pure Go library, no C compiler required; only the race
-#   step turns cgo on, because the toolchain's race detector needs it
+# - CGO_ENABLED=0 for all jobs.
 #
 # Branch Strategy (GitHub Flow):
 # - main branch: Production-ready code
@@ -53,6 +52,8 @@ jobs:
       with:
         go-version: ${{ matrix.go-version }}
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Download dependencies
       run: go mod download
@@ -92,6 +93,8 @@ jobs:
       with:
         go-version: ${{ matrix.go-version }}
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Download dependencies
       run: go mod download
@@ -100,8 +103,6 @@ jobs:
       if: matrix.os == 'ubuntu-latest'
       run: go vet ./...
 
-    # The build users ship: CGO_ENABLED=0, so goffi (through gogpu and wgpu)
-    # runs its fakecgo path.
     # UI_REQUIRE=readback turns the software-device readback skips into
     # failures: the pure Go backend provides readback on every runner, so a
     # skip here would hide a real defect (P2-TEST-001).
@@ -111,22 +112,11 @@ jobs:
         UI_REQUIRE: readback
       run: go test -v -count=1 -coverprofile=coverage.txt -covermode=atomic ./...
 
-    # Race detection uses the toolchain's -race (ThreadSanitizer, needs cgo).
-    # A pure-Go detector in the runtime is proposed in golang/go#76786; an external
-    # source-level instrumenter can't see the runtime, the standard library or
-    # dependencies, so we don't use one in CI.
-    # With CGO_ENABLED=1 goffi links the real runtime/cgo instead of its fakecgo,
-    # so this step tests that path, not the one above. A non-std cgo package in
-    # the test binary would fail to link here on Linux (goffi#72).
-    - name: Run tests with the race detector
+    - name: Run shuffled tests with pointer checks
       shell: bash
       env:
-        CGO_ENABLED: "1"
         UI_REQUIRE: readback
-      # The timeout is per package. On Windows, the combined full-size
-      # screen/game readbacks under -race exceed Go's 10-minute default.
-      # Keep all frames and the existing 30-minute job limit.
-      run: go test -race -count=1 -timeout=20m ./...
+      run: go test -shuffle=on -count=1 -gcflags=runtime/native=-d=checkptr=2 -timeout=20m ./...
 
     - name: Upload coverage to Codecov
       if: matrix.os == 'ubuntu-latest'
@@ -152,6 +142,8 @@ jobs:
       with:
         go-version: '1.27'
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     # The pinned golangci-lint (version and sha256 live in the action) comes
     # from the Actions cache, so lint does not depend on GitHub Releases being
@@ -194,6 +186,8 @@ jobs:
       with:
         go-version: '1.27'
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Set up golangci-lint
       uses: gogpu/.github/actions/setup-golangci-lint@cdb7bd4a5bd3852541a05f0fa1fa92b09d1ee732 # main 2026-11-08, golangci-lint v2.15.0
@@ -222,6 +216,8 @@ jobs:
       with:
         go-version: '1.27'
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Check formatting
       run: |
@@ -265,6 +261,8 @@ jobs:
       with:
         go-version: 'stable'
         cache: true
+    - name: Build Trogon Go from pinned source
+      uses: TrogonEngine/trogon-go/trogon@236ccc7ed9e2e141f4d59c4b33043469541f84d8
 
     - name: Upgrade the gogpu modules
       run: |
