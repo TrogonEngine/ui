@@ -7,7 +7,7 @@ require (
 	github.com/gogpu/gpucontext v0.32.3
 	github.com/gogpu/gputypes v0.9.3
 	github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4
-	github.com/trogonengine/gpu v0.2.0-native.1
+	github.com/trogonengine/gpu v0.2.0-native.1.0.20270102144253-8fea553e21ad
 	github.com/trogonengine/platform v0.57.0-native.1
 	golang.org/x/image v0.45.0
 	golang.org/x/text v0.41.0
